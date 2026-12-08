@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the PEP 639 SPDX string `license = "MIT"`; the now-redundant
   `License :: OSI Approved :: MIT License` classifier removed (setuptools
   deprecation: table-form builds stop being supported by 2027-02).
+- `pyproject.toml`: `build` added to the dev extras — the full `make ci` gate
+  (lint + typecheck + test + build) reproduces on a fresh venv installed
+  strictly from dev extras, without depending on a globally installed PEP 517
+  frontend.
 
 ## [0.8.1] — 2026-10-31
 
