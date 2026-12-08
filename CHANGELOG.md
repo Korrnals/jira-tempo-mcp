@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.2] — 2026-12-08
+
+### Fixed
+
+- `scripts/install.sh`: the package install step ran `pip install -e ".[dev]"`
+  from the CALLER's working directory, so `curl | bash` from any directory
+  other than the checkout failed ("does not appear to be a Python project");
+  pip now runs from the project directory (the one printed as
+  "Preparing project directory: ..."), with a loud guard when the checkout is
+  missing or not a Python project root.
+- `Makefile`: the `.venv` fallback is no longer silent — a broken `.venv`
+  (e.g. dangling `bin/python` symlink, the zombie-venv case) aborts make with
+  a recreate hint instead of quietly testing PATH tools; a missing `.venv`
+  still falls back to PATH tools but prints a warning.
+- `pyproject.toml`: deprecated `license = { text = "MIT" }` table replaced
+  with the PEP 639 SPDX string `license = "MIT"`; the now-redundant
+  `License :: OSI Approved :: MIT License` classifier removed (setuptools
+  deprecation: table-form builds stop being supported by 2027-02).
+
 ## [0.8.1] — 2026-10-31
 
 ### Fixed

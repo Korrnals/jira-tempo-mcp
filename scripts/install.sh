@@ -244,6 +244,13 @@ else
     ok "Repository cloned"
 fi
 
+# Guard: the package step installs from the checkout root (pip install -e ".[dev]"
+# needs pyproject.toml), so a missing/foreign INSTALL_DIR must fail loudly here.
+[ -d "${INSTALL_DIR}" ] \
+    || die "Project directory ${INSTALL_DIR} does not exist. Re-run without --no-clone or check --install-dir."
+[ -f "${INSTALL_DIR}/pyproject.toml" ] \
+    || die "${INSTALL_DIR} is not a jira-tempo-mcp checkout (pyproject.toml missing). Re-run without --no-clone or check --install-dir."
+
 step "Creating venv and installing package"
 
 VENV_DIR="${INSTALL_DIR}/.venv"
@@ -266,7 +273,10 @@ info "Upgrading pip..."
 python -m pip install --quiet --upgrade pip || warn "pip upgrade skipped (non-fatal)."
 
 info "Installing package (editable, with dev deps)..."
-pip install --quiet -e ".[dev]" || die "pip install failed. See output above for details."
+# Run pip from the checkout root, NOT the caller's CWD (curl|bash can start
+# anywhere; `pip install -e .` would target that directory and fail).
+( cd "$INSTALL_DIR" && pip install --quiet -e ".[dev]" ) \
+    || die "pip install failed. See output above for details."
 ok "Package installed"
 
 step "Running interactive installer"

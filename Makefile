@@ -1,26 +1,31 @@
 # jira-tempo-mcp — local CI / quality gate (GitHub Actions intentionally disabled; make ci is canonical)
 #
 # Targets work from a cold shell (no venv activation required):
-# each recipe calls .venv/bin/<tool> directly, falling back to `python` on PATH
-# if the venv is absent.
+# each recipe calls .venv/bin/<tool> directly. Resolution is LOUD, never silent:
+#   - .venv/bin/python executable        -> venv tools
+#   - .venv exists but python is broken  -> hard error (zombie venv: a dangling
+#     symlink previously made make silently fall back to PATH tools, so a
+#     "green" make ci did not test the venv)
+#   - no .venv at all                    -> PATH tools, with a warning
 
 .PHONY: help ci lint format format-check typecheck test build sync-integration clean install
 
-PY      := .venv/bin/python
-PY_FALLBACK := python
-PIP     := .venv/bin/pip
-RUFF    := .venv/bin/ruff
-MYPY    := .venv/bin/mypy
-PYTEST  := .venv/bin/pytest
+ifeq ($(shell test -x .venv/bin/python && echo ok),ok)
+PY       := .venv/bin/python
+PIP      := .venv/bin/pip
+RUFF     := .venv/bin/ruff
+MYPY     := .venv/bin/mypy
+PYTEST   := .venv/bin/pytest
 PY_BUILD := .venv/bin/python
-
-# Resolve python to venv if present, else PATH
-ifeq ($(wildcard .venv/bin/python),)
-PY      := $(PY_FALLBACK)
-PIP     := pip
-RUFF    := ruff
-MYPY    := mypy
-PYTEST  := pytest
+else ifneq ($(wildcard .venv),)
+$(error сломан .venv — пересоздай: python3 -m venv .venv && .venv/bin/pip install -e ".[dev]")
+else
+$(warning используются PATH-инструменты, не venv)
+PY       := python
+PIP      := pip
+RUFF     := ruff
+MYPY     := mypy
+PYTEST   := pytest
 PY_BUILD := python
 endif
 
