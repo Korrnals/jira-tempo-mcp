@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.3] — 2026-12-08
+
+### Changed
+
+- **VS Code MCP registration moved to the supported contour**: VS Code 1.107
+  marks the legacy user-level `~/.config/Code/User/mcp.json` as partially
+  supported / unsupported; the supported contour is the GitHub Copilot MCP
+  config `~/.copilot/mcp-config.json` (root `mcpServers`, verified live).
+  Both installers (repo-root `install.py` and wheel-mode
+  `jira-tempo-mcp install`) now write NEW user-level records there; the
+  entry shape is unchanged (command / args / envFile / env). The legacy
+  file is neither read for detection nor migrated — existing records stay
+  untouched (migration is a separate machine task).
+- **Skip-if-plugin-carrier**: before writing the user-level record both
+  installers check for a VS Code agent-plugin carrier
+  (`~/.vscode/agent-plugins/*/*/plugins/jira-tempo-mcp/` with at least one
+  version subdirectory). A live carrier ships its own MCP wiring — the
+  user-level record is skipped with
+  `[i] MCP-носитель уже несётся плагином (<owner>/<repo>) — user-запись пропущена`.
+  With a carrier present, `register_mcp_step` also keeps workspace entries
+  (no user record is written, so there is no user/workspace conflict to
+  resolve). The wheel installer now creates `~/.copilot/` and the config
+  file when absent (the old "VS Code user directory not found → skip"
+  guard applied to the legacy path and is superseded).
+- Uninstall is symmetric: `install.py --uninstall` and
+  `jira-tempo-mcp uninstall` remove the record from the Copilot contour
+  AND still clean the legacy user-level `mcp.json` (records written by
+  installers <= 0.8.2). Detection and conflict logic now treat the Copilot
+  contour as the user level; user-facing diagnostics (`config.py` env-var
+  hint) name `~/.copilot/mcp-config.json`.
+
+### Tests
+
++15 installer tests: carrier detector (live carrier with owner/repo, missing
+base, dir without version, files-only), carrier skip for `register_vscode`
+(no user record, existing contour byte-identical) and for
+`register_mcp_step` (workspace kept on the workspace path; default
+registration skipped with the note), Copilot-contour write path (fresh
+create, foreign servers preserved, corrupt JSON refused), legacy cleanup
+via `remove_legacy_mcp_entry`, uninstall cleaning both contours. Existing
+registration tests re-pointed to the contour. Both fixtures pin `Path.home`
+so carrier detection never reads the real `~/.vscode`. Suite: 632 OK
+(was 617).
+
 ## [0.8.2] — 2026-12-08
 
 ### Fixed
