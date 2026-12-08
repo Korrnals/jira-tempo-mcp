@@ -118,7 +118,7 @@ def _missing_var_message(var_name: str, description: str) -> str:
     return (
         f"{var_name} ({description}) не найден в окружении. "
         "Проверьте источник (в порядке приоритета):\n"
-        "  • VS Code MCP: укажите envFile в mcp.json → "
+        "  • VS Code MCP: укажите envFile в ~/.copilot/mcp-config.json → "
         "~/.config/Code/User/.env.local (см. docs/mcp-integration.ru.md)\n"
         "  • CLI: создайте .env в корне репо (cp .env.example .env)\n"
         "  • Docker: передайте --env-file при запуске\n"

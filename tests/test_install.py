@@ -42,6 +42,10 @@ def fake_vscode_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[s
     mcp = vscode_dir / "mcp.json"
     env_local = vscode_dir / ".env.local"
 
+    copilot_dir = tmp_path / "copilot"
+    copilot_dir.mkdir(parents=True, exist_ok=True)
+    copilot_mcp = copilot_dir / "mcp-config.json"
+
     workspace_dir = tmp_path / "project" / ".vscode"
     workspace_dir.mkdir(parents=True, exist_ok=True)
     workspace_mcp = workspace_dir / "mcp.json"
@@ -50,15 +54,20 @@ def fake_vscode_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[s
 
     monkeypatch.setattr(install, "VSCODE_DIR", vscode_dir)
     monkeypatch.setattr(install, "VSCODE_MCP", mcp)
+    monkeypatch.setattr(install, "COPILOT_MCP", copilot_mcp)
     monkeypatch.setattr(install, "ENV_LOCAL", env_local)
     monkeypatch.setattr(install, "WORKSPACE_MCP", workspace_mcp)
     monkeypatch.setattr(install, "PROJECT_ROOT", project_root)
+    # Hermetic carrier detection: _vscode_plugin_carrier resolves via
+    # Path.home() — point it at the sandbox, never the real ~/.vscode.
+    monkeypatch.setattr(install.Path, "home", lambda: tmp_path)
     # Disable TTY colour codes so captured output is plain text.
     monkeypatch.setattr(install, "_IS_TTY", False)
 
     return {
         "vscode_dir": vscode_dir,
         "mcp": mcp,
+        "copilot_mcp": copilot_mcp,
         "env_local": env_local,
         "workspace_mcp": workspace_mcp,
         "project_root": project_root,
@@ -146,15 +155,20 @@ class TestBackupMcpJson:
 
 
 class TestRegisterVscode:
-    """Test register_vscode — MERGE logic, corrupt JSON handling."""
+    """Test register_vscode — MERGE logic, corrupt JSON handling.
+
+    The user level is the supported Copilot MCP contour
+    (``~/.copilot/mcp-config.json``, root ``mcpServers``); the legacy
+    ``~/.config/Code/User/mcp.json`` is no longer a write target.
+    """
 
     def test_merge_preserves_existing_servers(
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        mcp = fake_vscode_paths["mcp"]
-        mcp.write_text(
+        copilot = fake_vscode_paths["copilot_mcp"]
+        copilot.write_text(
             json.dumps(
-                {"servers": {"other-mcp": {"command": "other"}}},
+                {"mcpServers": {"other-mcp": {"command": "other"}}},
                 indent=2,
             ),
             encoding="utf-8",
@@ -164,13 +178,13 @@ class TestRegisterVscode:
         result = install.register_vscode()
 
         assert result is True
-        data = json.loads(mcp.read_text(encoding="utf-8"))
+        data = json.loads(copilot.read_text(encoding="utf-8"))
         # Existing server preserved.
-        assert "other-mcp" in data["servers"]
-        assert data["servers"]["other-mcp"]["command"] == "other"
+        assert "other-mcp" in data["mcpServers"]
+        assert data["mcpServers"]["other-mcp"]["command"] == "other"
         # jira-tempo added.
-        assert install.SERVER_NAME in data["servers"]
-        entry = data["servers"][install.SERVER_NAME]
+        assert install.SERVER_NAME in data["mcpServers"]
+        entry = data["mcpServers"][install.SERVER_NAME]
         assert entry["args"] == ["-m", "jira_tempo_mcp.server"]
         assert "envFile" in entry
         assert "PYTHONPATH" in entry["env"]
@@ -178,55 +192,105 @@ class TestRegisterVscode:
     def test_corrupt_json_refuses_to_write(
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        mcp = fake_vscode_paths["mcp"]
-        corrupt_content = '{ "servers": { "other": { "command": "x" }, NOT JSON'
-        mcp.write_text(corrupt_content, encoding="utf-8")
+        copilot = fake_vscode_paths["copilot_mcp"]
+        corrupt_content = '{ "mcpServers": { "other": { "command": "x" }, NOT JSON'
+        copilot.write_text(corrupt_content, encoding="utf-8")
         _autoc_confirm(monkeypatch, True)
 
         result = install.register_vscode()
 
         assert result is False
         # A .corrupt.<timestamp> sidecar must exist.
-        corrupt_copies = list(mcp.parent.glob("mcp.json.corrupt.*"))
+        corrupt_copies = list(copilot.parent.glob("mcp-config.json.corrupt.*"))
         assert len(corrupt_copies) == 1
         assert corrupt_copies[0].read_text(encoding="utf-8") == corrupt_content
         # Original file NOT modified.
-        assert mcp.read_text(encoding="utf-8") == corrupt_content
+        assert copilot.read_text(encoding="utf-8") == corrupt_content
 
     def test_corrupt_json_does_not_zero_data(
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Critical regression guard: corrupt JSON must NOT zero out servers."""
-        mcp = fake_vscode_paths["mcp"]
+        copilot = fake_vscode_paths["copilot_mcp"]
         # Valid-looking content with a trailing comma that breaks JSON parsing.
         corrupt_content = (
-            '{"servers": {"other": {"command": "other"}, "github": {"command": "gh"}},}'
+            '{"mcpServers": {"other": {"command": "other"}, "github": {"command": "gh"}},}'
         )
-        mcp.write_text(corrupt_content, encoding="utf-8")
+        copilot.write_text(corrupt_content, encoding="utf-8")
         _autoc_confirm(monkeypatch, True)
 
         result = install.register_vscode()
 
         assert result is False
-        # No valid mcp.json written with only jira-tempo — original untouched.
-        assert mcp.read_text(encoding="utf-8") == corrupt_content
+        # No valid mcp-config.json written with only jira-tempo — original untouched.
+        assert copilot.read_text(encoding="utf-8") == corrupt_content
         # Parsing must still fail (we did not silently "fix" it).
         with pytest.raises(json.JSONDecodeError):
-            json.loads(mcp.read_text(encoding="utf-8"))
+            json.loads(copilot.read_text(encoding="utf-8"))
 
     def test_no_existing_mcp_json_creates_fresh(
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        mcp = fake_vscode_paths["mcp"]
-        assert not mcp.exists()
+        copilot = fake_vscode_paths["copilot_mcp"]
+        assert not copilot.exists()
         _autoc_confirm(monkeypatch, True)
 
         result = install.register_vscode()
 
         assert result is True
-        assert mcp.exists()
-        data = json.loads(mcp.read_text(encoding="utf-8"))
-        assert install.SERVER_NAME in data["servers"]
+        assert copilot.exists()
+        data = json.loads(copilot.read_text(encoding="utf-8"))
+        assert install.SERVER_NAME in data["mcpServers"]
+
+
+class TestRegisterVscodeCarrierSkip:
+    """Skip-if-plugin-carrier: a VS Code agent-plugin carrier
+    (~/.vscode/agent-plugins/*/*/plugins/jira-tempo-mcp/ with a version
+    subdir) ships its own MCP wiring — register_vscode writes no user-level
+    record and says so."""
+
+    def _make_carrier(self, tmp: Path, owner: str = "korrnals", repo: str = "community") -> None:
+        (tmp / ".vscode" / "agent-plugins" / owner / repo
+         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+
+    def test_carrier_skips_user_record(
+        self,
+        fake_vscode_paths: dict[str, Path],
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        tmp = fake_vscode_paths["project_root"].parent
+        monkeypatch.setattr(install.Path, "home", lambda: tmp)
+        self._make_carrier(tmp)
+        _autoc_confirm(monkeypatch, True)
+        copilot = fake_vscode_paths["copilot_mcp"]
+
+        result = install.register_vscode()
+
+        assert result is True
+        assert not copilot.exists()  # no user record written
+        out = capsys.readouterr().out
+        assert "[i] MCP-носитель уже несётся плагином (korrnals/community)" in out
+
+    def test_carrier_skip_leaves_existing_contour_untouched(
+        self,
+        fake_vscode_paths: dict[str, Path],
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        tmp = fake_vscode_paths["project_root"].parent
+        monkeypatch.setattr(install.Path, "home", lambda: tmp)
+        self._make_carrier(tmp)
+        _autoc_confirm(monkeypatch, True)
+        copilot = fake_vscode_paths["copilot_mcp"]
+        before = '{"mcpServers": {"github": {"type": "http", "url": "https://x"}}}'
+        copilot.write_text(before, encoding="utf-8")
+
+        result = install.register_vscode()
+
+        assert result is True
+        assert copilot.read_text(encoding="utf-8") == before  # byte-identical
+        assert "[i] MCP-носитель" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
@@ -489,6 +553,58 @@ class TestServerInConfig:
         p.write_text("NOT JSON", encoding="utf-8")
         assert install._server_in_config(p) is False
 
+    def test_present_in_copilot_root(self, tmp_path: Path) -> None:
+        """The Copilot contour keeps servers under mcpServers (root param)."""
+        p = tmp_path / "mcp-config.json"
+        p.write_text(json.dumps({"mcpServers": {install.SERVER_NAME: {}}}), encoding="utf-8")
+        assert install._server_in_config(p, install._COPILOT_ROOT) is True
+
+
+class TestVscodePluginCarrier:
+    """_vscode_plugin_carrier — live carrier = agent-plugins glob with >=1
+    version subdirectory; returns (owner, repo) of the first live match."""
+
+    def _home(self, tmp_path: Path) -> Path:
+        home = tmp_path / "home"
+        home.mkdir()
+        return home
+
+    def test_live_carrier_detected_with_owner_repo(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = self._home(tmp_path)
+        monkeypatch.setattr(install.Path, "home", lambda: home)
+        (home / ".vscode" / "agent-plugins" / "korrnals" / "jtm-plugins"
+         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+        assert install._vscode_plugin_carrier() == ("korrnals", "jtm-plugins")
+
+    def test_missing_base_returns_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = self._home(tmp_path)
+        monkeypatch.setattr(install.Path, "home", lambda: home)
+        assert install._vscode_plugin_carrier() is None
+
+    def test_carrier_dir_without_version_subdir_returns_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = self._home(tmp_path)
+        monkeypatch.setattr(install.Path, "home", lambda: home)
+        (home / ".vscode" / "agent-plugins" / "o" / "r"
+         / "plugins" / "jira-tempo-mcp").mkdir(parents=True)
+        assert install._vscode_plugin_carrier() is None
+
+    def test_carrier_with_only_files_returns_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = self._home(tmp_path)
+        monkeypatch.setattr(install.Path, "home", lambda: home)
+        base = (home / ".vscode" / "agent-plugins" / "o" / "r"
+                / "plugins" / "jira-tempo-mcp")
+        base.mkdir(parents=True)
+        (base / "stale.json").write_text("{}", encoding="utf-8")
+        assert install._vscode_plugin_carrier() is None
+
 
 # ---------------------------------------------------------------------------
 # TestRemoveMcpEntryCleanup
@@ -535,24 +651,24 @@ class TestRemoveMcpEntryCleanup:
         assert wmcp.read_text(encoding="utf-8") == corrupt
 
     def test_remove_user_preserves_others(self, fake_vscode_paths: dict[str, Path]) -> None:
-        mcp = fake_vscode_paths["mcp"]
-        mcp.write_text(
+        copilot = fake_vscode_paths["copilot_mcp"]
+        copilot.write_text(
             json.dumps(
-                {"servers": {install.SERVER_NAME: {"command": "x"}, "github": {"command": "gh"}}}
+                {"mcpServers": {install.SERVER_NAME: {"command": "x"}, "github": {"command": "gh"}}}
             ),
             encoding="utf-8",
         )
         install._remove_user_mcp_entry()
-        data = json.loads(mcp.read_text(encoding="utf-8"))
-        assert install.SERVER_NAME not in data["servers"]
-        assert "github" in data["servers"]
+        data = json.loads(copilot.read_text(encoding="utf-8"))
+        assert install.SERVER_NAME not in data["mcpServers"]
+        assert "github" in data["mcpServers"]
 
     def test_remove_user_noop_when_absent(self, fake_vscode_paths: dict[str, Path]) -> None:
-        mcp = fake_vscode_paths["mcp"]
-        mcp.write_text(json.dumps({"servers": {"other": {}}}), encoding="utf-8")
+        copilot = fake_vscode_paths["copilot_mcp"]
+        copilot.write_text(json.dumps({"mcpServers": {"other": {}}}), encoding="utf-8")
         install._remove_user_mcp_entry()
-        data = json.loads(mcp.read_text(encoding="utf-8"))
-        assert "other" in data["servers"]
+        data = json.loads(copilot.read_text(encoding="utf-8"))
+        assert "other" in data["mcpServers"]
 
 
 # ---------------------------------------------------------------------------
@@ -567,11 +683,11 @@ class TestRegisterMcpStep:
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When jira-tempo is in user config only → update user, remove workspace."""
-        mcp = fake_vscode_paths["mcp"]
+        copilot = fake_vscode_paths["copilot_mcp"]
         wmcp = fake_vscode_paths["workspace_mcp"]
         # Pre-seed user with jira-tempo (existing user-level install).
-        mcp.write_text(
-            json.dumps({"servers": {install.SERVER_NAME: {"command": "old"}}}),
+        copilot.write_text(
+            json.dumps({"mcpServers": {install.SERVER_NAME: {"command": "old"}}}),
             encoding="utf-8",
         )
         # Pre-seed workspace with a stale jira-tempo entry (old install leftover).
@@ -589,8 +705,8 @@ class TestRegisterMcpStep:
 
         assert result is True
         # User config has jira-tempo (updated).
-        data = json.loads(mcp.read_text(encoding="utf-8"))
-        assert install.SERVER_NAME in data["servers"]
+        data = json.loads(copilot.read_text(encoding="utf-8"))
+        assert install.SERVER_NAME in data["mcpServers"]
         # No workspace config created.
         assert not wmcp.exists()
 
@@ -598,7 +714,7 @@ class TestRegisterMcpStep:
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When jira-tempo is in workspace config only → update workspace, remove user."""
-        mcp = fake_vscode_paths["mcp"]
+        copilot = fake_vscode_paths["copilot_mcp"]
         wmcp = fake_vscode_paths["workspace_mcp"]
         # Pre-seed workspace with jira-tempo (existing workspace-level install).
         wmcp.write_text(
@@ -614,13 +730,13 @@ class TestRegisterMcpStep:
         data = json.loads(wmcp.read_text(encoding="utf-8"))
         assert install.SERVER_NAME in data["servers"]
         # User config not created.
-        assert not mcp.exists()
+        assert not copilot.exists()
 
     def test_auto_detect_none_defaults_to_user(
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When jira-tempo is not registered anywhere → default to user-level."""
-        mcp = fake_vscode_paths["mcp"]
+        copilot = fake_vscode_paths["copilot_mcp"]
         wmcp = fake_vscode_paths["workspace_mcp"]
         _autoc_confirm(monkeypatch, True)
 
@@ -628,8 +744,8 @@ class TestRegisterMcpStep:
 
         assert result is True
         # User config has jira-tempo.
-        data = json.loads(mcp.read_text(encoding="utf-8"))
-        assert install.SERVER_NAME in data["servers"]
+        data = json.loads(copilot.read_text(encoding="utf-8"))
+        assert install.SERVER_NAME in data["mcpServers"]
         # Workspace config not created.
         assert not wmcp.exists()
 
@@ -637,11 +753,11 @@ class TestRegisterMcpStep:
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When jira-tempo is in BOTH configs → prompt user, keep chosen, remove other."""
-        mcp = fake_vscode_paths["mcp"]
+        copilot = fake_vscode_paths["copilot_mcp"]
         wmcp = fake_vscode_paths["workspace_mcp"]
         # Pre-seed both configs with jira-tempo (conflict).
-        mcp.write_text(
-            json.dumps({"servers": {install.SERVER_NAME: {"command": "user-old"}}}),
+        copilot.write_text(
+            json.dumps({"mcpServers": {install.SERVER_NAME: {"command": "user-old"}}}),
             encoding="utf-8",
         )
         wmcp.write_text(
@@ -656,8 +772,8 @@ class TestRegisterMcpStep:
 
         assert result is True
         # User config has jira-tempo (updated).
-        data = json.loads(mcp.read_text(encoding="utf-8"))
-        assert install.SERVER_NAME in data["servers"]
+        data = json.loads(copilot.read_text(encoding="utf-8"))
+        assert install.SERVER_NAME in data["mcpServers"]
         # Workspace config cleaned up (file deleted — only had jira-tempo).
         assert not wmcp.exists()
 
@@ -665,10 +781,10 @@ class TestRegisterMcpStep:
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When jira-tempo is in BOTH configs → user picks workspace, user entry removed."""
-        mcp = fake_vscode_paths["mcp"]
+        copilot = fake_vscode_paths["copilot_mcp"]
         wmcp = fake_vscode_paths["workspace_mcp"]
-        mcp.write_text(
-            json.dumps({"servers": {install.SERVER_NAME: {"command": "user-old"}}}),
+        copilot.write_text(
+            json.dumps({"mcpServers": {install.SERVER_NAME: {"command": "user-old"}}}),
             encoding="utf-8",
         )
         wmcp.write_text(
@@ -683,8 +799,61 @@ class TestRegisterMcpStep:
         assert result is True
         data = json.loads(wmcp.read_text(encoding="utf-8"))
         assert install.SERVER_NAME in data["servers"]
-        data_u = json.loads(mcp.read_text(encoding="utf-8"))
-        assert install.SERVER_NAME not in data_u["servers"]
+        data_u = json.loads(copilot.read_text(encoding="utf-8"))
+        assert install.SERVER_NAME not in data_u["mcpServers"]
+
+    def test_carrier_present_skips_user_and_keeps_workspace(
+        self,
+        fake_vscode_paths: dict[str, Path],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Carrier present + workspace record → workspace registration still
+        updates, no user record written, workspace entry NOT removed (the
+        skip wrote no user record, so there is no conflict to resolve)."""
+        tmp = fake_vscode_paths["project_root"].parent
+        monkeypatch.setattr(install.Path, "home", lambda: tmp)
+        (tmp / ".vscode" / "agent-plugins" / "o" / "r"
+         / "plugins" / "jira-tempo-mcp" / "1.0").mkdir(parents=True)
+        copilot = fake_vscode_paths["copilot_mcp"]
+        wmcp = fake_vscode_paths["workspace_mcp"]
+        wmcp.write_text(
+            json.dumps({"servers": {install.SERVER_NAME: {"command": "ws"}}}),
+            encoding="utf-8",
+        )
+        _autoc_confirm(monkeypatch, True)
+        monkeypatch.setattr(install, "clear_mcp_tool_cache", lambda: None)
+        monkeypatch.setattr(install, "cleanup_bak_files", lambda: None)
+
+        result = install.register_mcp_step()
+
+        assert result is True
+        data = json.loads(wmcp.read_text(encoding="utf-8"))
+        assert install.SERVER_NAME in data["servers"]  # workspace kept + updated
+        assert not copilot.exists()                    # no user record written
+
+    def test_carrier_present_skips_default_user_registration(
+        self,
+        fake_vscode_paths: dict[str, Path],
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Carrier present, nothing registered anywhere → the default
+        user-level registration is skipped with the explicit note; nothing
+        is written to the Copilot contour or the workspace."""
+        tmp = fake_vscode_paths["project_root"].parent
+        monkeypatch.setattr(install.Path, "home", lambda: tmp)
+        (tmp / ".vscode" / "agent-plugins" / "korrnals" / "community"
+         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+        _autoc_confirm(monkeypatch, True)
+        monkeypatch.setattr(install, "clear_mcp_tool_cache", lambda: None)
+        monkeypatch.setattr(install, "cleanup_bak_files", lambda: None)
+
+        result = install.register_mcp_step()
+
+        assert result is True
+        assert not fake_vscode_paths["copilot_mcp"].exists()
+        assert not fake_vscode_paths["workspace_mcp"].exists()
+        assert "[i] MCP-носитель уже несётся плагином (korrnals/community)" in capsys.readouterr().out
 
     def test_clears_mcp_tool_cache_after_registration(
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch
@@ -712,15 +881,28 @@ class TestRegisterMcpStep:
 
 
 class TestDetectExistingConfig:
-    """Test _detect_existing_config — auto-detection helper."""
+    """Test _detect_existing_config — auto-detection helper.
+
+    'user' means the supported Copilot contour; a record in the legacy
+    ``~/.config/Code/User/mcp.json`` does NOT count (no in-code migration).
+    """
 
     def test_detects_user_only(self, fake_vscode_paths: dict[str, Path]) -> None:
+        copilot = fake_vscode_paths["copilot_mcp"]
+        copilot.write_text(
+            json.dumps({"mcpServers": {install.SERVER_NAME: {"command": "x"}}}),
+            encoding="utf-8",
+        )
+        assert install._detect_existing_config() == "user"
+
+    def test_legacy_record_alone_is_not_user(self, fake_vscode_paths: dict[str, Path]) -> None:
+        """Legacy mcp.json holds jira-tempo, contour does not → None."""
         mcp = fake_vscode_paths["mcp"]
         mcp.write_text(
             json.dumps({"servers": {install.SERVER_NAME: {"command": "x"}}}),
             encoding="utf-8",
         )
-        assert install._detect_existing_config() == "user"
+        assert install._detect_existing_config() is None
 
     def test_detects_workspace_only(self, fake_vscode_paths: dict[str, Path]) -> None:
         wmcp = fake_vscode_paths["workspace_mcp"]
@@ -731,10 +913,10 @@ class TestDetectExistingConfig:
         assert install._detect_existing_config() == "workspace"
 
     def test_detects_both(self, fake_vscode_paths: dict[str, Path]) -> None:
-        mcp = fake_vscode_paths["mcp"]
+        copilot = fake_vscode_paths["copilot_mcp"]
         wmcp = fake_vscode_paths["workspace_mcp"]
-        mcp.write_text(
-            json.dumps({"servers": {install.SERVER_NAME: {"command": "x"}}}),
+        copilot.write_text(
+            json.dumps({"mcpServers": {install.SERVER_NAME: {"command": "x"}}}),
             encoding="utf-8",
         )
         wmcp.write_text(
@@ -748,9 +930,9 @@ class TestDetectExistingConfig:
 
     def test_detects_none_with_other_servers(self, fake_vscode_paths: dict[str, Path]) -> None:
         """Other servers present but not jira-tempo → None."""
-        mcp = fake_vscode_paths["mcp"]
-        mcp.write_text(
-            json.dumps({"servers": {"other": {"command": "x"}}}),
+        copilot = fake_vscode_paths["copilot_mcp"]
+        copilot.write_text(
+            json.dumps({"mcpServers": {"other": {"command": "x"}}}),
             encoding="utf-8",
         )
         assert install._detect_existing_config() is None

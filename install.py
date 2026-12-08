@@ -82,6 +82,14 @@ VSCODE_MCP = VSCODE_DIR / "mcp.json"
 ENV_LOCAL = VSCODE_DIR / ".env.local"
 WORKSPACE_MCP = PROJECT_ROOT / ".vscode" / "mcp.json"
 
+# Supported user-level MCP contour: VS Code 1.107 marks the legacy user-level
+# ``~/.config/Code/User/mcp.json`` as partially supported / unsupported; the
+# supported contour is the GitHub Copilot MCP config. NEW user-level records
+# go here (legacy records are NOT migrated by the installer — that is a
+# separate manual/machine task; the old file is left untouched).
+COPILOT_MCP = Path.home() / ".copilot" / "mcp-config.json"
+_COPILOT_ROOT = "mcpServers"
+
 
 # ---------- non-interactive mode state ----------
 #
@@ -391,19 +399,38 @@ def _ask_choice(prompt: str, *, options: list[str], default: str) -> str:
 # ---------- MCP conflict detection & cleanup ----------
 
 
-def _server_in_config(path: Path) -> bool:
-    """Return True if *path* exists, is valid JSON, and has a ``jira-tempo`` server."""
+def _server_in_config(path: Path, root: str = "servers") -> bool:
+    """Return True if *path* exists, is valid JSON, and has a ``jira-tempo``
+    server under *root* (legacy configs keep servers under ``servers``, the
+    supported Copilot contour uses ``mcpServers``)."""
     if not path.exists():
         return False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return False
-    servers = data.get("servers")
+    servers = data.get(root)
     if not isinstance(servers, dict):
         # Some configs put servers at the top level (older format).
         return SERVER_NAME in data if isinstance(data, dict) else False
     return SERVER_NAME in servers
+
+
+def _vscode_plugin_carrier() -> tuple[str, str] | None:
+    """VS Code agent-plugin carrier of the jira-tempo-mcp MCP server, if any:
+    ``~/.vscode/agent-plugins/<owner>/<repo>/plugins/jira-tempo-mcp/`` holding
+    at least one version subdirectory (any owner/repo, first live match wins).
+    A plugin carrier ships its own MCP wiring, so a user-level record in
+    ``~/.copilot/mcp-config.json`` would be a duplicate — the user-level
+    registration must be skipped there. Returns (owner, repo) for the note."""
+    base = Path.home() / ".vscode" / "agent-plugins"
+    try:
+        for cand in sorted(base.glob("*/*/plugins/jira-tempo-mcp/*")):
+            if cand.is_dir():
+                return cand.parents[3].name, cand.parents[2].name
+    except OSError:
+        return None
+    return None
 
 
 def _check_mcp_conflict() -> None:
@@ -414,14 +441,14 @@ def _check_mcp_conflict() -> None:
     happens via ``_remove_workspace_mcp_entry`` / ``_remove_user_mcp_entry``
     once the user picks a config.
     """
-    in_user = _server_in_config(VSCODE_MCP)
+    in_user = _server_in_config(COPILOT_MCP, _COPILOT_ROOT)
     in_workspace = _server_in_config(WORKSPACE_MCP)
     if in_user and in_workspace:
         _warn(f"'{SERVER_NAME}' is registered in BOTH user and workspace configs.")
         _warn(
             "VS Code will overwrite one config with the other repeatedly — the server may not start."
         )
-        _muted(f"    • User:      {VSCODE_MCP}")
+        _muted(f"    • User:      {COPILOT_MCP}")
         _muted(f"    • Workspace: {WORKSPACE_MCP}")
 
 
@@ -456,29 +483,29 @@ def _remove_workspace_mcp_entry() -> None:
 
 
 def _remove_user_mcp_entry() -> None:
-    """Silently remove ``jira-tempo`` from user-level ``mcp.json``.
+    """Silently remove ``jira-tempo`` from the user-level Copilot MCP contour.
 
     Creates a timestamped backup before writing (user-level config may contain
     entries from other MCP servers that the user authored manually). Corrupt
     files are left untouched.
     """
-    if not VSCODE_MCP.exists():
+    if not COPILOT_MCP.exists():
         return
     try:
-        data = json.loads(VSCODE_MCP.read_text(encoding="utf-8"))
+        data = json.loads(COPILOT_MCP.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return
-    servers = data.get("servers")
+    servers = data.get(_COPILOT_ROOT)
     if not isinstance(servers, dict) or SERVER_NAME not in servers:
         return
-    backup = _backup_mcp_json(VSCODE_MCP)
+    backup = _backup_mcp_json(COPILOT_MCP)
     del servers[SERVER_NAME]
-    data["servers"] = servers
-    VSCODE_MCP.write_text(
+    data[_COPILOT_ROOT] = servers
+    COPILOT_MCP.write_text(
         json.dumps(data, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-    _ok(f"Removed '{SERVER_NAME}' from user config: {VSCODE_MCP} (backup: {backup})")
+    _ok(f"Removed '{SERVER_NAME}' from user config: {COPILOT_MCP} (backup: {backup})")
 
 
 def clear_mcp_tool_cache() -> None:
@@ -560,9 +587,13 @@ def cleanup_bak_files() -> None:
 def _detect_existing_config() -> str | None:
     """Detect which config already has jira-tempo registered.
 
+    'user' means the supported Copilot MCP contour (``~/.copilot/mcp-config.json``);
+    the legacy ``~/.config/Code/User/mcp.json`` is NOT considered — records
+    there are leftovers the installer does not migrate.
+
     Returns 'user', 'workspace', 'both', or None.
     """
-    in_user = _server_in_config(VSCODE_MCP)
+    in_user = _server_in_config(COPILOT_MCP, _COPILOT_ROOT)
     in_workspace = _server_in_config(WORKSPACE_MCP)
     if in_user and in_workspace:
         return "both"
@@ -831,8 +862,25 @@ def write_env() -> bool:
 
 
 def register_vscode() -> bool:
-    _info("Register MCP server in VS Code so the agent can use it.")
-    _muted(f"This adds the 'jira-tempo' entry to {VSCODE_MCP}.")
+    """Register the MCP server in the supported Copilot MCP contour (user level).
+
+    VS Code 1.107 marks the legacy user-level ``~/.config/Code/User/mcp.json``
+    as partially supported / unsupported, so NEW user-level records go to
+    ``~/.copilot/mcp-config.json`` (``{"mcpServers": {...}}`` — the GitHub
+    Copilot contour, verified live). Existing legacy records are NOT migrated:
+    the installer neither reads nor rewrites the old file. When a VS Code
+    agent-plugin carrier ships the server
+    (``~/.vscode/agent-plugins/*/*/plugins/jira-tempo-mcp/``), the user-level
+    record is skipped entirely — the plugin carries its own MCP wiring.
+    """
+    carrier = _vscode_plugin_carrier()
+    if carrier is not None:
+        print(f"  [i] MCP-носитель уже несётся плагином ({carrier[0]}/{carrier[1]}) — "
+              "user-запись пропущена")
+        return True
+
+    _info("Register MCP server in VS Code (supported Copilot contour).")
+    _muted(f"This adds the 'jira-tempo' entry to {COPILOT_MCP}.")
     print()
     if not _confirm("Register in VS Code", default=True):
         return True
@@ -857,25 +905,25 @@ def register_vscode() -> bool:
         },
     }
 
-    # Read or create mcp.json — MERGE on valid JSON; refuse to touch corrupt file
-    mcp_data: dict[str, Any] = {"servers": {}}
+    # Read or create mcp-config.json — MERGE on valid JSON; refuse to touch corrupt file
+    mcp_data: dict[str, Any] = {"mcpServers": {}}
     existing_servers: list[str] = []
-    if VSCODE_MCP.exists():
+    if COPILOT_MCP.exists():
         try:
-            mcp_data = json.loads(VSCODE_MCP.read_text(encoding="utf-8"))
-            if "servers" in mcp_data and isinstance(mcp_data["servers"], dict):
-                existing_servers = [k for k in mcp_data["servers"] if k != SERVER_NAME]
+            mcp_data = json.loads(COPILOT_MCP.read_text(encoding="utf-8"))
+            if "mcpServers" in mcp_data and isinstance(mcp_data["mcpServers"], dict):
+                existing_servers = [k for k in mcp_data["mcpServers"] if k != SERVER_NAME]
         except json.JSONDecodeError:
-            _warn(f"{VSCODE_MCP} exists but is not valid JSON.")
-            corrupt = VSCODE_MCP.with_suffix(
+            _warn(f"{COPILOT_MCP} exists but is not valid JSON.")
+            corrupt = COPILOT_MCP.with_suffix(
                 f".json.corrupt.{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}"
             )
-            shutil.copy2(VSCODE_MCP, corrupt)
+            shutil.copy2(COPILOT_MCP, corrupt)
             _ok(f"Saved corrupt file as: {corrupt}")
-            _err("Refusing to modify a corrupt mcp.json — fix it manually or restore from backup.")
+            _err("Refusing to modify a corrupt mcp-config.json — fix it manually or restore from backup.")
             return False
-    if "servers" not in mcp_data or not isinstance(mcp_data["servers"], dict):
-        mcp_data["servers"] = {}
+    if "mcpServers" not in mcp_data or not isinstance(mcp_data["mcpServers"], dict):
+        mcp_data["mcpServers"] = {}
 
     # Report existing servers that will be preserved
     if existing_servers:
@@ -884,20 +932,20 @@ def register_vscode() -> bool:
         )
 
     # Backup before write (only if file exists and is valid)
-    if VSCODE_MCP.exists():
-        backup = _backup_mcp_json(VSCODE_MCP)
-        _ok(f"Backup of mcp.json: {backup}")
+    if COPILOT_MCP.exists():
+        backup = _backup_mcp_json(COPILOT_MCP)
+        _ok(f"Backup of mcp-config.json: {backup}")
 
     # MERGE: only update our entry, preserve all others
-    mcp_data["servers"][SERVER_NAME] = server_entry
-    VSCODE_DIR.mkdir(parents=True, exist_ok=True)
-    VSCODE_MCP.write_text(
+    mcp_data["mcpServers"][SERVER_NAME] = server_entry
+    COPILOT_MCP.parent.mkdir(parents=True, exist_ok=True)
+    COPILOT_MCP.write_text(
         json.dumps(mcp_data, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-    _ok(f"VS Code MCP config written: {VSCODE_MCP}")
+    _ok(f"Copilot MCP config written: {COPILOT_MCP}")
     _info("Next step in VS Code: open the MCP panel and approve the 'jira-tempo' server.")
-    _muted(f"The server will read JIRA_PAT from {ENV_LOCAL} (not from mcp.json).")
+    _muted(f"The server will read JIRA_PAT from {ENV_LOCAL} (not from mcp-config.json).")
     return True
 
 
@@ -1021,7 +1069,7 @@ def print_next_steps() -> None:
     _muted("    Edit that file to update the token if it expires.")
     print()
     _info("MCP config written to ONE of:")
-    _muted(f"    • User-level:    {VSCODE_MCP} (works across all workspaces)")
+    _muted(f"    • User-level:    {COPILOT_MCP} (supported Copilot contour, works across all workspaces)")
     _muted(f"    • Workspace:     {WORKSPACE_MCP} (portable with this project)")
     _info("If you need to switch, re-run: python install.py")
     print()
@@ -1060,7 +1108,7 @@ def print_agent_announcement() -> None:
     )
     print(f"  {_color(C_ACCENT, '│', bold=True)}")
     print(
-        f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} MCP server registered in VS Code mcp.json"
+        f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} MCP server registered in the supported Copilot contour (~/.copilot/mcp-config.json)"
     )
     print(
         f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} Agent:    {agent_target}"
@@ -1233,6 +1281,13 @@ def register_mcp_step() -> bool:
     - If in BOTH → conflict, ask user which to keep.
     - If not registered anywhere → default to user-level (recommended).
 
+    The user level is the supported Copilot MCP contour
+    (``~/.copilot/mcp-config.json``); the legacy user-level ``mcp.json`` is
+    not considered and not migrated. When a VS Code agent-plugin carrier
+    ships the server, ``register_vscode`` skips the user-level record —
+    the workspace entry is then kept (no user record was written, so there
+    is no user/workspace conflict to resolve).
+
     Only prompts when there's a conflict (both configs) or the user
     explicitly wants to change. After writing the config, clears the MCP
     tool cache so VS Code re-discovers tools on next restart.
@@ -1253,7 +1308,8 @@ def register_mcp_step() -> bool:
         _muted("Found existing user-level config — updating.")
         if not register_vscode():
             return False
-        _remove_workspace_mcp_entry()
+        if _server_in_config(COPILOT_MCP, _COPILOT_ROOT):
+            _remove_workspace_mcp_entry()
     elif existing == "workspace":
         _muted("Found existing workspace-level config — updating.")
         if not register_workspace_vscode():
@@ -1273,7 +1329,8 @@ def register_mcp_step() -> bool:
         if choice == "user":
             if not register_vscode():
                 return False
-            _remove_workspace_mcp_entry()
+            if _server_in_config(COPILOT_MCP, _COPILOT_ROOT):
+                _remove_workspace_mcp_entry()
         else:
             if not register_workspace_vscode():
                 return False
@@ -1284,7 +1341,8 @@ def register_mcp_step() -> bool:
         _muted("User-level config works across all workspaces.")
         if not register_vscode():
             return False
-        _remove_workspace_mcp_entry()
+        if _server_in_config(COPILOT_MCP, _COPILOT_ROOT):
+            _remove_workspace_mcp_entry()
 
     # Clear MCP tool cache so VS Code re-discovers tools on next restart.
     clear_mcp_tool_cache()
@@ -1356,8 +1414,47 @@ def main(argv: list[str] | None = None) -> int:
 # ---------- uninstall ----------
 
 
+def _remove_copilot_mcp_entry() -> bool:
+    """Remove the 'jira-tempo' entry from the supported Copilot MCP contour
+    (with backup). The primary uninstall target since 0.8.3."""
+    if not COPILOT_MCP.exists():
+        _info(f"No {COPILOT_MCP} found — nothing to remove.")
+        return True
+
+    try:
+        mcp_data = json.loads(COPILOT_MCP.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        _warn(f"{COPILOT_MCP} is not valid JSON — leaving it untouched.")
+        corrupt = COPILOT_MCP.with_suffix(
+            f".json.corrupt.{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        )
+        shutil.copy2(COPILOT_MCP, corrupt)
+        _ok(f"Saved corrupt file as: {corrupt}")
+        _err("Refusing to modify a corrupt mcp-config.json — fix it manually or restore from backup.")
+        return False
+
+    servers = mcp_data.get(_COPILOT_ROOT)
+    if not isinstance(servers, dict) or SERVER_NAME not in servers:
+        _info(f"No '{SERVER_NAME}' entry in {COPILOT_MCP} — already clean.")
+        return True
+
+    # Backup before write (same pattern as register_vscode()).
+    backup = _backup_mcp_json(COPILOT_MCP)
+    _ok(f"Backup of mcp-config.json: {backup}")
+
+    del servers[SERVER_NAME]
+    COPILOT_MCP.write_text(
+        json.dumps(mcp_data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    _ok(f"Removed '{SERVER_NAME}' from {COPILOT_MCP}")
+    return True
+
+
 def _remove_vscode_entry() -> bool:
-    """Remove the 'jira-tempo' entry from VS Code mcp.json (with backup)."""
+    """Remove the 'jira-tempo' entry from the LEGACY user-level VS Code
+    mcp.json (with backup). Kept for symmetric cleanup of records written by
+    installers <= 0.8.2 — new installs no longer write there."""
     if not VSCODE_MCP.exists():
         _info(f"No {VSCODE_MCP} found — nothing to remove.")
         return True
@@ -1486,9 +1583,11 @@ def uninstall() -> int:
 
     total = 5
 
-    _step(1, total, "Remove 'jira-tempo' from VS Code mcp.json (user + workspace)")
+    _step(1, total, "Remove 'jira-tempo' from user MCP configs (Copilot contour + legacy) and workspace")
+    if not _remove_copilot_mcp_entry():
+        _warn("Copilot contour entry removal failed — continuing with remaining steps.")
     if not _remove_vscode_entry():
-        _warn("User mcp.json entry removal failed — continuing with remaining steps.")
+        _warn("Legacy user mcp.json entry removal failed — continuing with remaining steps.")
     if not _remove_workspace_vscode_entry():
         _warn("Workspace mcp.json entry removal failed — continuing with remaining steps.")
 

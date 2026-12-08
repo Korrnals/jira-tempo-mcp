@@ -59,6 +59,10 @@ def fake_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Pat
     workspace_dir.mkdir(parents=True, exist_ok=True)
     workspace_mcp = workspace_dir / "mcp.json"
 
+    copilot_dir = tmp_path / "copilot"
+    copilot_dir.mkdir(parents=True, exist_ok=True)
+    copilot_mcp = copilot_dir / "mcp-config.json"
+
     project_root = tmp_path / "project"
     # Pre-create a minimal pyproject + .env.example so check_files() passes.
     project_root.mkdir(parents=True, exist_ok=True)
@@ -72,17 +76,21 @@ def fake_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Pat
 
     monkeypatch.setattr(install, "VSCODE_DIR", vscode_dir)
     monkeypatch.setattr(install, "VSCODE_MCP", mcp)
+    monkeypatch.setattr(install, "COPILOT_MCP", copilot_mcp)
     monkeypatch.setattr(install, "ENV_LOCAL", env_local)
     monkeypatch.setattr(install, "WORKSPACE_MCP", workspace_mcp)
     monkeypatch.setattr(install, "PROJECT_ROOT", project_root)
     monkeypatch.setattr(install, "ENV_FILE", project_root / ".env")
     monkeypatch.setattr(install, "ENV_EXAMPLE", project_root / ".env.example")
+    # Hermetic carrier detection: point Path.home() at the sandbox.
+    monkeypatch.setattr(install.Path, "home", lambda: tmp_path)
     monkeypatch.setattr(install, "_IS_TTY", False)
     # Reset the options singleton between tests.
     monkeypatch.setattr(install, "_OPTIONS", install.InstallOptions())
     return {
         "vscode_dir": vscode_dir,
         "mcp": mcp,
+        "copilot_mcp": copilot_mcp,
         "env_local": env_local,
         "workspace_mcp": workspace_mcp,
         "project_root": project_root,
@@ -366,8 +374,9 @@ class TestMainFlags:
         # SQLite state.
         monkeypatch.setattr(install, "clear_mcp_tool_cache", lambda: None)
         monkeypatch.setattr(install, "cleanup_bak_files", lambda: None)
-        # No existing jira-tempo entry → register_vscode writes user-level.
-        assert not fake_paths["mcp"].exists()
+        # No existing jira-tempo entry → register_vscode writes user-level
+        # into the supported Copilot contour.
+        assert not fake_paths["copilot_mcp"].exists()
 
         rc = install.main(
             [
@@ -385,9 +394,9 @@ class TestMainFlags:
         env_content = fake_paths["env_local"].read_text(encoding="utf-8")
         assert "JIRA_USER=carol" in env_content
         assert "JIRA_PAT=tok" in env_content
-        # mcp.json written with jira-tempo entry + envFile.
-        mcp_data = json.loads(fake_paths["mcp"].read_text(encoding="utf-8"))
-        entry = mcp_data["servers"][install.SERVER_NAME]
+        # mcp-config.json written with jira-tempo entry + envFile.
+        mcp_data = json.loads(fake_paths["copilot_mcp"].read_text(encoding="utf-8"))
+        entry = mcp_data["mcpServers"][install.SERVER_NAME]
         assert "envFile" in entry
 
 

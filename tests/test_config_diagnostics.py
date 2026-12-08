@@ -139,7 +139,9 @@ class TestConfigErrorMessageStructure:
         msg = str(excinfo.value)
         assert "VS Code MCP" in msg
         assert "envFile" in msg
-        assert "mcp.json" in msg
+        # The supported Copilot MCP contour (VS Code 1.107 marks the legacy
+        # user-level mcp.json unsupported).
+        assert "~/.copilot/mcp-config.json" in msg
         assert ".env.local" in msg
         assert "docs/mcp-integration.ru.md" in msg
         # CLI path

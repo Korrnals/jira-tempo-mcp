@@ -27,9 +27,10 @@ from jira_tempo_mcp.installer import (
     collect_settings,
     env_local_path,
     install_wheel,
-    mcp_json_path,
+    mcp_config_path,
     parse_env_file,
     register_vscode_entry,
+    remove_legacy_mcp_entry,
     remove_vscode_entry,
     uninstall_wheel,
     write_env_local,
@@ -211,70 +212,113 @@ class TestWriteEnvLocal:
 
 
 # ---------------------------------------------------------------------------
-# mcp.json registration
+# mcp.json registration (supported Copilot contour + carrier skip)
 # ---------------------------------------------------------------------------
 
 
 class TestRegisterVscodeEntry:
+    """register_vscode_entry writes the supported Copilot MCP contour
+    (~/.copilot/mcp-config.json, root ``mcpServers``) — the file and its
+    directory are created when absent. The legacy user-level mcp.json is no
+    longer a write target."""
+
     def test_creates_entry_with_backup_and_preserves_foreign_servers(self) -> None:
-        vsc = _vscode_dir(Path.home())
-        vsc.mkdir(parents=True)
-        mcp = vsc / "mcp.json"
+        copilot = Path.home() / ".copilot"
+        copilot.mkdir(parents=True)
+        mcp = copilot / "mcp-config.json"
         mcp.write_text(
             json.dumps(
-                {"servers": {"github": {"command": "gh-mcp", "args": []}}},
+                {"mcpServers": {"github": {"type": "stdio", "command": "gh-mcp", "args": []}}},
                 indent=2,
             ),
             encoding="utf-8",
         )
-        env_local = vsc / ".env.local"
+        env_local = _vscode_dir(Path.home()) / ".env.local"
 
         assert register_vscode_entry(env_local) is True
 
-        backups = list(vsc.glob("mcp.json.bak.*"))
+        backups = list(copilot.glob("mcp-config.json.bak.*"))
         assert len(backups) == 1
-        assert json.loads(backups[0].read_text(encoding="utf-8"))["servers"]["github"]
+        assert json.loads(backups[0].read_text(encoding="utf-8"))["mcpServers"]["github"]
 
         data = json.loads(mcp.read_text(encoding="utf-8"))
-        entry = data["servers"]["jira-tempo"]
-        assert data["servers"]["github"] == {"command": "gh-mcp", "args": []}
+        entry = data["mcpServers"]["jira-tempo"]
+        assert data["mcpServers"]["github"]["command"] == "gh-mcp"
         assert entry["command"] == sys.executable
         assert entry["args"] == ["-m", "jira_tempo_mcp.server"]
         assert entry["envFile"] == str(env_local.resolve())
 
-    def test_missing_vscode_dir_skips_without_error(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        assert register_vscode_entry(Path("/nonexistent/.env.local")) is True
-        out = capsys.readouterr().out
-        assert "Skipping mcp.json registration" in out
-        assert not mcp_json_path().exists()
+    def test_creates_contour_when_no_dirs_exist(self, fake_home: Path) -> None:
+        """Neither ~/.copilot nor the legacy VS Code user dir exists — the
+        record still lands in the supported contour (dir + file created)."""
+        assert not (fake_home / ".copilot").exists()
+
+        assert register_vscode_entry(_vscode_dir(fake_home) / ".env.local") is True
+
+        mcp = mcp_config_path()
+        assert mcp.is_file()
+        assert "jira-tempo" in json.loads(mcp.read_text(encoding="utf-8"))["mcpServers"]
+        # The legacy file is NOT created as a side effect.
+        assert not (_vscode_dir(fake_home) / "mcp.json").exists()
 
     def test_skip_vscode_flag_skips(self, fake_home: Path) -> None:  # noqa: ARG002
         _vscode_dir(fake_home).mkdir(parents=True)
         assert register_vscode_entry(
             env_local_path(), skip_vscode=True
         ) is True
-        assert not mcp_json_path().exists()
+        assert not mcp_config_path().exists()
 
     def test_corrupt_mcp_json_refused(self, fake_home: Path) -> None:
-        vsc = _vscode_dir(fake_home)
-        vsc.mkdir(parents=True)
-        mcp = vsc / "mcp.json"
+        copilot = fake_home / ".copilot"
+        copilot.mkdir(parents=True)
+        mcp = copilot / "mcp-config.json"
         mcp.write_text("{not valid json", encoding="utf-8")
-        assert register_vscode_entry(vsc / ".env.local") is False
+        assert register_vscode_entry(_vscode_dir(fake_home) / ".env.local") is False
         assert mcp.read_text(encoding="utf-8") == "{not valid json"  # untouched
 
     def test_non_dict_servers_refused(self, fake_home: Path) -> None:
-        """mcp.json with a valid-JSON but non-object 'servers' is refused
-        untouched — never silently replaced with an empty object."""
-        vsc = _vscode_dir(fake_home)
-        vsc.mkdir(parents=True)
-        mcp = vsc / "mcp.json"
-        original = '{"servers": ["not", "an", "object"]}'
+        """mcp-config.json with a valid-JSON but non-object 'mcpServers' is
+        refused untouched — never silently replaced with an empty object."""
+        copilot = fake_home / ".copilot"
+        copilot.mkdir(parents=True)
+        mcp = copilot / "mcp-config.json"
+        original = '{"mcpServers": ["not", "an", "object"]}'
         mcp.write_text(original, encoding="utf-8")
-        assert register_vscode_entry(vsc / ".env.local") is False
+        assert register_vscode_entry(_vscode_dir(fake_home) / ".env.local") is False
         assert mcp.read_text(encoding="utf-8") == original  # untouched
+
+
+class TestRegisterVscodeEntryCarrierSkip:
+    """Skip-if-plugin-carrier: a VS Code agent-plugin carrier
+    (~/.vscode/agent-plugins/*/*/plugins/jira-tempo-mcp/ with a version
+    subdir) ships its own MCP wiring — no user-level record is written."""
+
+    def _make_carrier(self, fake_home: Path, owner: str = "korrnals", repo: str = "community") -> None:
+        (fake_home / ".vscode" / "agent-plugins" / owner / repo
+         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+
+    def test_carrier_skips_user_record(
+        self, fake_home: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._make_carrier(fake_home)
+
+        assert register_vscode_entry(_vscode_dir(fake_home) / ".env.local") is True
+
+        out = capsys.readouterr().out
+        assert "[i] MCP-носитель уже несётся плагином (korrnals/community)" in out
+        assert not mcp_config_path().exists()
+
+    def test_carrier_dir_without_version_still_registers(self, fake_home: Path) -> None:
+        # Boundary: carrier directory exists but holds no version subdirectory
+        # — not a live carrier, registration proceeds as before.
+        (fake_home / ".vscode" / "agent-plugins" / "o" / "r"
+         / "plugins" / "jira-tempo-mcp").mkdir(parents=True)
+
+        assert register_vscode_entry(_vscode_dir(fake_home) / ".env.local") is True
+
+        assert "jira-tempo" in json.loads(
+            mcp_config_path().read_text(encoding="utf-8")
+        )["mcpServers"]
 
 
 # ---------------------------------------------------------------------------
@@ -329,7 +373,7 @@ class TestInstallWheelFlow:
         assert env["JIRA_BASE_URL"] == "https://b.example.com"
         assert env["JIRA_PAT"] == "p"
         assert env["JIRA_TIMEZONE"] == "Europe/Moscow"
-        entry = json.loads(mcp_json_path().read_text(encoding="utf-8"))["servers"][
+        entry = json.loads(mcp_config_path().read_text(encoding="utf-8"))["mcpServers"][
             "jira-tempo"
         ]
         assert entry["command"] == sys.executable
@@ -426,6 +470,21 @@ class TestUninstallWheelFlow:
             ),
             encoding="utf-8",
         )
+        # The supported Copilot contour carries the record new installs write.
+        copilot = fake_home / ".copilot"
+        copilot.mkdir(parents=True)
+        (copilot / "mcp-config.json").write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "tavily": {"type": "http", "url": "https://t.example"},
+                        "jira-tempo": {"command": "python", "args": []},
+                    }
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
         (vsc / ".env.local").write_text(
             "JIRA_BASE_URL=https://b.example.com\n"
             "JIRA_PAT=secret\n"
@@ -447,6 +506,14 @@ class TestUninstallWheelFlow:
 
         assert rc == 0
         assert removed == [["--remove"]]
+        # Supported contour: entry removed, foreign servers preserved.
+        contour = json.loads(
+            (fake_home / ".copilot" / "mcp-config.json").read_text(encoding="utf-8")
+        )["mcpServers"]
+        assert "jira-tempo" not in contour
+        assert contour["tavily"] == {"type": "http", "url": "https://t.example"}
+        assert list((fake_home / ".copilot").glob("mcp-config.json.bak.*"))
+        # Legacy file: symmetric cleanup of records written by older installers.
         servers = json.loads((vsc / "mcp.json").read_text(encoding="utf-8"))["servers"]
         assert "jira-tempo" not in servers
         assert servers["github"] == {"command": "gh-mcp"}
@@ -494,12 +561,56 @@ class TestUninstallWheelFlow:
 
 
 class TestRemoveVscodeEntry:
+    """remove_vscode_entry removes from the supported Copilot contour;
+    remove_legacy_mcp_entry is the symmetric cleanup for the legacy file."""
+
     def test_absent_file_is_noop(self, fake_home: Path) -> None:  # noqa: ARG002
         assert remove_vscode_entry() is True
 
     def test_absent_entry_is_noop(self, fake_home: Path) -> None:
+        copilot = fake_home / ".copilot"
+        copilot.mkdir(parents=True)
+        (copilot / "mcp-config.json").write_text('{"mcpServers": {}}', encoding="utf-8")
+        assert remove_vscode_entry() is True
+        assert json.loads(
+            (copilot / "mcp-config.json").read_text(encoding="utf-8")
+        ) == {"mcpServers": {}}
+
+    def test_removes_only_jira_tempo_from_contour(self, fake_home: Path) -> None:
+        copilot = fake_home / ".copilot"
+        copilot.mkdir(parents=True)
+        mcp = copilot / "mcp-config.json"
+        mcp.write_text(
+            json.dumps(
+                {"mcpServers": {"github": {"command": "gh"},
+                                 "jira-tempo": {"command": "python"}}}
+            ),
+            encoding="utf-8",
+        )
+        assert remove_vscode_entry() is True
+        data = json.loads(mcp.read_text(encoding="utf-8"))
+        assert "jira-tempo" not in data["mcpServers"]
+        assert data["mcpServers"]["github"] == {"command": "gh"}
+        assert list(copilot.glob("mcp-config.json.bak.*"))
+
+    def test_legacy_entry_removed_by_remove_legacy(self, fake_home: Path) -> None:
+        vsc = _vscode_dir(fake_home)
+        vsc.mkdir(parents=True)
+        mcp = vsc / "mcp.json"
+        mcp.write_text(
+            json.dumps({"servers": {"github": {"command": "gh"},
+                                    "jira-tempo": {"command": "python"}}}),
+            encoding="utf-8",
+        )
+        assert remove_legacy_mcp_entry() is True
+        data = json.loads(mcp.read_text(encoding="utf-8"))
+        assert "jira-tempo" not in data["servers"]
+        assert data["servers"]["github"] == {"command": "gh"}
+        assert list(vsc.glob("mcp.json.bak.*"))
+
+    def test_legacy_absent_entry_is_noop(self, fake_home: Path) -> None:
         vsc = _vscode_dir(fake_home)
         vsc.mkdir(parents=True)
         (vsc / "mcp.json").write_text('{"servers": {}}', encoding="utf-8")
-        assert remove_vscode_entry() is True
+        assert remove_legacy_mcp_entry() is True
         assert json.loads((vsc / "mcp.json").read_text(encoding="utf-8")) == {"servers": {}}

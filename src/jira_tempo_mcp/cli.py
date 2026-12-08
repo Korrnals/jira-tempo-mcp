@@ -55,7 +55,7 @@ def _run_install_script(subcommand: str) -> int:
     ``install.py`` is executed with runpy — unchanged behaviour. Otherwise
     (wheel / Docker / bare pip install) the built-in wheel-mode configurator
     in :mod:`jira_tempo_mcp.installer` runs, so pip users no longer need to
-    hand-edit ``mcp.json``.
+    hand-edit ``mcp-config.json``.
 
     install.py's ``if __name__ == "__main__"`` guard inspects ``sys.argv[1]``
     to dispatch, so we set ``sys.argv`` accordingly and run under
