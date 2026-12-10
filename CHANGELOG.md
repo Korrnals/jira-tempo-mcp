@@ -5,6 +5,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.4] — 2026-12-11
+
+### Fixed
+
+- **Skill YAML frontmatter quoted**: the `description` field of
+  `jira-tempo-reports.skill.md` now quotes its colon-containing value —
+  strict frontmatter parsers (VS Code) previously dropped the skill
+  entirely.
+
+### Added
+
+- **Server: pre-flight tool argument validation** — before a tool handler
+  runs, its arguments are validated against the tool's `inputSchema`;
+  unknown arguments are rejected with a camelCase hint, unknown tool names
+  are ignored. Revival of the external fix (credits: Arafel187;
+  #33 / #35 / #46).
+
+### Assets
+
+- Accepted `jira-tempo-mcp` icon r3 (Jira chip tile) placed under
+  `assets/icons/` (SVG + monochrome variant).
+
+### Tests
+
++3 argument-validation tests in `tests/test_bugs_and_ux.py` (well-formed
+arguments pass, unknown argument rejected with camelCase hint, unknown
+tool ignored).
+
 ## [0.8.3] — 2026-12-08
 
 ### Changed
