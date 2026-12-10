@@ -8,11 +8,11 @@ or via the console script:
 
 from __future__ import annotations
 
-import re
 import asyncio
 import contextlib
 import logging
 import platform
+import re
 import sys
 import time
 from datetime import date, datetime, timedelta
@@ -2091,7 +2091,7 @@ def _validate_tool_arguments(name: str, arguments: dict[str, Any]) -> list[str]:
     if not schema_props:
         return []
 
-    unknown = [k for k in arguments.keys() if k not in schema_props]
+    unknown = [k for k in arguments if k not in schema_props]
     if not unknown:
         return []
 
