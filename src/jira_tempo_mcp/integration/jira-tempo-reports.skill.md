@@ -1,6 +1,6 @@
 ---
 name: jira-tempo-reports
-description: (JTM) Domain skill for the JTM: Jira Tempo Reports agent — VS Code picker flow and VS Code-specific behavior. The universal report matrix, work scenarios (including time tracking with a summary comment and task creation + decomposition), and the worklog-comment style contract live in JTM_AGENT.md in `copilot-integration/` (same directory as this skill file).
+description: "(JTM) Domain skill for the JTM Jira Tempo Reports agent — picker flow and host-specific behavior. The universal report matrix, work scenarios (including time tracking with a summary comment and task creation + decomposition), and the worklog-comment style contract live in JTM_AGENT.md next to this skill file in the plugin."
 user-invocable: false
 ---
 
