@@ -88,7 +88,7 @@ async def test_registered_handlers_return_protocol_results() -> None:
     assert call_entry is not None, "tools/call handler not registered"
 
     # tools/list ignores both arguments -> bare None ctx/params are fine.
-    listed = await list_entry.handler(None, None)
+    listed = await list_entry.handler(None, None)  # type: ignore[arg-type]
     assert isinstance(listed, ListToolsResult)
     assert [t.name for t in listed.tools] == [t.name for t in TOOLS]
 
@@ -96,19 +96,19 @@ async def test_registered_handlers_return_protocol_results() -> None:
     # error must come back as TEXT CONTENT (error-as-content contract),
     # never as a raised exception or an is_error result.
     existing = await call_entry.handler(
-        None, CallToolRequestParams(name=TOOLS[0].name, arguments={})
+        None, CallToolRequestParams(name=TOOLS[0].name, arguments={})  # type: ignore[arg-type]
     )
     assert isinstance(existing, CallToolResult)
     assert existing.is_error is False
     assert isinstance(existing.content[0], TextContent)
-    assert existing.content[0].text != ""
+    assert existing.content[0].text != ""  # type: ignore[union-attr]
 
     # Unknown tool: friendly text content, same contract.
     missing = await call_entry.handler(
-        None, CallToolRequestParams(name="definitely_not_a_tool", arguments={})
+        None, CallToolRequestParams(name="definitely_not_a_tool", arguments={})  # type: ignore[arg-type]
     )
     assert isinstance(missing, CallToolResult)
-    assert missing.content[0].text.startswith("Unknown tool:")
+    assert missing.content[0].text.startswith("Unknown tool:")  # type: ignore[union-attr]
 
 
 async def test_serverinfo_version_tracks_package_metadata() -> None:

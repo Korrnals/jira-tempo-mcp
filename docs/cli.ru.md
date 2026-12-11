@@ -295,7 +295,8 @@ jira-tempo-mcp uninstall
 Локальная диагностика окружения — только чтение: без сети и без записей.
 Печатает компактный отчёт и финальный вердикт. Код выхода `0`, если всё в
 порядке (замечания WARN допустимы), `1` — если найдена хотя бы одна
-проблема PROBLEM.
+проблема PROBLEM. Прогон только с INFO-замечаниями остаётся exit `0` и
+рендерится как «Вердикт: OK (замечаний INFO: N)».
 
 ```bash
 jira-tempo-mcp doctor
@@ -307,7 +308,7 @@ jira-tempo-mcp doctor
 | --- | --- |
 | Runtime | версия Python против `requires-python`, путь executable, venv или нет, версия пакета (из pip-метаданных), editable/wheel + расположение `dist-info`, распознавание типа установки (официальный каталог инсталлера / editable repo checkout / pip `--user` / неопознанное) |
 | SDK | установленная версия `mcp` против поддерживаемого диапазона (константа диапазона синхронизирована с `pyproject.toml` guard-тестом). mcp 1.x → PROBLEM «сломан: старый SDK, AttributeError list_tools; pip install 'mcp>=2,<3'»; mcp 3.x+ → неподдерживаемый мажор |
-| Креды | `JIRA_PAT` / `JIRA_BASE_URL` / `JIRA_USER` — источник (env или dotenv-файл) и безопасный отпечаток (`len` + последние 4 символа); значения никогда не печатаются. Дивергенция env-vs-file (протухшее env-значение перебивает свежий файл через `load_dotenv(override=False)`) — PROBLEM с советом `unset JIRA_PAT JIRA_BASE_URL JIRA_USER` |
+| Креды | `JIRA_PAT` / `JIRA_BASE_URL` / `JIRA_USER` — источник (env или dotenv-файл) и безопасный отпечаток (`len` + последние 4 символа; короткие значения ≤ 8 символов — только `len`); значения никогда не печатаются. Дивергенция env-vs-file (протухшее env-значение перебивает свежий файл через `load_dotenv(override=False)`) — PROBLEM с советом `unset JIRA_PAT JIRA_BASE_URL JIRA_USER` |
 | Чужие установки | venv под pipx, user-site pip, `~/.venvs/jira-tempo-mcp`, дубликаты консольного скрипта по PATH — каждая находка с командой удаления. Dedicated venv из `scripts/install.sh` — единственный поддерживаемый рантайм |
 | Легаси-контуры | легаси `~/.config/Code/User/mcp.json` с упоминанием `jira-tempo` (info — целевой контур: `~/.copilot/mcp-config.json` + плагинный носитель; doctor только читает) и пометка дистробокс-окружения (установки вне `$HOME` невидимы для лаунчеров) |
 

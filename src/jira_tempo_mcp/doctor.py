@@ -40,7 +40,7 @@ from urllib.parse import urlsplit, urlunsplit
 from dotenv import dotenv_values
 
 from . import VERSION_UNKNOWN
-from .config import _ENV_PATH, _REQUIRED_ENV_VARS, _env_local_candidates
+from .config import _ENV_PATH, _REQUIRED_ENV_VARS
 
 #: Supported ``mcp`` SDK range — SINGLE SOURCE OF TRUTH for the doctor.
 #: Guarded against ``pyproject.toml`` by
@@ -529,6 +529,24 @@ def legacy_findings(home: Path) -> list[Finding]:
 # ---------------------------------------------------------------------------
 
 
+def _origin_from_direct_url(raw: str) -> tuple[str, str | None]:
+    """(install_mode, masked_origin) parsed from a ``direct_url.json`` payload.
+
+    Malformed payloads or origins (bad JSON, URLs with an invalid port —
+    ``urlsplit``/``.port`` raise ``ValueError`` there) degrade to
+    ``(mode-without-origin)``: the doctor never crashes on metadata and
+    never prints an unmasked URL.
+    """
+    try:
+        data = json.loads(raw)
+        editable = bool(data.get("dir_info", {}).get("editable", False))
+        mode = "editable repo checkout" if editable else "wheel (local)"
+        origin = _mask_userinfo(str(data.get("url") or "")) or None
+        return mode, origin
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return "wheel (local)", None
+
+
 def _package_info() -> tuple[str, Path | None, str, str | None]:
     """(version, dist_info, install_mode, origin) of the running installation."""
     try:
@@ -544,13 +562,7 @@ def _package_info() -> tuple[str, Path | None, str, str | None]:
     origin: str | None = None
     raw_direct_url = dist.read_text("direct_url.json")
     if raw_direct_url:
-        try:
-            data = json.loads(raw_direct_url)
-            editable = bool(data.get("dir_info", {}).get("editable", False))
-            mode = "editable repo checkout" if editable else "wheel (local)"
-            origin = _mask_userinfo(str(data.get("url") or "")) or None
-        except (json.JSONDecodeError, TypeError):
-            mode = "wheel (local)"
+        mode, origin = _origin_from_direct_url(raw_direct_url)
     return ver, dist_info, mode, origin
 
 
@@ -575,12 +587,32 @@ def gather(env: Mapping[str, str]) -> list[tuple[str, list[Finding]]]:
     except PackageNotFoundError:
         requires_python = ">=3.11"
 
-    home = Path.home()
+    # Snapshot-derived roots (the env-vs-env trap works for paths too):
+    # dotenv merging at config-import time can change os.environ, so HOME
+    # and MCP_ENV_FILE come from the caller's pre-import snapshot, not from
+    # the live environment. Path.home() only when the snapshot has no HOME
+    # (pathological, but never crash).
+    home_value = env.get("HOME", "").strip()
+    home = Path(home_value) if home_value else Path.home()
     in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
     usersite = Path(getusersitepackages())
     current_site = Path(sysconfig.get_paths()["purelib"])
     current_script = Path(sys.executable).parent / PACKAGE_NAME
-    candidate_files = [*_env_local_candidates(), _ENV_PATH]
+    candidates: list[Path] = []
+    mcp_env_file = env.get("MCP_ENV_FILE", "").strip()
+    if mcp_env_file:
+        candidates.append(Path(mcp_env_file))
+    # Mirror of config._env_local_candidates() standard locations, resolved
+    # from the snapshot (that helper reads the live os.getenv — unusable
+    # here); the repo .env keeps the lowest priority.
+    candidates.extend(
+        [
+            home / ".config" / "Code" / "User" / ".env.local",
+            home / "Library" / "Application Support" / "Code" / "User" / ".env.local",
+            home / "AppData" / "Roaming" / "Code" / "User" / ".env.local",
+        ]
+    )
+    candidate_files = [*candidates, _ENV_PATH]
 
     sections: list[tuple[str, list[Finding]]] = [
         (
@@ -635,7 +667,9 @@ def verdict(sections: Sequence[tuple[str, Sequence[Finding]]]) -> tuple[str, int
     worst = OK
     for severity in all_severities:
         rank = _SEVERITY_ORDER.get(severity, _SEVERITY_ORDER[WARN])
-        if rank > _SEVERITY_ORDER[worst]:
+        # .get for `worst` too: once an unknown severity has become the
+        # provisional worst, a plain lookup would KeyError on the next item.
+        if rank > _SEVERITY_ORDER.get(worst, _SEVERITY_ORDER[WARN]):
             worst = severity
     if worst not in _SEVERITY_ORDER:
         worst = WARN

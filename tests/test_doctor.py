@@ -22,11 +22,13 @@ from jira_tempo_mcp.doctor import (
     Finding,
     _fingerprint,
     _mask_userinfo,
+    _origin_from_direct_url,
     _recognize_install,
     _version_in_range,
     _version_tuple,
     credential_findings,
     foreign_finding,
+    gather,
     legacy_findings,
     render,
     run_doctor,
@@ -71,7 +73,7 @@ def test_version_unknown_sentinel_single_source() -> None:
     """doctor must import VERSION_UNKNOWN, never redefine its own sentinel."""
     from jira_tempo_mcp import doctor as doctor_module
 
-    assert doctor_module.VERSION_UNKNOWN is jira_tempo_mcp.VERSION_UNKNOWN
+    assert doctor_module.VERSION_UNKNOWN is jira_tempo_mcp.VERSION_UNKNOWN  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------------------
@@ -142,6 +144,24 @@ def test_mask_userinfo_masks_credentials() -> None:
     assert _mask_userinfo("file:///var/home/repo") == "file:///var/home/repo"
 
 
+def test_origin_direct_url_malformed_no_crash() -> None:
+    """Malformed direct_url (invalid port -> ValueError in urlsplit) must not
+    crash and must never fall through with an unmasked origin."""
+    mode, origin = _origin_from_direct_url(
+        '{"url": "https://user:pass@host:notaport/x", "dir_info": {"editable": false}}'
+    )
+    assert mode == "wheel (local)"
+    assert origin is None
+    mode, origin = _origin_from_direct_url(
+        '{"url": "file:///repo", "dir_info": {"editable": true}}'
+    )
+    assert mode == "editable repo checkout"
+    assert origin == "file:///repo"
+    mode, origin = _origin_from_direct_url("not-json-at-all")
+    assert mode == "wheel (local)"
+    assert origin is None
+
+
 # ---------------------------------------------------------------------------
 # Credentials section
 # ---------------------------------------------------------------------------
@@ -184,7 +204,11 @@ def test_credentials_matching_env_and_file_ok(tmp_path: Path) -> None:
     statuses = scan_credentials(dict(values), [env_file])
     findings = credential_findings(statuses)
     assert all(f.severity == OK for f in findings)
-    assert "env+file (identical)" in _joined(findings)
+    text = _joined(findings)
+    assert "env+file (identical)" in text
+    # Identical is still a secret-bearing branch — values must not leak.
+    for value in values.values():
+        assert value not in text
 
 
 def test_credentials_env_only_is_ok(tmp_path: Path) -> None:
@@ -294,6 +318,24 @@ def test_foreign_installs_listed_with_removal_commands(tmp_path: Path) -> None:
     # Removal advice must shell-quote paths (P3-3).
     stray_install = next(i for i in installs if i.kind == "сторонний venv")
     assert stray_install.removal == f"rm -rf {shlex.quote(str(stray))}"
+
+
+def test_foreign_quote_handles_path_metacharacters(tmp_path: Path) -> None:
+    """P3-D: a space (or any shell metachar) in the path must produce a
+    quoted removal advice — a bare rm -rf would target the wrong paths."""
+    home = tmp_path / "my home dir"  # metachar in the scanned root itself
+    stray = home / ".venvs" / "jira-tempo-mcp"
+    stray.mkdir(parents=True)
+    installs = scan_foreign_installs(
+        home=home,
+        path_env="",
+        usersite=None,
+        current_site=None,
+        current_script=None,
+    )
+    assert len(installs) == 1
+    assert " " in str(stray)
+    assert installs[0].removal == f"rm -rf '{stray}'"  # shlex.quote form
 
     finding = foreign_finding(installs)
     assert finding.severity == PROBLEM
@@ -472,6 +514,19 @@ def test_verdict_unknown_severity_treated_as_warn() -> None:
     assert "Вердикт: WARN" in render(sections)[-1]
 
 
+def test_verdict_unknown_severity_before_ok_no_keyerror() -> None:
+    """Regression: [unknown, OK] once KeyError'd — the comparison looked up
+    the provisional worst (already unknown) in _SEVERITY_ORDER."""
+    sections: list[tuple[str, list[Finding]]] = [
+        # P2-A: the unknown severity is the point of the case.
+        ("SDK", [Finding("ERROR", ["?"]), Finding(OK, ["fine"])]),
+    ]
+    worst, problems = _verdict(sections)
+    assert worst == WARN
+    assert problems == 0
+    assert "Вердикт: WARN" in render(sections)[-1]
+
+
 def test_render_verdict_formats() -> None:
     """Pin the verdict-line formats (docs example depends on them)."""
     ok_sections: list[tuple[str, list[Finding]]] = [("SDK", [sdk_finding("2.3.0")])]
@@ -516,6 +571,37 @@ def test_render_verdict_formats() -> None:
 
 def test_run_doctor_unknown_argument_exits_2() -> None:
     assert run_doctor(["--bogus"], env={}) == 2
+
+
+def test_gather_reads_roots_from_snapshot(tmp_path: Path) -> None:
+    """P3-B: HOME and MCP_ENV_FILE must come from the snapshot env —
+    dotenv merging (config import-time) must not redirect the scans to the
+    live roots."""
+    env_file = tmp_path / "snap.env"
+    env_file.write_text("JIRA_PAT=snapshot-file-pat-1234\n", encoding="utf-8")
+    snap_home = tmp_path / "snap-home"
+    snap_home.mkdir()
+
+    env = {
+        "HOME": str(snap_home),
+        "MCP_ENV_FILE": str(env_file),
+        "JIRA_PAT": "snapshot-env-pat-5678",
+    }
+    sections = gather(env=env)
+    text = "\n".join(line for _, fs in sections for f in fs for line in f.lines)
+    assert str(env_file) in text, "MCP_ENV_FILE must be honored from the snapshot"
+    # This machine's live HOME contains .distrobox; the snapshot one does not,
+    # so a distrobox note here would mean the live HOME leaked into the scan.
+    assert "дистробокс-окружение" not in text
+
+    # And the mirror: a snapshot HOME inside .distrobox must trip the note
+    # even where the live HOME would not.
+    box_home = tmp_path / ".distrobox" / "box" / "home"
+    box_home.mkdir(parents=True)
+    env2 = {"HOME": str(box_home), "JIRA_PAT": "snapshot-env-pat-5678"}
+    sections2 = gather(env=env2)
+    text2 = "\n".join(line for _, fs in sections2 for f in fs for line in f.lines)
+    assert "дистробокс-окружение" in text2
 
 
 # ---------------------------------------------------------------------------

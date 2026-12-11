@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (pipx / pip `--user` user-site / `~/.venvs/` / PATH duplicates, each with
   a removal command) and Legacy contours (VS Code `~/.config/Code/User/mcp.json`
   mentioning `jira-tempo`; distrobox dual-HOME note). Final verdict line
-  `OK / WARN / PROBLEM`; exit `1` on any PROBLEM.
+  `OK / WARN / PROBLEM` (INFO-only runs render `OK (замечаний INFO: N)` and
+  stay exit `0`); exit `1` on any PROBLEM.
 - **Foreign-install detection in `scripts/install.sh`** — before installing,
   the script scans the same foreign locations (pipx, user-site, stray
   `~/.venvs/`, PATH duplicates) and prints a loud warning block with removal
@@ -46,17 +47,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0.8.1` because the bump commit missed `__init__.py`).
 - **Transitive dependencies of mcp 2.x** (new since the migration):
   `httpx2` / `httpcore2`, `truststore`, `opentelemetry-api`.
+- **Doctor hardening (cascade review)**: unknown severity strings rank as
+  WARN without a KeyError mid-scan; malformed `direct_url.json` origins
+  (e.g. an invalid port) fall back to no-origin instead of crashing; the
+  doctor's environment snapshot now also covers `HOME` / `MCP_ENV_FILE`, so
+  dotenv merging can no longer redirect the scan roots; `scripts/install.sh`
+  normalizes self-exclusion paths with `pwd -P` and quotes `rm` removal
+  advice (paths with spaces / metacharacters).
 
 ### Tests
 
-+41 doctor tests in `tests/test_doctor.py` (39 diagnostics + 2
++45 doctor tests in `tests/test_doctor.py` (43 diagnostics + 2
 single-source guards): every doctor mode on synthetic fixtures — fresh
-install OK, mcp 1.x/3.x PROBLEMs, a 3-key x 3-mode no-secret-leak matrix
-(divergence / file-only / env-only), URL userinfo masking, short-secret
-fingerprints, foreign installs with quoted pyvenv.cfg-aware removal
-commands, legacy mcp.json info, distrobox note, missing credentials,
-verdict/render formats, unknown-severity hardening; the guards pin the
-doctor's SDK-range constant to the `pyproject.toml` specifier and the
+install OK, mcp 1.x/3.x PROBLEMs, a 3-key x 4-mode no-secret-leak matrix
+(divergence / file-only / env-only / identical), URL userinfo masking incl.
+malformed-URL fallback, short-secret fingerprints, foreign installs with
+quoted pyvenv.cfg-aware removal commands (metachar case included),
+legacy mcp.json info, distrobox note, missing credentials, verdict/render
+formats (incl. the unknown-severity KeyError regression and INFO-only
+verdict), env-snapshot root redirect (HOME / MCP_ENV_FILE); the guards pin
+the doctor's SDK-range constant to the `pyproject.toml` specifier and the
 `VERSION_UNKNOWN` sentinel to the package-level constant. +2 SDK-invocation
 tests in `tests/test_mcp_compat.py`: the constructor-registered handlers
 are invoked with fake `(ctx, params)` and must return protocol result

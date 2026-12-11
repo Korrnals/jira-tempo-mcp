@@ -295,7 +295,8 @@ jira-tempo-mcp uninstall
 Local environment diagnostics — read-only, no network, no writes. Prints a
 compact report and a final verdict line. Exit code `0` when everything is
 fine (WARN findings are allowed), `1` when at least one PROBLEM was
-reported.
+reported. An INFO-only run stays exit `0` and renders as
+`Вердикт: OK (замечаний INFO: N)`.
 
 ```bash
 jira-tempo-mcp doctor
@@ -307,7 +308,7 @@ Sections:
 | --- | --- |
 | Runtime | Python version vs `requires-python`, executable path, venv or not, package version (from pip metadata), editable/wheel + `dist-info` location, install-shape recognition (official installer dir / editable repo checkout / pip `--user` / unknown) |
 | SDK | installed `mcp` version vs the supported range (the range constant is kept in sync with `pyproject.toml` by a guard test). mcp 1.x → PROBLEM «сломан: старый SDK, AttributeError list_tools; pip install 'mcp>=2,<3'»; mcp 3.x+ → unsupported major |
-| Credentials | `JIRA_PAT` / `JIRA_BASE_URL` / `JIRA_USER` — source (env or dotenv file) and a safe fingerprint (`len` + last 4 chars); values are never printed. Env-vs-file divergence (a stale env value shadowing a fresh file via `load_dotenv(override=False)`) is a PROBLEM with an `unset JIRA_PAT JIRA_BASE_URL JIRA_USER` advice |
+| Credentials | `JIRA_PAT` / `JIRA_BASE_URL` / `JIRA_USER` — source (env or dotenv file) and a safe fingerprint (`len` + last 4 chars; short values ≤ 8 chars print `len` only); values are never printed. Env-vs-file divergence (a stale env value shadowing a fresh file via `load_dotenv(override=False)`) is a PROBLEM with an `unset JIRA_PAT JIRA_BASE_URL JIRA_USER` advice |
 | Foreign installs | pipx venv, pip `--user` site-packages, `~/.venvs/jira-tempo-mcp`, duplicate console scripts across PATH — each listed with a removal command. The dedicated venv from `scripts/install.sh` is the only supported runtime |
 | Legacy contours | legacy `~/.config/Code/User/mcp.json` mentioning `jira-tempo` (info — the target contour is `~/.copilot/mcp-config.json` + the agent-plugin carrier; doctor only reads) and a distrobox dual-HOME note (installs outside `$HOME` are invisible to launchers) |
 

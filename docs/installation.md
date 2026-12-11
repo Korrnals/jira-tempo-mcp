@@ -168,6 +168,11 @@ difference matters when you update:
 | **Editable** (git checkout) | `pip install -e .` from a cloned repo | `jira-tempo-mcp update` detects the mode and runs `git pull --ff-only` in the checkout, then `pip install -e .` to refresh metadata — or run both steps by hand |
 | **Docker image** | `ghcr.io/korrnals/jira-tempo-mcp`, tags `:X.Y.Z` and `:latest` | `docker pull` a newer tag and restart the container |
 
+> ⚠️ The pipx/npm route for the Python package (the «Wheel» row above) is
+> NOT part of the supported runtime — `jira-tempo-mcp doctor` and
+> `scripts/install.sh` will flag such installs as foreign (the dedicated
+> venv from the installer is the only supported runtime).
+
 `update` classifies the installation via pip's `direct_url.json` into modes
 `wheel` and `editable` and prints the detected mode as its first line. When
 the package is not pip-installed at all (Docker image, bare `PYTHONPATH`

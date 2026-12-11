@@ -231,11 +231,11 @@ if [ "$UNINSTALL" = "false" ]; then
     # are recognized; a script living in a venv gets a pyvenv.cfg-aware
     # removal advice (rm -rf the venv root, like the doctor does).
     self_script="${INSTALL_DIR}/.venv/bin/jira-tempo-mcp"
-    self_norm="$(cd "$(dirname "$self_script")" 2>/dev/null && pwd)/$(basename "$self_script")" \
+    self_norm="$(cd "$(dirname "$self_script")" 2>/dev/null && pwd -P)/$(basename "$self_script")" \
         || self_norm="$self_script"
     while IFS= read -r path_script; do
         [ -n "$path_script" ] || continue
-        script_norm="$(cd "$(dirname "$path_script")" 2>/dev/null && pwd)/$(basename "$path_script")" \
+        script_norm="$(cd "$(dirname "$path_script")" 2>/dev/null && pwd -P)/$(basename "$path_script")" \
             || script_norm="$path_script"
         [ "$script_norm" = "$self_norm" ] && continue
         FOREIGN_FOUND=1
