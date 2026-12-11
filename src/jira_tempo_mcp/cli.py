@@ -3,6 +3,8 @@
 Usage:
     jira-tempo-mcp                  # same as 'serve' — start the MCP server
     jira-tempo-mcp serve            # start the MCP server (stdio)
+    jira-tempo-mcp doctor           # local environment diagnostics (read-only;
+                                    #   exit 1 when a PROBLEM verdict is reported)
     jira-tempo-mcp install          # interactive installer (repo checkout drives
                                     #   install.py; wheel installs use the built-in
                                     #   configurator — see installer.py)
@@ -90,6 +92,11 @@ def main() -> int:
 
             serve_main()
             return 0
+        if cmd == "doctor":
+            from .doctor import run_doctor
+
+            rc_doctor: int = run_doctor(sys.argv[2:])
+            return rc_doctor
         if cmd == "install":
             return _run_install_script("install")
         if cmd == "uninstall":

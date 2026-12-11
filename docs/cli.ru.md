@@ -1,8 +1,8 @@
 # 🖥️ Справочник CLI
 
 Консольный скрипт `jira-tempo-mcp` переключает между MCP-сервером,
-интерактивным установщиком, деинсталлятором, командой самообновления и
-установщиком специалиста.
+интерактивным установщиком, деинсталлятором, командой самообновления,
+установщиком специалиста и локальной диагностикой окружения.
 
 ---
 
@@ -11,6 +11,7 @@
 ```text
 jira-tempo-mcp                  # запустить MCP-сервер (по умолчанию = serve)
 jira-tempo-mcp serve            # запустить MCP-сервер (stdio)
+jira-tempo-mcp doctor           # локальная диагностика окружения (read-only)
 jira-tempo-mcp install          # установщик (git-чекат: venv + .env; wheel: .env.local + mcp.json)
 jira-tempo-mcp uninstall        # откатить установку
 jira-tempo-mcp update           # самообновление установленного пакета
@@ -289,6 +290,48 @@ jira-tempo-mcp uninstall
 
 ---
 
+## 🩺 `doctor`
+
+Локальная диагностика окружения — только чтение: без сети и без записей.
+Печатает компактный отчёт и финальный вердикт. Код выхода `0`, если всё в
+порядке (замечания WARN допустимы), `1` — если найдена хотя бы одна
+проблема PROBLEM.
+
+```bash
+jira-tempo-mcp doctor
+```
+
+Секции:
+
+| Секция | Что проверяется |
+| --- | --- |
+| Runtime | версия Python против `requires-python`, путь executable, venv или нет, версия пакета (из pip-метаданных), editable/wheel + расположение `dist-info`, распознавание типа установки (официальный каталог инсталлера / editable repo checkout / pip `--user` / неопознанное) |
+| SDK | установленная версия `mcp` против поддерживаемого диапазона (константа диапазона синхронизирована с `pyproject.toml` guard-тестом). mcp 1.x → PROBLEM «сломан: старый SDK, AttributeError list_tools; pip install 'mcp>=2,<3'»; mcp 3.x+ → неподдерживаемый мажор |
+| Креды | `JIRA_PAT` / `JIRA_BASE_URL` / `JIRA_USER` — источник (env или dotenv-файл) и безопасный отпечаток (`len` + последние 4 символа); значения никогда не печатаются. Дивергенция env-vs-file (протухшее env-значение перебивает свежий файл через `load_dotenv(override=False)`) — PROBLEM с советом `unset JIRA_PAT JIRA_BASE_URL JIRA_USER` |
+| Чужие установки | venv под pipx, user-site pip, `~/.venvs/jira-tempo-mcp`, дубликаты консольного скрипта по PATH — каждая находка с командой удаления. Dedicated venv из `scripts/install.sh` — единственный поддерживаемый рантайм |
+| Легаси-контуры | легаси `~/.config/Code/User/mcp.json` с упоминанием `jira-tempo` (info — целевой контур: `~/.copilot/mcp-config.json` + плагинный носитель; doctor только читает) и пометка дистробокс-окружения (установки вне `$HOME` невидимы для лаунчеров) |
+
+Метки секций выводятся по-русски — в едином стиле с ремедиациями продукта
+(см. `config.py`). Пример вывода (сокращён):
+
+```text
+== Runtime ==
+python 3.12.3 (requires-python >=3.11): OK
+executable: /home/user/.local/share/jira-tempo-mcp/.venv/bin/python (venv)
+package: jira-tempo-mcp 0.9.0 (editable repo checkout)
+расположение: официальная установка инсталлера (dedicated venv)
+
+== SDK ==
+mcp SDK 2.3.0 — в поддерживаемом диапазоне >=2.0,<3
+
+== Креды ==
+JIRA_PAT: env — len=40 last4=a1b2
+
+Вердикт: OK
+```
+
+---
+
 ## ℹ️ `--version` / `--help`
 
 ```bash
@@ -310,6 +353,7 @@ jira-tempo-mcp --help
 python -m jira_tempo_mcp.server        # serve
 python -m jira_tempo_mcp               # __main__ диспетчеризует на serve
 python -m jira_tempo_mcp.cli --version # версия через диспетчер
+python -m jira_tempo_mcp.cli doctor    # диагностика окружения
 python -m jira_tempo_mcp.cli update    # самообновление
 python -m jira_tempo_mcp.cli install-specialist --list
 python install.py                      # install
@@ -322,8 +366,8 @@ python install.py uninstall            # uninstall
 
 | Код | Значение |
 | --- | --- |
-| `0` | ✅ успех |
-| `1` | ❌ ошибка подкоманды (установщик/деинсталлятор, `update`, `install-specialist`) |
+| `0` | ✅ успех (для `doctor`: нет проблем PROBLEM; WARN допустим) |
+| `1` | ❌ ошибка подкоманды (установщик/деинсталлятор, `update`, `install-specialist`); для `doctor`: найдена хотя бы одна проблема PROBLEM |
 | `2` | ❌ неизвестная подкоманда, флаг или имя оболочки |
 
 ---

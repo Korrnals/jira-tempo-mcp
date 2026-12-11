@@ -8,7 +8,7 @@
 #     "green" make ci did not test the venv)
 #   - no .venv at all                    -> PATH tools, with a warning
 
-.PHONY: help ci lint format format-check typecheck test build sync-integration clean install
+.PHONY: help ci ci-sdk-floor lint format format-check typecheck test build sync-integration clean install
 
 ifeq ($(shell test -x .venv/bin/python && echo ok),ok)
 PY       := .venv/bin/python
@@ -47,6 +47,16 @@ ci:  ## Full gate: lint + typecheck + test + build
 	@echo "==> [4/4] build (python -m build)"
 	@$(PY_BUILD) -m build
 	@echo "==> ci: all stages green"
+
+ci-sdk-floor:  ## Floor gate: throwaway venv against mcp==2.0 floor (install + pytest)
+	@echo "==> ci-sdk-floor: provisioning throwaway venv (floor mcp==2.0)"
+	@FLOOR_VENV="$$(mktemp -d /tmp/jtm-sdk-floor-XXXXXX)"; \
+	trap 'rm -rf "$$FLOOR_VENV"' EXIT; \
+	/usr/bin/python3 -m venv "$$FLOOR_VENV/venv" && \
+	"$${FLOOR_VENV}/venv/bin/pip" install --quiet -e . "mcp==2.0" pytest pytest-asyncio && \
+	echo "==> ci-sdk-floor: floor SDK version: $$("$${FLOOR_VENV}/venv/bin/pip" show mcp | sed -n 's/^Version: //p')" && \
+	echo "==> ci-sdk-floor: running pytest against floor SDK" && \
+	"$${FLOOR_VENV}/venv/bin/pytest" -q
 
 lint:  ## ruff check .
 	@$(RUFF) check .
