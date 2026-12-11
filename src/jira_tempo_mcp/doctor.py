@@ -539,6 +539,12 @@ def _origin_from_direct_url(raw: str) -> tuple[str, str | None]:
     """
     try:
         data = json.loads(raw)
+        # Structural guard, not a fourth exception: any unexpected root type
+        # (list / int / str / null / bool) is closed by this one isinstance
+        # check — the parsing class recurred twice already, so we close it by
+        # typing instead of enumerating exception kinds.
+        if not isinstance(data, dict):
+            return "wheel (local)", None
         editable = bool(data.get("dir_info", {}).get("editable", False))
         mode = "editable repo checkout" if editable else "wheel (local)"
         origin = _mask_userinfo(str(data.get("url") or "")) or None
@@ -595,6 +601,11 @@ def gather(env: Mapping[str, str]) -> list[tuple[str, list[Finding]]]:
     home_value = env.get("HOME", "").strip()
     home = Path(home_value) if home_value else Path.home()
     in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
+    # Accepted residual (CC 2026-12-11, wave 3): getusersitepackages() reads
+    # the LIVE PYTHONUSERBASE/HOME (post-import-config). A full snapshot would
+    # mean reimplementing site.py's platform logic — drift risk outweighs the
+    # pathological band (a dotenv with PYTHONUSERBASE); the effect is one
+    # detection branch degrading, never a leak or a crash.
     usersite = Path(getusersitepackages())
     current_site = Path(sysconfig.get_paths()["purelib"])
     current_script = Path(sys.executable).parent / PACKAGE_NAME

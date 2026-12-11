@@ -162,6 +162,17 @@ def test_origin_direct_url_malformed_no_crash() -> None:
     assert origin is None
 
 
+@pytest.mark.parametrize(
+    "payload",
+    ["[1,2]", "42", '"a plain string"', "null", "true"],
+)
+def test_origin_direct_url_non_dict_payloads_no_crash(payload: str) -> None:
+    """MF-1: any unexpected JSON root type must degrade, never crash."""
+    mode, origin = _origin_from_direct_url(payload)
+    assert mode == "wheel (local)"
+    assert origin is None
+
+
 # ---------------------------------------------------------------------------
 # Credentials section
 # ---------------------------------------------------------------------------
@@ -319,6 +330,10 @@ def test_foreign_installs_listed_with_removal_commands(tmp_path: Path) -> None:
     stray_install = next(i for i in installs if i.kind == "сторонний venv")
     assert stray_install.removal == f"rm -rf {shlex.quote(str(stray))}"
 
+    finding = foreign_finding(installs)
+    assert finding.severity == PROBLEM
+    assert "единственный поддерживаемый рантайм" in "\n".join(finding.lines)
+
 
 def test_foreign_quote_handles_path_metacharacters(tmp_path: Path) -> None:
     """P3-D: a space (or any shell metachar) in the path must produce a
@@ -336,10 +351,6 @@ def test_foreign_quote_handles_path_metacharacters(tmp_path: Path) -> None:
     assert len(installs) == 1
     assert " " in str(stray)
     assert installs[0].removal == f"rm -rf '{stray}'"  # shlex.quote form
-
-    finding = foreign_finding(installs)
-    assert finding.severity == PROBLEM
-    assert "единственный поддерживаемый рантайм" in "\n".join(finding.lines)
 
 
 def test_foreign_current_install_not_reported(tmp_path: Path) -> None:

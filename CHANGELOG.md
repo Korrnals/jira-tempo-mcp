@@ -59,8 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 +45 doctor tests in `tests/test_doctor.py` (43 diagnostics + 2
 single-source guards): every doctor mode on synthetic fixtures — fresh
-install OK, mcp 1.x/3.x PROBLEMs, a 3-key x 4-mode no-secret-leak matrix
-(divergence / file-only / env-only / identical), URL userinfo masking incl.
+install OK, mcp 1.x/3.x PROBLEMs, a 3-key x 3-mode no-secret-leak matrix
+(divergence / file-only / env-only) plus leak asserts on the identical
+env+file branch, URL userinfo masking incl.
 malformed-URL fallback, short-secret fingerprints, foreign installs with
 quoted pyvenv.cfg-aware removal commands (metachar case included),
 legacy mcp.json info, distrobox note, missing credentials, verdict/render
