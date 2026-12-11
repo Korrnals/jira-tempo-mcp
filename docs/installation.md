@@ -74,6 +74,12 @@ npm i -g jira-tempo-mcp
 > Until publishing is enabled, `pip install` may 404 — fall back to the
 > interactive installer (Path 1), source (Path 3), or Docker (Path 4).
 
+> ⚠️ **Supported runtime:** the dedicated venv created by
+> `scripts/install.sh` (Path 1) is the only supported runtime. A pipx or
+> npm-wrapper install of the Python package is NOT part of it —
+> `jira-tempo-mcp doctor` and the installer will flag such installs as
+> foreign and print removal commands.
+
 Then run whatever you need:
 
 ```bash

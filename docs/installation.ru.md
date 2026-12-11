@@ -153,6 +153,12 @@ npm i -g jira-tempo-mcp
 > Пока публикация не включена, `pip install` может вернуть 404 — используйте
 > интерактивный установщик (Путь 1), исходники (Путь 3) или Docker (Путь 4).
 
+> ⚠️ **Поддерживаемый рантайм:** dedicated venv из `scripts/install.sh`
+> (Путь 1) — единственный поддерживаемый рантайм. Установка Python-пакета
+> через pipx или npm-обёртку НЕ входит в него — `jira-tempo-mcp doctor` и
+> установщик пометят такие установки как чужие (foreign) и напечатают
+> команды удаления.
+
 Дальше запускайте что нужно:
 
 ```bash
@@ -241,6 +247,11 @@ Kubernetes Secret. См. [deployment.ru.md](deployment.ru.md).
 | **Wheel** (пакетный индекс) | `pip install jira-tempo-mcp` / `pipx` или npm-обёртка (она ставит тот же Python-пакет) | `jira-tempo-mcp update` (запускает `pip install --upgrade jira-tempo-mcp`) либо pip-команда напрямую |
 | **Editable** (git-clone) | `pip install -e .` из склонированного репозитория | `jira-tempo-mcp update` определяет режим и выполняет `git pull --ff-only` в чекауте, затем `pip install -e .` для обновления метаданных — либо выполните оба шага вручную |
 | **Docker-образ** | `ghcr.io/korrnals/jira-tempo-mcp`, теги `:X.Y.Z` и `:latest` | `docker pull` свежего тега и перезапуск контейнера |
+
+> ⚠️ pipx/npm-путь установки Python-пакета (колонка «Wheel» выше) НЕ входит
+> в поддерживаемый рантайм — `jira-tempo-mcp doctor` и `scripts/install.sh`
+> пометят такие установки как foreign (dedicated venv — единственный
+> поддерживаемый).
 
 `update` классифицирует установку по pip'овскому `direct_url.json` на режимы
 `wheel` и `editable` и печатает определённый режим первой строкой. Если

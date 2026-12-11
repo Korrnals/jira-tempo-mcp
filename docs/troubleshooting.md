@@ -1,6 +1,8 @@
 # 🐛 Troubleshooting
 
-Common errors and their fixes.
+Common errors and their fixes. Start with `jira-tempo-mcp doctor` — a
+single read-only pass over the runtime, SDK compatibility, credentials,
+foreign installs, and legacy contours.
 
 ---
 

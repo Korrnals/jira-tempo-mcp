@@ -16,6 +16,7 @@ Usage:
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -93,9 +94,16 @@ def main() -> int:
             serve_main()
             return 0
         if cmd == "doctor":
+            # Snapshot the environment BEFORE importing doctor: importing
+            # `.config` (via doctor) runs `_apply_dotenv_files()` at import
+            # time and would merge dotenv-file values into os.environ — the
+            # doctor's env-vs-file scan must see the caller's real env, not
+            # the merged one (otherwise file-only credentials get reported
+            # as "env+file (identical)" and the file-only branch is dead).
+            doctor_env = dict(os.environ)
             from .doctor import run_doctor
 
-            rc_doctor: int = run_doctor(sys.argv[2:])
+            rc_doctor: int = run_doctor(sys.argv[2:], env=doctor_env)
             return rc_doctor
         if cmd == "install":
             return _run_install_script("install")

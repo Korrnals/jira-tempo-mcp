@@ -49,14 +49,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests
 
-+19 diagnostics tests in `tests/test_doctor.py` (every doctor mode on
-synthetic fixtures: fresh install OK, mcp 1.x/3.x PROBLEMs, env-vs-file
-divergence with a no-secret-leak assertion, foreign installs with removal
-commands, legacy mcp.json info, distrobox note, missing credentials) plus a
-guard test pinning the doctor's SDK-range constant to the `pyproject.toml`
-specifier. The mcp-compat drift guard now protects the 2.x constructor
-surface (installed major, `on_*` keyword-only handler kwargs, clean import,
-constructor-without-run-loop).
++41 doctor tests in `tests/test_doctor.py` (39 diagnostics + 2
+single-source guards): every doctor mode on synthetic fixtures — fresh
+install OK, mcp 1.x/3.x PROBLEMs, a 3-key x 3-mode no-secret-leak matrix
+(divergence / file-only / env-only), URL userinfo masking, short-secret
+fingerprints, foreign installs with quoted pyvenv.cfg-aware removal
+commands, legacy mcp.json info, distrobox note, missing credentials,
+verdict/render formats, unknown-severity hardening; the guards pin the
+doctor's SDK-range constant to the `pyproject.toml` specifier and the
+`VERSION_UNKNOWN` sentinel to the package-level constant. +2 SDK-invocation
+tests in `tests/test_mcp_compat.py`: the constructor-registered handlers
+are invoked with fake `(ctx, params)` and must return protocol result
+types (`ListToolsResult` / `CallToolResult`, error-as-content preserved),
+and the `serverInfo` version/name must equal the installed package
+metadata (regression: a stale hardcoded version shipped in serverInfo for
+three releases). The mcp-compat drift guard protects the 2.x constructor
+surface (installed major, `on_*` keyword-only handler kwargs, clean
+import, constructor-without-run-loop).
 
 ## [0.8.4] — 2026-12-11
 

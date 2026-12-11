@@ -15,6 +15,12 @@ from __future__ import annotations
 
 import inspect
 from importlib.metadata import version
+from typing import Any
+
+from mcp.server import Server
+from mcp.types import CallToolRequestParams, CallToolResult, ListToolsResult
+
+from jira_tempo_mcp import __version__ as package_version
 
 
 def test_mcp_pinned_to_major_2() -> None:
@@ -49,3 +55,69 @@ def test_server_constructs_without_run_loop() -> None:
     )
     server = _build_server(config)
     assert server is not None
+
+
+def _build_drift_guard_server() -> Server[Any]:
+    from jira_tempo_mcp.config import Config
+    from jira_tempo_mcp.server import _build_server
+
+    return _build_server(
+        Config(
+            jira_base_url="https://jira.example.invalid",
+            jira_user="drift-guard",
+            jira_pat="synthetic-placeholder-not-a-secret",
+        )
+    )
+
+
+async def test_registered_handlers_return_protocol_results() -> None:
+    """Invocation guard: the constructor-registered handlers, called directly.
+
+    Fetches the handlers the way the SDK dispatches them
+    (``Server.get_request_handler``) and invokes them with fake ``(ctx,
+    params)`` — the result types are the 2.x contract this server relies on.
+    """
+    from mcp.types import TextContent
+
+    from jira_tempo_mcp.server import TOOLS
+
+    server = _build_drift_guard_server()
+    list_entry = server.get_request_handler("tools/list")
+    call_entry = server.get_request_handler("tools/call")
+    assert list_entry is not None, "tools/list handler not registered"
+    assert call_entry is not None, "tools/call handler not registered"
+
+    # tools/list ignores both arguments -> bare None ctx/params are fine.
+    listed = await list_entry.handler(None, None)
+    assert isinstance(listed, ListToolsResult)
+    assert [t.name for t in listed.tools] == [t.name for t in TOOLS]
+
+    # Existing tool: the handler opens a client and fails fast offline — the
+    # error must come back as TEXT CONTENT (error-as-content contract),
+    # never as a raised exception or an is_error result.
+    existing = await call_entry.handler(
+        None, CallToolRequestParams(name=TOOLS[0].name, arguments={})
+    )
+    assert isinstance(existing, CallToolResult)
+    assert existing.is_error is False
+    assert isinstance(existing.content[0], TextContent)
+    assert existing.content[0].text != ""
+
+    # Unknown tool: friendly text content, same contract.
+    missing = await call_entry.handler(
+        None, CallToolRequestParams(name="definitely_not_a_tool", arguments={})
+    )
+    assert isinstance(missing, CallToolResult)
+    assert missing.content[0].text.startswith("Unknown tool:")
+
+
+async def test_serverinfo_version_tracks_package_metadata() -> None:
+    """Regression: stale serverInfo version lived three releases (0.8.1).
+
+    ``__version__`` must come from package metadata so the serverInfo the
+    MCP clients see always matches the installed distribution.
+    """
+    server = _build_drift_guard_server()
+    opts = server.create_initialization_options()
+    assert opts.server_name == "jira-tempo-mcp"
+    assert opts.server_version == package_version == version("jira-tempo-mcp")

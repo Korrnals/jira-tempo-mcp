@@ -194,52 +194,66 @@ fi
 
 # ---------------------------------------------------------------------------
 # Foreign install detection (pipx / user-site / stray venvs / PATH duplicates)
+# Twin implementation — keep in sync: src/jira_tempo_mcp/doctor.py::scan_foreign_installs
 # ---------------------------------------------------------------------------
 
-step "Scanning for foreign jira-tempo-mcp installations"
+if [ "$UNINSTALL" = "false" ]; then
+    step "Scanning for foreign jira-tempo-mcp installations"
 
-FOREIGN_FOUND=0
+    FOREIGN_FOUND=0
 
-# pipx-managed venv.
-if [ -d "${HOME}/.local/pipx/venvs/jira-tempo-mcp" ]; then
-    FOREIGN_FOUND=1
-    warn "Foreign install found (pipx): ${HOME}/.local/pipx/venvs/jira-tempo-mcp"
-    warn "  remove with: pipx uninstall jira-tempo-mcp"
-fi
+    # pipx-managed venv.
+    if [ -d "${HOME}/.local/pipx/venvs/jira-tempo-mcp" ]; then
+        FOREIGN_FOUND=1
+        warn "Foreign install found (pipx): ${HOME}/.local/pipx/venvs/jira-tempo-mcp"
+        warn "  remove with: pipx uninstall jira-tempo-mcp"
+    fi
 
-# pip --user site-packages (package dir or any dist-info).
-USER_SITE="$("$PYTHON_BIN" -m site --user-site 2>/dev/null || true)"
-if [ -n "$USER_SITE" ] \
-   && { [ -d "${USER_SITE}/jira_tempo_mcp" ] \
-        || compgen -G "${USER_SITE}/jira_tempo_mcp-*.dist-info" >/dev/null; }; then
-    FOREIGN_FOUND=1
-    warn "Foreign install found (pip --user): ${USER_SITE}"
-    warn "  remove with: python3 -m pip uninstall jira-tempo-mcp"
-fi
+    # pip --user site-packages (package dir or any dist-info).
+    USER_SITE="$("$PYTHON_BIN" -m site --user-site 2>/dev/null || true)"
+    if [ -n "$USER_SITE" ] \
+       && { [ -d "${USER_SITE}/jira_tempo_mcp" ] \
+            || compgen -G "${USER_SITE}/jira_tempo_mcp-*.dist-info" >/dev/null; }; then
+        FOREIGN_FOUND=1
+        warn "Foreign install found (pip --user): ${USER_SITE}"
+        warn "  remove with: python3 -m pip uninstall jira-tempo-mcp"
+    fi
 
-# Stray venv in ~/.venvs.
-if [ -d "${HOME}/.venvs/jira-tempo-mcp" ]; then
-    FOREIGN_FOUND=1
-    warn "Foreign install found (stray venv): ${HOME}/.venvs/jira-tempo-mcp"
-    warn "  remove with: rm -rf ${HOME}/.venvs/jira-tempo-mcp"
-fi
+    # Stray venv in ~/.venvs.
+    if [ -d "${HOME}/.venvs/jira-tempo-mcp" ]; then
+        FOREIGN_FOUND=1
+        warn "Foreign install found (stray venv): ${HOME}/.venvs/jira-tempo-mcp"
+        warn "  remove with: rm -rf \"${HOME}/.venvs/jira-tempo-mcp\""
+    fi
 
-# Duplicate console scripts across PATH (skip the target install's own script).
-while IFS= read -r path_script; do
-    [ -n "$path_script" ] || continue
-    case "$path_script" in
-        "${INSTALL_DIR}/.venv/bin/jira-tempo-mcp") continue ;;
-    esac
-    FOREIGN_FOUND=1
-    warn "Foreign install found (PATH duplicate): ${path_script}"
-    warn "  remove with: rm -f ${path_script}"
-done < <(type -ap jira-tempo-mcp 2>/dev/null || true)
+    # Duplicate console scripts across PATH. The self-exclusion compares
+    # NORMALIZED paths (realpath-style) so symlinked/relative PATH entries
+    # are recognized; a script living in a venv gets a pyvenv.cfg-aware
+    # removal advice (rm -rf the venv root, like the doctor does).
+    self_script="${INSTALL_DIR}/.venv/bin/jira-tempo-mcp"
+    self_norm="$(cd "$(dirname "$self_script")" 2>/dev/null && pwd)/$(basename "$self_script")" \
+        || self_norm="$self_script"
+    while IFS= read -r path_script; do
+        [ -n "$path_script" ] || continue
+        script_norm="$(cd "$(dirname "$path_script")" 2>/dev/null && pwd)/$(basename "$path_script")" \
+            || script_norm="$path_script"
+        [ "$script_norm" = "$self_norm" ] && continue
+        FOREIGN_FOUND=1
+        warn "Foreign install found (PATH duplicate): ${path_script}"
+        venv_root="$(dirname "$(dirname "$path_script")")"
+        if [ -f "${venv_root}/pyvenv.cfg" ]; then
+            warn "  remove with: rm -rf \"${venv_root}\" (venv root of this script)"
+        else
+            warn "  remove with: rm -f \"${path_script}\""
+        fi
+    done < <(type -ap jira-tempo-mcp 2>/dev/null || true)
 
-if [ "$FOREIGN_FOUND" -eq 1 ]; then
-    warn "The dedicated venv created by this installer is the only supported runtime."
-    warn "Remove the installations above, or they may shadow this install with stale versions."
-else
-    ok "No foreign installations found"
+    if [ "$FOREIGN_FOUND" -eq 1 ]; then
+        warn "The dedicated venv created by this installer is the only supported runtime."
+        warn "Remove the installations above, or they may shadow this install with stale versions."
+    else
+        ok "No foreign installations found"
+    fi
 fi
 
 # ---------------------------------------------------------------------------

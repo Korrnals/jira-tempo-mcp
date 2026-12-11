@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import sysconfig
@@ -34,9 +35,11 @@ from importlib import metadata as importlib_metadata
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from site import getusersitepackages
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import dotenv_values
 
+from . import VERSION_UNKNOWN
 from .config import _ENV_PATH, _REQUIRED_ENV_VARS, _env_local_candidates
 
 #: Supported ``mcp`` SDK range — SINGLE SOURCE OF TRUTH for the doctor.
@@ -47,9 +50,6 @@ MCP_SUPPORTED_RANGE = ">=2.0,<3"
 
 #: Package name as known to importlib.metadata.
 PACKAGE_NAME = "jira-tempo-mcp"
-
-#: Non-release fallback when the package is not pip-installed.
-VERSION_UNKNOWN = "0.0.0+unknown"
 
 # Severities (ordered lowest -> highest).
 OK = "OK"
@@ -92,9 +92,20 @@ class ForeignInstall:
 
 
 def _version_tuple(raw: str) -> tuple[int, ...]:
-    """``'2.3.0rc1'`` -> ``(2, 3, 0)`` — numeric prefix of a version string."""
-    parts = re.findall(r"\d+", raw.split("+")[0])
-    return tuple(int(p) for p in parts)
+    """``'2.3.0rc1'`` -> ``(2, 3, 0)`` — numeric dotted prefix of a version.
+
+    Each dot-separated chunk contributes only its leading digits: a
+    non-digit tail on the last chunk (``rc1``, ``post1``, ``dev5``, ``a``/``b``
+    pre-release markers) is dropped, so ``2.3.0rc1`` compares equal to
+    ``2.3.0`` instead of gaining a phantom ``1`` component.
+    """
+    parts: list[int] = []
+    for chunk in raw.split("+")[0].split("."):
+        match = re.match(r"^(\d+)", chunk)
+        if match is None:
+            break
+        parts.append(int(match.group(1)))
+    return tuple(parts)
 
 
 def _padded(a: tuple[int, ...], b: tuple[int, ...]) -> tuple[tuple[int, ...], tuple[int, ...]]:
@@ -133,8 +144,30 @@ def _version_in_range(version: str, spec: str) -> bool:
 
 
 def _fingerprint(value: str) -> str:
-    """Safe fingerprint of a secret — length + last 4 chars, never the value."""
+    """Safe fingerprint of a credential — never the value itself.
+
+    ``len`` + ``last4`` for normal-length values; short values (<= 8 chars)
+    get ``len`` ONLY — for those, last4 is a substantial fraction of the
+    secret and would make brute-force trivial.
+    """
+    if len(value) <= 8:
+        return f"len={len(value)}"
     return f"len={len(value)} last4={value[-4:]}"
+
+
+def _mask_userinfo(url: str) -> str:
+    """Mask userinfo (password/token) in a URL — ``scheme://user:secret@host``.
+
+    ``direct_url.json`` origins are normally plain ``file://`` paths, but a
+    remote origin could embed credentials; they are replaced with ``***``.
+    """
+    parts = urlsplit(url)
+    if "@" not in (parts.netloc or ""):
+        return url
+    host = parts.hostname or ""
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return urlunsplit(parts._replace(netloc=f"***@{host}"))
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +406,9 @@ def scan_foreign_installs(
     Locations: pipx venv, pip --user site-packages, ``~/.venvs/`` stray venv,
     and duplicate console scripts across PATH. The running installation's own
     script/site are excluded — they are the current, not a foreign, install.
+
+    Twin implementation — keep in sync:
+    ``scripts/install.sh`` (foreign-install detection section).
     """
     found: list[ForeignInstall] = []
 
@@ -400,7 +436,11 @@ def scan_foreign_installs(
     if stray_venv.is_dir():
         found.append(
             ForeignInstall(
-                kind="сторонний venv", path=stray_venv, removal=f"rm -rf {stray_venv}"
+                kind="сторонний venv",
+                path=stray_venv,
+                # shlex.quote: paths with spaces (or shell metacharacters)
+                # must not turn a removal advice into a different command.
+                removal=f"rm -rf {shlex.quote(str(stray_venv))}",
             )
         )
 
@@ -418,9 +458,9 @@ def scan_foreign_installs(
             continue
         venv_root = resolved.parent.parent
         if (venv_root / "pyvenv.cfg").is_file():
-            removal = f"rm -rf {venv_root} (venv-корень этого скрипта)"
+            removal = f"rm -rf {shlex.quote(str(venv_root))} (venv-корень этого скрипта)"
         else:
-            removal = f"rm -f {resolved}"
+            removal = f"rm -f {shlex.quote(str(resolved))}"
         found.append(ForeignInstall(kind="дубликат в PATH", path=resolved, removal=removal))
 
     return found
@@ -508,14 +548,19 @@ def _package_info() -> tuple[str, Path | None, str, str | None]:
             data = json.loads(raw_direct_url)
             editable = bool(data.get("dir_info", {}).get("editable", False))
             mode = "editable repo checkout" if editable else "wheel (local)"
-            origin = data.get("url")
+            origin = _mask_userinfo(str(data.get("url") or "")) or None
         except (json.JSONDecodeError, TypeError):
             mode = "wheel (local)"
     return ver, dist_info, mode, origin
 
 
-def gather() -> list[tuple[str, list[Finding]]]:
-    """Run every check against the live environment, grouped by section."""
+def gather(env: Mapping[str, str]) -> list[tuple[str, list[Finding]]]:
+    """Run every check against the live environment, grouped by section.
+
+    ``env`` is the pre-import environment snapshot taken by ``cli.py`` —
+    reading the live ``os.environ`` here would see dotenv values merged in
+    by ``config``'s import-time ``_apply_dotenv_files()`` (P2-1).
+    """
     from importlib.metadata import version as _md_version
 
     try:
@@ -557,14 +602,14 @@ def gather() -> list[tuple[str, list[Finding]]]:
             ],
         ),
         ("SDK", [sdk_finding(mcp_version)]),
-        ("Креды", credential_findings(scan_credentials(os.environ, candidate_files))),
+        ("Креды", credential_findings(scan_credentials(env, candidate_files))),
         (
             "Чужие установки",
             [
                 foreign_finding(
                     scan_foreign_installs(
                         home=home,
-                        path_env=os.environ.get("PATH", ""),
+                        path_env=env.get("PATH", ""),
                         usersite=usersite,
                         current_site=current_site,
                         current_script=current_script,
@@ -578,15 +623,22 @@ def gather() -> list[tuple[str, list[Finding]]]:
 
 
 def verdict(sections: Sequence[tuple[str, Sequence[Finding]]]) -> tuple[str, int]:
-    """Worst severity across findings + PROBLEM count -> (verdict, problems)."""
+    """Worst severity across findings + PROBLEM count -> (verdict, problems).
+
+    An unknown severity string ranks as WARN (not OK): a typo or a future
+    severity added upstream must never silently degrade to a clean verdict.
+    """
     all_severities = [
         f.severity for _, findings in sections for f in findings
     ]
     problems = sum(1 for s in all_severities if s == PROBLEM)
     worst = OK
     for severity in all_severities:
-        if _SEVERITY_ORDER.get(severity, 0) > _SEVERITY_ORDER[worst]:
+        rank = _SEVERITY_ORDER.get(severity, _SEVERITY_ORDER[WARN])
+        if rank > _SEVERITY_ORDER[worst]:
             worst = severity
+    if worst not in _SEVERITY_ORDER:
+        worst = WARN
     return worst, problems
 
 
@@ -599,25 +651,37 @@ def render(sections: Sequence[tuple[str, Sequence[Finding]]]) -> list[str]:
             out.extend(finding.lines)
         out.append("")
     worst, problems = verdict(sections)
+    infos = sum(
+        1 for _, findings in sections for f in findings if f.severity == INFO
+    )
     if worst == PROBLEM:
         out.append(f"Вердикт: PROBLEM (проблем: {problems})")
     elif worst == WARN:
         out.append("Вердикт: WARN (проблем: 0)")
+    elif infos > 0:
+        # INFO-only runs stay a clean exit-0 verdict, but the notes must show.
+        out.append(f"Вердикт: OK (замечаний INFO: {infos})")
     else:
         out.append("Вердикт: OK")
     return out
 
 
-def run_doctor(argv: Sequence[str] | None = None) -> int:
-    """CLI entry: print the report, return 0 (no PROBLEM) or 1 (any PROBLEM)."""
-    args = list(sys.argv[1:] if argv is None else argv)
-    if args:
+def run_doctor(argv: Sequence[str], env: Mapping[str, str]) -> int:
+    """CLI entry: print the report, return 0 (no PROBLEM) or 1 (any PROBLEM).
+
+    ``env`` must be the CALLER's pre-import environment snapshot (see
+    ``cli.py``): importing :mod:`jira_tempo_mcp.config` runs
+    ``_apply_dotenv_files()`` which merges dotenv-file values into
+    ``os.environ`` — reading the live ``os.environ`` afterwards would make
+    file-only credentials look like env sources.
+    """
+    if argv:
         print(
-            f"jira-tempo-mcp doctor: error: unknown argument(s): {' '.join(args)}",
+            f"jira-tempo-mcp doctor: error: unknown argument(s): {' '.join(argv)}",
             file=sys.stderr,
         )
         return 2
-    sections = gather()
+    sections = gather(env=env)
     for line in render(sections):
         print(line)
     _, problems = verdict(sections)

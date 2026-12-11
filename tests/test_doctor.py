@@ -7,18 +7,29 @@ real environment or prints real credential values.
 
 from __future__ import annotations
 
+import shlex
 import tomllib
 from pathlib import Path
-from typing import Any
 
+import pytest
+
+import jira_tempo_mcp
 from jira_tempo_mcp.doctor import (
     MCP_SUPPORTED_RANGE,
     OK,
     PROBLEM,
+    WARN,
+    Finding,
+    _fingerprint,
+    _mask_userinfo,
+    _recognize_install,
     _version_in_range,
+    _version_tuple,
     credential_findings,
     foreign_finding,
     legacy_findings,
+    render,
+    run_doctor,
     runtime_finding,
     scan_credentials,
     scan_foreign_installs,
@@ -26,15 +37,23 @@ from jira_tempo_mcp.doctor import (
     verdict,
 )
 
+CREDENTIAL_VALUES: dict[str, str] = {
+    "JIRA_PAT": "synthetic-pat-value",
+    "JIRA_BASE_URL": "https://synthetic.example.invalid",
+    "JIRA_USER": "synthetic-user",
+}
 
-def _sections_verdict(
-    sections: list[tuple[str, list[Any]]],
-) -> tuple[str, int]:
-    return verdict(sections)  # type: ignore[arg-type]
+
+def _verdict(sections: list[tuple[str, list[Finding]]]) -> tuple[str, int]:
+    return verdict(sections)
+
+
+def _joined(findings: list[Finding]) -> str:
+    return "\n".join(line for f in findings for line in f.lines)
 
 
 # ---------------------------------------------------------------------------
-# Guard: MCP_SUPPORTED_RANGE must not drift from pyproject.toml
+# Guards: single sources of truth
 # ---------------------------------------------------------------------------
 
 
@@ -46,6 +65,13 @@ def test_sdk_range_constant_matches_pyproject() -> None:
     assert len(mcp_deps) == 1, f"expected exactly one mcp dependency, got {mcp_deps}"
     specifier = mcp_deps[0].removeprefix("mcp")
     assert specifier == MCP_SUPPORTED_RANGE
+
+
+def test_version_unknown_sentinel_single_source() -> None:
+    """doctor must import VERSION_UNKNOWN, never redefine its own sentinel."""
+    from jira_tempo_mcp import doctor as doctor_module
+
+    assert doctor_module.VERSION_UNKNOWN is jira_tempo_mcp.VERSION_UNKNOWN
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +110,38 @@ def test_version_in_range_padding_and_bounds() -> None:
     assert not _version_in_range("3.0", ">=2.0,<3")
 
 
+def test_version_tuple_drops_prerelease_tail() -> None:
+    """Non-digit tails (rc/post/dev/a/b) must not become phantom components."""
+    assert _version_tuple("2.3.0rc1") == (2, 3, 0)
+    assert _version_tuple("2.0.post1") == (2, 0)
+    assert _version_tuple("2.3.0dev5") == (2, 3, 0)
+    assert _version_tuple("2.0b2") == (2, 0)
+    assert _version_tuple("2") == (2,)
+    assert _version_tuple("1.30.0+local") == (1, 30, 0)
+
+
+# ---------------------------------------------------------------------------
+# Secrets hardening: fingerprint + URL masking
+# ---------------------------------------------------------------------------
+
+
+def test_fingerprint_short_value_hides_last4() -> None:
+    """Short secrets (<= 8 chars) get len only — last4 would expose too much."""
+    assert _fingerprint("abc") == "len=3"
+    assert _fingerprint("12345678") == "len=8"
+    assert "last4" not in _fingerprint("12345678")
+    assert _fingerprint("123456789") == "len=9 last4=6789"
+
+
+def test_mask_userinfo_masks_credentials() -> None:
+    masked = _mask_userinfo("https://user:secret-token@example.com/rest/api/2")
+    assert "secret-token" not in masked
+    assert "***@example.com" in masked
+    assert masked.startswith("https://")
+    assert _mask_userinfo("https://example.com/no/userinfo") == "https://example.com/no/userinfo"
+    assert _mask_userinfo("file:///var/home/repo") == "file:///var/home/repo"
+
+
 # ---------------------------------------------------------------------------
 # Credentials section
 # ---------------------------------------------------------------------------
@@ -107,7 +165,7 @@ def test_credentials_env_file_divergence_detected(tmp_path: Path) -> None:
     findings = credential_findings(statuses)
     problems = [f for f in findings if f.severity == PROBLEM]
     assert problems, "divergence must be flagged"
-    text = "\n".join(line for f in findings for line in f.lines)
+    text = _joined(findings)
     assert "ДИВЕРГЕНЦИЯ env-vs-file" in text
     assert "unset JIRA_PAT" in text
     assert f"len={len(env_pat)}" in text
@@ -117,9 +175,8 @@ def test_credentials_env_file_divergence_detected(tmp_path: Path) -> None:
 
 
 def test_credentials_matching_env_and_file_ok(tmp_path: Path) -> None:
-    pat = "synthetic-matching-pat"
     values = {
-        "JIRA_PAT": pat,
+        "JIRA_PAT": "synthetic-matching-pat",
         "JIRA_BASE_URL": "https://jira.example.invalid",
         "JIRA_USER": "doctor",
     }
@@ -127,7 +184,28 @@ def test_credentials_matching_env_and_file_ok(tmp_path: Path) -> None:
     statuses = scan_credentials(dict(values), [env_file])
     findings = credential_findings(statuses)
     assert all(f.severity == OK for f in findings)
-    assert "env+file (identical)" in "\n".join(line for f in findings for line in f.lines)
+    assert "env+file (identical)" in _joined(findings)
+
+
+def test_credentials_env_only_is_ok(tmp_path: Path) -> None:
+    """No dotenv file -> env-only source, OK branch, «env —» wording."""
+    statuses = scan_credentials(dict(CREDENTIAL_VALUES), [tmp_path / "missing.env"])
+    findings = credential_findings(statuses)
+    assert all(f.severity == OK for f in findings)
+    text = _joined(findings)
+    assert "JIRA_PAT: env — len=" in text
+    assert CREDENTIAL_VALUES["JIRA_PAT"] not in text
+
+
+def test_credentials_file_only_is_ok(tmp_path: Path) -> None:
+    """File source with no env override -> OK branch naming the file path."""
+    env_file = _write_env_file(tmp_path / ".env.local", dict(CREDENTIAL_VALUES))
+    statuses = scan_credentials(env={}, candidate_files=[env_file])
+    findings = credential_findings(statuses)
+    assert all(f.severity == OK for f in findings)
+    text = _joined(findings)
+    assert f"файл {env_file} — len=" in text
+    assert CREDENTIAL_VALUES["JIRA_PAT"] not in text
 
 
 def test_credentials_missing_reported_as_problem(tmp_path: Path) -> None:
@@ -137,8 +215,46 @@ def test_credentials_missing_reported_as_problem(tmp_path: Path) -> None:
     findings = credential_findings(statuses)
     assert len(findings) >= 3
     assert all(f.severity == PROBLEM for f in findings)
-    text = "\n".join(line for f in findings for line in f.lines)
+    text = _joined(findings)
     assert "MCP_ENV_FILE" in text  # verdict tells where credentials are expected
+
+
+@pytest.mark.parametrize("mode", ["divergence", "file-only", "env-only"])
+@pytest.mark.parametrize(
+    "key", ["JIRA_PAT", "JIRA_BASE_URL", "JIRA_USER"]
+)
+def test_no_secret_leak_across_keys_and_modes(
+    tmp_path: Path, key: str, mode: str
+) -> None:
+    """Leak matrix: 3 keys x 3 modes — values never reach the report text."""
+    env_values = dict(CREDENTIAL_VALUES)
+    file_values = {k: v + "-from-file" for k, v in CREDENTIAL_VALUES.items()}
+    env_file = tmp_path / ".env.local"
+
+    if mode == "divergence":
+        env = env_values
+    elif mode == "file-only":
+        env = {k: v for k, v in env_values.items() if k != key}
+    else:  # env-only
+        env = env_values
+        file_values = {k: v for k, v in file_values.items() if k != key}
+    _write_env_file(env_file, file_values)
+
+    statuses = scan_credentials(env=env, candidate_files=[env_file])
+    findings = credential_findings(statuses)
+    target = next(f for f in findings if f.lines and key in f.lines[0])
+
+    if mode == "divergence":
+        assert target.severity == PROBLEM, key
+    else:
+        assert target.severity == OK, key
+        word = "файл" if mode == "file-only" else "env —"
+        assert word in _joined([target]), (key, mode)
+
+    text = _joined(findings)
+    assert CREDENTIAL_VALUES[key] not in text
+    if key in file_values:  # env-only drops the key from the file side
+        assert file_values[key] not in text
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +291,9 @@ def test_foreign_installs_listed_with_removal_commands(tmp_path: Path) -> None:
     removals = "\n".join(i.removal for i in installs)
     assert "pipx uninstall jira-tempo-mcp" in removals
     assert "python3 -m pip uninstall jira-tempo-mcp" in removals
+    # Removal advice must shell-quote paths (P3-3).
+    stray_install = next(i for i in installs if i.kind == "сторонний venv")
+    assert stray_install.removal == f"rm -rf {shlex.quote(str(stray))}"
 
     finding = foreign_finding(installs)
     assert finding.severity == PROBLEM
@@ -230,7 +349,7 @@ def test_legacy_mcp_json_mention_is_info(tmp_path: Path) -> None:
     mcp_json.write_text('{"mcpServers": {"jira-tempo": {"command": "x"}}}', encoding="utf-8")
     findings = legacy_findings(tmp_path)
     assert findings[0].severity == "INFO"
-    text = "\n".join(line for f in findings for line in f.lines)
+    text = _joined(findings)
     assert "легаси-локация" in text
     assert ".copilot/mcp-config.json" in text
 
@@ -239,7 +358,7 @@ def test_distrobox_home_note(tmp_path: Path) -> None:
     box_home = tmp_path / ".distrobox" / "ubuntu" / "home"
     box_home.mkdir(parents=True)
     findings = legacy_findings(box_home)
-    text = "\n".join(line for f in findings for line in f.lines)
+    text = _joined(findings)
     assert "дистробокс-окружение" in text
 
 
@@ -249,7 +368,7 @@ def test_clean_legacy_home_is_ok(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Runtime section + fresh-install verdict
+# Runtime section
 # ---------------------------------------------------------------------------
 
 
@@ -270,6 +389,26 @@ def test_runtime_python_below_requires_is_problem() -> None:
     assert finding.severity == PROBLEM
 
 
+def test_runtime_problem_not_downgraded_by_unknown_location() -> None:
+    """Regression: python-below-minimum (PROBLEM) + unrecognized location must
+    stay PROBLEM — the location branch once downgraded severity to WARN."""
+    finding = runtime_finding(
+        python_version=(3, 10, 2),
+        requires_python=">=3.11",
+        executable="/usr/bin/python3.10",
+        in_venv=False,
+        package_version="0.8.4",
+        dist_info=None,
+        install_mode="wheel",
+        install_origin=None,
+        prefix="/usr",
+        home=Path("/nonexistent-home"),
+        usersite=None,
+    )
+    assert "расположение: неопознанное расположение" in finding.lines
+    assert finding.severity == PROBLEM
+
+
 def test_runtime_unrecognized_location_is_warn() -> None:
     finding = runtime_finding(
         python_version=(3, 12, 3),
@@ -284,7 +423,104 @@ def test_runtime_unrecognized_location_is_warn() -> None:
         home=Path("/nonexistent-home"),
         usersite=None,
     )
-    assert finding.severity == "WARN"
+    assert finding.severity == WARN
+
+
+def test_recognize_install_official_root(tmp_path: Path) -> None:
+    """The installer's dedicated venv under ~/.local/share/jira-tempo-mcp."""
+    official = "официальная установка инсталлера (dedicated venv)"
+    prefix = tmp_path / ".local" / "share" / "jira-tempo-mcp" / ".venv"
+    assert (
+        _recognize_install(None, str(prefix), tmp_path, None, "wheel") == official
+    )
+    dist_info = prefix / "lib" / "python3.12" / "site-packages" / "jira_tempo_mcp-0.8.4.dist-info"
+    assert (
+        _recognize_install(dist_info, "/usr", tmp_path, None, "wheel") == official
+    )
+
+
+def test_recognize_install_user_site(tmp_path: Path) -> None:
+    """dist-info inside the user site-packages -> pip --user recognition."""
+    usersite = tmp_path / ".local" / "lib" / "python3.12" / "site-packages"
+    dist_info = usersite / "jira_tempo_mcp-0.8.4.dist-info"
+    assert (
+        _recognize_install(dist_info, "/usr", tmp_path, usersite, "wheel")
+        == "pip --user установка (user-site)"
+    )
+
+
+def test_recognize_install_editable_repo(tmp_path: Path) -> None:
+    assert (
+        _recognize_install(None, "/repo/.venv", tmp_path, None, "editable repo checkout")
+        == "editable repo checkout — легитимна для разработки"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Verdict + render + CLI entry
+# ---------------------------------------------------------------------------
+
+
+def test_verdict_unknown_severity_treated_as_warn() -> None:
+    """An unknown severity string must never silently count as OK."""
+    sections: list[tuple[str, list[Finding]]] = [
+        ("SDK", [Finding("WEIRD", ["?"])]),
+    ]
+    worst, problems = _verdict(sections)
+    assert worst == WARN
+    assert problems == 0
+    assert "Вердикт: WARN" in render(sections)[-1]
+
+
+def test_render_verdict_formats() -> None:
+    """Pin the verdict-line formats (docs example depends on them)."""
+    ok_sections: list[tuple[str, list[Finding]]] = [("SDK", [sdk_finding("2.3.0")])]
+    lines = render(ok_sections)
+    assert lines[0].startswith("jira-tempo-mcp doctor")
+    assert "== SDK ==" in lines
+    assert lines[-1] == "Вердикт: OK"
+
+    info_sections: list[tuple[str, list[Finding]]] = [
+        ("Легаси-контуры", legacy_findings(Path("/nonexistent/.distrobox/x"))),
+    ]
+    assert render(info_sections)[-1] == "Вердикт: OK (замечаний INFO: 1)"
+
+    warn_sections: list[tuple[str, list[Finding]]] = [
+        (
+            "Runtime",
+            [
+                runtime_finding(
+                    python_version=(3, 12, 3),
+                    requires_python=">=3.11",
+                    executable="/opt/random/bin/python",
+                    in_venv=True,
+                    package_version="0.8.4",
+                    dist_info=None,
+                    install_mode="wheel (local)",
+                    install_origin=None,
+                    prefix="/opt/random",
+                    home=Path("/nonexistent-home"),
+                    usersite=None,
+                )
+            ],
+        )
+    ]
+    assert render(warn_sections)[-1] == "Вердикт: WARN (проблем: 0)"
+
+    problem_sections: list[tuple[str, list[Finding]]] = [
+        ("SDK", [sdk_finding("1.30.0")]),
+        ("Креды", credential_findings(scan_credentials({}, []))),
+    ]
+    assert render(problem_sections)[-1].startswith("Вердикт: PROBLEM")
+
+
+def test_run_doctor_unknown_argument_exits_2() -> None:
+    assert run_doctor(["--bogus"], env={}) == 2
+
+
+# ---------------------------------------------------------------------------
+# Fresh-install verdict (integration over all sections)
+# ---------------------------------------------------------------------------
 
 
 def test_fresh_valid_install_verdict_ok(tmp_path: Path) -> None:
@@ -295,7 +531,7 @@ def test_fresh_valid_install_verdict_ok(tmp_path: Path) -> None:
         {"JIRA_PAT": pat, "JIRA_BASE_URL": "https://jira.example.invalid", "JIRA_USER": "doctor"},
     )
     env = {"JIRA_PAT": pat, "JIRA_BASE_URL": "https://jira.example.invalid", "JIRA_USER": "doctor"}
-    sections: list[tuple[str, list[Any]]] = [
+    sections: list[tuple[str, list[Finding]]] = [
         (
             "Runtime",
             [
@@ -332,14 +568,16 @@ def test_fresh_valid_install_verdict_ok(tmp_path: Path) -> None:
         ),
         ("Легаси-контуры", legacy_findings(tmp_path / "home")),
     ]
-    severity, problems = _sections_verdict(sections)
+    severity, problems = _verdict(sections)
     assert severity == OK
     assert problems == 0
 
 
 def test_problem_verdict_exit_code(tmp_path: Path) -> None:
     """Mode (vi)-adjacent: missing creds flip the verdict -> exit-code contract."""
-    sections = [("Креды", credential_findings(scan_credentials({}, [])))]
-    severity, problems = _sections_verdict(sections)
+    sections: list[tuple[str, list[Finding]]] = [
+        ("Креды", credential_findings(scan_credentials({}, [])))
+    ]
+    severity, problems = _verdict(sections)
     assert severity == PROBLEM
     assert problems > 0

@@ -51,12 +51,17 @@ ci:  ## Full gate: lint + typecheck + test + build
 ci-sdk-floor:  ## Floor gate: throwaway venv against mcp==2.0 floor (install + pytest)
 	@echo "==> ci-sdk-floor: provisioning throwaway venv (floor mcp==2.0)"
 	@FLOOR_VENV="$$(mktemp -d /tmp/jtm-sdk-floor-XXXXXX)"; \
-	trap 'rm -rf "$$FLOOR_VENV"' EXIT; \
+	trap 'rm -rf "$$FLOOR_VENV"' EXIT INT TERM; \
 	/usr/bin/python3 -m venv "$$FLOOR_VENV/venv" && \
 	"$${FLOOR_VENV}/venv/bin/pip" install --quiet -e . "mcp==2.0" pytest pytest-asyncio && \
 	echo "==> ci-sdk-floor: floor SDK version: $$("$${FLOOR_VENV}/venv/bin/pip" show mcp | sed -n 's/^Version: //p')" && \
 	echo "==> ci-sdk-floor: running pytest against floor SDK" && \
 	"$${FLOOR_VENV}/venv/bin/pytest" -q
+# /usr/bin/python3 above is deliberate: the floor gate needs the SYSTEM
+# interpreter, not $(PY) — the dev venv already holds a newer mcp, and the
+# whole point of this target is a clean env pinned to the floor SDK.
+# The trap covers INT/TERM too: /bin/sh (dash) does not run an EXIT-only
+# trap when the recipe shell is killed by a signal.
 
 lint:  ## ruff check .
 	@$(RUFF) check .
