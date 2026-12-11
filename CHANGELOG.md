@@ -48,8 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Transitive dependencies of mcp 2.x** (new since the migration):
   `httpx2` / `httpcore2`, `truststore`, `opentelemetry-api`.
 - **Doctor hardening (cascade review)**: unknown severity strings rank as
-  WARN without a KeyError mid-scan; malformed `direct_url.json` origins
-  (e.g. an invalid port) fall back to no-origin instead of crashing; the
+  WARN without a KeyError mid-scan; any malformed `direct_url.json` content
+  degrades to a no-origin wheel reading (boundary-guarded after three
+  recurrences of the same crash seed — bad port, non-dict root, non-dict
+  nested `dir_info`); the
   doctor's environment snapshot now also covers `HOME` / `MCP_ENV_FILE`, so
   dotenv merging can no longer redirect the scan roots; `scripts/install.sh`
   normalizes self-exclusion paths with `pwd -P` and quotes `rm` removal

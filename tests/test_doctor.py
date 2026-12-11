@@ -173,6 +173,27 @@ def test_origin_direct_url_non_dict_payloads_no_crash(payload: str) -> None:
     assert origin is None
 
 
+@pytest.mark.parametrize(
+    "payload",
+    ['{"dir_info": 42}', '{"dir_info": null}', '{"dir_info": [1]}', '{"dir_info": "x"}'],
+)
+def test_origin_direct_url_nested_dir_info_garbage(payload: str) -> None:
+    """[F]: garbage in the NESTED dir_info must degrade too — the whole
+    crash class is boundary-guarded, not enumerated."""
+    mode, origin = _origin_from_direct_url(payload)
+    assert mode == "wheel (local)"
+    assert origin is None
+
+
+def test_origin_direct_url_valid_payload_still_parses() -> None:
+    """Sanity: the boundary guard must not swallow valid payloads."""
+    mode, origin = _origin_from_direct_url(
+        '{"dir_info": {"editable": true}, "url": "file:///repo"}'
+    )
+    assert mode == "editable repo checkout"
+    assert origin == "file:///repo"
+
+
 # ---------------------------------------------------------------------------
 # Credentials section
 # ---------------------------------------------------------------------------

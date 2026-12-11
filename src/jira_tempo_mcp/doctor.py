@@ -532,24 +532,29 @@ def legacy_findings(home: Path) -> list[Finding]:
 def _origin_from_direct_url(raw: str) -> tuple[str, str | None]:
     """(install_mode, masked_origin) parsed from a ``direct_url.json`` payload.
 
-    Malformed payloads or origins (bad JSON, URLs with an invalid port —
-    ``urlsplit``/``.port`` raise ``ValueError`` there) degrade to
-    ``(mode-without-origin)``: the doctor never crashes on metadata and
-    never prints an unmasked URL.
+    This is a diagnostic boundary reading an EXTERNAL pip metadata file —
+    any garbage is possible. After three recurrences of the same crash seed
+    (wave 2: ``ValueError`` on a bad port; wave 3: non-dict root; re-pass:
+    non-dict nested ``dir_info``) the whole crash class is closed
+    CONSTRUCTIVELY: every failure degrades to a no-origin wheel reading —
+    the doctor never crashes on metadata and never prints an unmasked URL.
+    The isinstance checks are explicit fast-paths for readability; the
+    ``except Exception`` is the guarantee, not the guards.
     """
     try:
         data = json.loads(raw)
-        # Structural guard, not a fourth exception: any unexpected root type
-        # (list / int / str / null / bool) is closed by this one isinstance
-        # check — the parsing class recurred twice already, so we close it by
-        # typing instead of enumerating exception kinds.
+        # Fast-path (readability): root and nested dir_info must be dicts.
         if not isinstance(data, dict):
             return "wheel (local)", None
-        editable = bool(data.get("dir_info", {}).get("editable", False))
+        dir_info = data.get("dir_info", {})
+        if not isinstance(dir_info, dict):
+            return "wheel (local)", None
+        editable = bool(dir_info.get("editable", False))
         mode = "editable repo checkout" if editable else "wheel (local)"
         origin = _mask_userinfo(str(data.get("url") or "")) or None
         return mode, origin
-    except (json.JSONDecodeError, TypeError, ValueError):
+    except Exception:
+        # Boundary guarantee: any pip-metadata garbage degrades, never crashes.
         return "wheel (local)", None
 
 
