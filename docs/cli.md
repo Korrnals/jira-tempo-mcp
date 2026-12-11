@@ -1,8 +1,8 @@
 # 🖥️ CLI reference
 
 The `jira-tempo-mcp` console script dispatches between the MCP server, the
-interactive installer, the uninstaller, the self-update command, and the
-specialist installer.
+interactive installer, the uninstaller, the self-update command, the
+specialist installer, and the local diagnostics tool.
 
 ---
 
@@ -11,6 +11,7 @@ specialist installer.
 ```text
 jira-tempo-mcp                  # start the MCP server (default = serve)
 jira-tempo-mcp serve            # start the MCP server (stdio)
+jira-tempo-mcp doctor           # local environment diagnostics (read-only)
 jira-tempo-mcp install          # installer (git checkout: venv + .env; wheel: .env.local + mcp.json)
 jira-tempo-mcp uninstall        # reverse the installation
 jira-tempo-mcp update           # self-update the installed package
@@ -289,6 +290,50 @@ jira-tempo-mcp uninstall
 
 ---
 
+## 🩺 `doctor`
+
+Local environment diagnostics — read-only, no network, no writes. Prints a
+compact report and a final verdict line. Exit code `0` when everything is
+fine (WARN findings are allowed), `1` when at least one PROBLEM was
+reported. An INFO-only run stays exit `0` and renders as
+`Вердикт: OK (замечаний INFO: N)`.
+
+```bash
+jira-tempo-mcp doctor
+```
+
+Sections:
+
+| Section | Checks |
+| --- | --- |
+| Runtime | Python version vs `requires-python`, executable path, venv or not, package version (from pip metadata), editable/wheel + `dist-info` location, install-shape recognition (official installer dir / editable repo checkout / pip `--user` / unknown) |
+| SDK | installed `mcp` version vs the supported range (the range constant is kept in sync with `pyproject.toml` by a guard test). mcp 1.x → PROBLEM «сломан: старый SDK, AttributeError list_tools; pip install 'mcp>=2,<3'»; mcp 3.x+ → unsupported major |
+| Credentials | `JIRA_PAT` / `JIRA_BASE_URL` / `JIRA_USER` — source (env or dotenv file) and a safe fingerprint (`len` + last 4 chars; short values ≤ 8 chars print `len` only); values are never printed. Env-vs-file divergence (a stale env value shadowing a fresh file via `load_dotenv(override=False)`) is a PROBLEM with an `unset JIRA_PAT JIRA_BASE_URL JIRA_USER` advice |
+| Foreign installs | pipx venv, pip `--user` site-packages, `~/.venvs/jira-tempo-mcp`, duplicate console scripts across PATH — each listed with a removal command. The dedicated venv from `scripts/install.sh` is the only supported runtime |
+| Legacy contours | legacy `~/.config/Code/User/mcp.json` mentioning `jira-tempo` (info — the target contour is `~/.copilot/mcp-config.json` + the agent-plugin carrier; doctor only reads) and a distrobox dual-HOME note (installs outside `$HOME` are invisible to launchers) |
+
+Section labels are rendered in Russian, matching the product's remediation
+messages (see `config.py`). Example output (trimmed):
+
+```text
+== Runtime ==
+python 3.12.3 (requires-python >=3.11): OK
+executable: /home/user/.local/share/jira-tempo-mcp/.venv/bin/python (venv)
+package: jira-tempo-mcp 0.9.0 (editable repo checkout)
+origin: file:///home/user/src/jira-tempo-mcp
+расположение: официальная установка инсталлера (dedicated venv)
+
+== SDK ==
+mcp SDK 2.3.0 — в поддерживаемом диапазоне >=2.0,<3
+
+== Креды ==
+JIRA_PAT: env — len=40 last4=a1b2
+
+Вердикт: OK
+```
+
+---
+
 ## ℹ️ `--version` / `--help`
 
 ```bash
@@ -310,6 +355,7 @@ invoke the module directly:
 python -m jira_tempo_mcp.server        # serve
 python -m jira_tempo_mcp               # __main__ dispatches to serve
 python -m jira_tempo_mcp.cli --version # version via the dispatcher
+python -m jira_tempo_mcp.cli doctor    # environment diagnostics
 python -m jira_tempo_mcp.cli update    # self-update
 python -m jira_tempo_mcp.cli install-specialist --list
 python install.py                      # install
@@ -322,8 +368,8 @@ python install.py uninstall            # uninstall
 
 | Code | Meaning |
 | --- | --- |
-| `0` | ✅ success |
-| `1` | ❌ subcommand error (installer/uninstaller, `update`, `install-specialist`) |
+| `0` | ✅ success (for `doctor`: no PROBLEM findings; WARN allowed) |
+| `1` | ❌ subcommand error (installer/uninstaller, `update`, `install-specialist`); for `doctor`: at least one PROBLEM finding |
 | `2` | ❌ unknown subcommand, flag, or harness name |
 
 ---

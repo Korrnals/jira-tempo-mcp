@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jira-tempo-mcp"
-version = "0.8.4"
+version = "0.9.0"
 description = "MCP server for self-hosted Jira + Tempo Timesheets: track time, list worklogs, generate weekly reports."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,7 +20,7 @@ classifiers = [
     "Topic :: Software Development :: Libraries",
 ]
 dependencies = [
-    "mcp>=1.0.0,<2",  # mcp 2.x removed the low-level decorators server.py relies on
+    "mcp>=2.0,<3",  # low-level constructor API (on_* handlers); see tests/test_mcp_compat.py
     "httpx>=0.27.0",
     "python-dotenv>=1.0.0",
     "pydantic>=2.7.0",

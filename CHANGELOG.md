@@ -5,6 +5,81 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] — 2026-12-11
+
+### Added
+
+- **`doctor` subcommand** — local environment diagnostics, read-only (no
+  network, no writes): Runtime (python vs `requires-python`, venv or not,
+  package version + install shape recognition), SDK (installed `mcp` vs the
+  supported range; mcp 1.x → «сломан: старый SDK, AttributeError
+  list_tools; pip install 'mcp>=2,<3'», 3.x+ → unsupported major),
+  Credentials (source env vs dotenv file + safe `len`/last-4 fingerprints —
+  values are never printed; env-vs-file divergence — the «stale env
+  overrides the file» incident mode — is flagged PROBLEM with an
+  `unset JIRA_PAT JIRA_BASE_URL JIRA_USER` advice), Foreign installs
+  (pipx / pip `--user` user-site / `~/.venvs/` / PATH duplicates, each with
+  a removal command) and Legacy contours (VS Code `~/.config/Code/User/mcp.json`
+  mentioning `jira-tempo`; distrobox dual-HOME note). Final verdict line
+  `OK / WARN / PROBLEM` (INFO-only runs render `OK (замечаний INFO: N)` and
+  stay exit `0`); exit `1` on any PROBLEM.
+- **Foreign-install detection in `scripts/install.sh`** — before installing,
+  the script scans the same foreign locations (pipx, user-site, stray
+  `~/.venvs/`, PATH duplicates) and prints a loud warning block with removal
+  commands; the dedicated installer venv is the only supported runtime.
+- **`make ci-sdk-floor`** — floor gate: a throwaway venv against
+  `mcp==2.0` (the oldest supported SDK) runs install + the full test suite,
+  so future SDK majors break CI instead of user machines.
+
+### Changed
+
+- **`mcp>=2.0,<3`** — the server migrated from the mcp 1.x low-level
+  decorators (`@server.list_tools()` / `@server.call_tool()`, removed in
+  2.x) to the 2.x constructor API: handlers are passed via the
+  `on_list_tools` / `on_call_tool` keyword arguments, receive
+  `(ServerRequestContext, params)` and return protocol result types
+  (`ListToolsResult` / `CallToolResult`). Error-as-content behaviour is
+  preserved: unknown tools and validation errors are still returned as text
+  content, not JSON-RPC errors.
+- **`__version__` now comes from package metadata** (`importlib.metadata`,
+  non-release fallback `0.0.0+unknown`) — the MCP `serverInfo` no longer
+  reports a stale hardcoded version (releases 0.8.2–0.8.4 all served
+  `0.8.1` because the bump commit missed `__init__.py`).
+- **Transitive dependencies of mcp 2.x** (new since the migration):
+  `httpx2` / `httpcore2`, `truststore`, `opentelemetry-api`.
+- **Doctor hardening (cascade review)**: unknown severity strings rank as
+  WARN without a KeyError mid-scan; any malformed `direct_url.json` content
+  degrades to a no-origin wheel reading (boundary-guarded after three
+  recurrences of the same crash seed — bad port, non-dict root, non-dict
+  nested `dir_info`); the
+  doctor's environment snapshot now also covers `HOME` / `MCP_ENV_FILE`, so
+  dotenv merging can no longer redirect the scan roots; `scripts/install.sh`
+  normalizes self-exclusion paths with `pwd -P` and quotes `rm` removal
+  advice (paths with spaces / metacharacters).
+
+### Tests
+
++45 doctor tests in `tests/test_doctor.py` (43 diagnostics + 2
+single-source guards): every doctor mode on synthetic fixtures — fresh
+install OK, mcp 1.x/3.x PROBLEMs, a 3-key x 3-mode no-secret-leak matrix
+(divergence / file-only / env-only) plus leak asserts on the identical
+env+file branch, URL userinfo masking incl.
+malformed-URL fallback, short-secret fingerprints, foreign installs with
+quoted pyvenv.cfg-aware removal commands (metachar case included),
+legacy mcp.json info, distrobox note, missing credentials, verdict/render
+formats (incl. the unknown-severity KeyError regression and INFO-only
+verdict), env-snapshot root redirect (HOME / MCP_ENV_FILE); the guards pin
+the doctor's SDK-range constant to the `pyproject.toml` specifier and the
+`VERSION_UNKNOWN` sentinel to the package-level constant. +2 SDK-invocation
+tests in `tests/test_mcp_compat.py`: the constructor-registered handlers
+are invoked with fake `(ctx, params)` and must return protocol result
+types (`ListToolsResult` / `CallToolResult`, error-as-content preserved),
+and the `serverInfo` version/name must equal the installed package
+metadata (regression: a stale hardcoded version shipped in serverInfo for
+three releases). The mcp-compat drift guard protects the 2.x constructor
+surface (installed major, `on_*` keyword-only handler kwargs, clean
+import, constructor-without-run-loop).
+
 ## [0.8.4] — 2026-12-11
 
 ### Fixed

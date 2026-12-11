@@ -169,7 +169,7 @@ class TestWeekStatusHandler:
 
 class TestWeekStatusSchema:
     def test_registered_strict_readonly(self) -> None:
-        schema = {t.name: t.inputSchema for t in TOOLS}
+        schema = {t.name: t.input_schema for t in TOOLS}
         assert "week_status" in schema
         assert schema["week_status"].get("additionalProperties") is False
         assert schema["week_status"].get("required") == []

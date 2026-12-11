@@ -21,9 +21,16 @@ from pathlib import Path
 from typing import Any
 
 import pytz
-from mcp.server import Server
+from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
-from mcp.types import TextContent, Tool
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+    TextContent,
+    Tool,
+)
 
 from . import __version__
 from .client import (
@@ -83,7 +90,7 @@ TOOLS: list[Tool] = [
             "per issue key (descending), group_by='day' gives hours per date, "
             "include_totals adds the period sum."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "date_from": {
@@ -116,7 +123,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="get_worklog",
         description="Get a single Tempo worklog by its Tempo internal ID.",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "worklog_id": {"type": "string", "description": "Tempo worklog ID"},
@@ -134,7 +141,7 @@ TOOLS: list[Tool] = [
             "If you get a VALIDATION_FAILED error, provide "
             '`attributes: {"_Специализация_": "<value>", "_Форматработы_": "<value>"}`.'
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "issue_key": {
@@ -175,7 +182,7 @@ TOOLS: list[Tool] = [
             "lists each entry as OK (worklog ID) or FAILED (reason) plus a "
             "written/failed summary."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "entries": {
@@ -219,7 +226,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="delete_worklog",
         description="Delete a Tempo worklog by its ID. Use for undo/correction of mis-tracked time.",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "worklog_id": {"type": "string", "description": "Tempo worklog ID to delete"},
@@ -233,7 +240,7 @@ TOOLS: list[Tool] = [
             "Get Jira issue metadata: summary, description, status, project, priority, "
             "assignee, duedate, issuetype, components."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "issue_key": {
@@ -253,7 +260,7 @@ TOOLS: list[Tool] = [
             "Use when you need to create issues or subtasks from an agent. "
             "For time tracking on the new issue, follow up with create_worklog."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "project_key": {
@@ -289,7 +296,7 @@ TOOLS: list[Tool] = [
             "Use when you need to post progress notes, questions, or findings "
             "to an issue. Comment text is required and must be non-empty."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "issue_key": {
@@ -312,7 +319,7 @@ TOOLS: list[Tool] = [
             "and child subtask count. Use create_issue_from_template with "
             "one of these names."
         ),
-        inputSchema={"type": "object", "properties": {}, "required": []},
+        input_schema={"type": "object", "properties": {}, "required": []},
     ),
     Tool(
         name="create_issue_from_template",
@@ -322,7 +329,7 @@ TOOLS: list[Tool] = [
             "failure creation stops and the report lists what was created so "
             "far (no rollback). Use list_issue_templates to discover names."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "template": {
@@ -358,7 +365,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="list_favorite_issues",
         description="List favorite issues for the current Jira user. Returns keys and summaries.",
-        inputSchema={"type": "object", "properties": {}, "required": []},
+        input_schema={"type": "object", "properties": {}, "required": []},
     ),
     Tool(
         name="generate_weekly_report",
@@ -370,7 +377,7 @@ TOOLS: list[Tool] = [
             "Since v0.2.0 a custom template can be selected via the 'template' parameter (txt only). "
             "Since v0.3.0 the 'format' parameter selects output: txt (default), md (Markdown), json."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "target_date": {
@@ -435,7 +442,7 @@ TOOLS: list[Tool] = [
             "Returns the file path and a short summary (per-user totals, top issues). "
             "Since v0.3.0 the 'format' parameter selects output: txt (default), md (Markdown), json."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "users": {
@@ -501,7 +508,7 @@ TOOLS: list[Tool] = [
             "Returns each template's name and description. "
             "Custom templates are discovered from REPORT_TEMPLATE_DIR."
         ),
-        inputSchema={"type": "object", "properties": {}, "required": []},
+        input_schema={"type": "object", "properties": {}, "required": []},
     ),
     Tool(
         name="preview_report_template",
@@ -516,7 +523,7 @@ TOOLS: list[Tool] = [
             ".py ones (those additionally require REPORT_TEMPLATE_ALLOW_PY=1 "
             "— they already execute in-process, no new execution surface)."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "template_name": {
@@ -568,7 +575,7 @@ TOOLS: list[Tool] = [
             "Returns a list of matching users with name, key, displayName, "
             "emailAddress, and active status."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "query": {
@@ -591,7 +598,7 @@ TOOLS: list[Tool] = [
             "priority, issue type, project, and recent comments (last 3). "
             "Returns up to 100 tasks ordered by last updated."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "username": {
@@ -620,7 +627,7 @@ TOOLS: list[Tool] = [
             "duedate, assignee, issuetype, and project. Max 100 results. "
             "Set include_description=true to also return each issue's description."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "jql": {
@@ -658,7 +665,7 @@ TOOLS: list[Tool] = [
             "Get info about the authenticated user (PAT owner). "
             "Returns username, display name, email, key, and active status."
         ),
-        inputSchema={"type": "object", "properties": {}, "required": []},
+        input_schema={"type": "object", "properties": {}, "required": []},
     ),
     Tool(
         name="generate_tasks_report",
@@ -669,7 +676,7 @@ TOOLS: list[Tool] = [
             "Returns the path to the generated file. "
             "Since v0.3.0 the 'format' parameter selects output: md (Markdown, default), txt (plain text), json."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "users": {
@@ -714,7 +721,7 @@ TOOLS: list[Tool] = [
             "ok/FAILED per API (failure reason limited to the exception "
             "class name)."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "probe_apis": {
@@ -743,7 +750,7 @@ TOOLS: list[Tool] = [
             "Reports tracked TIME only: issue keys and comments are never "
             "included."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "username": {
@@ -783,7 +790,7 @@ TOOLS: list[Tool] = [
             "covered/missing with tracked hours, plus a summary line. Writes "
             "nothing."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "username": {
@@ -2084,10 +2091,10 @@ def _validate_tool_arguments(name: str, arguments: dict[str, Any]) -> list[str]:
     when snake_case max_results is declared) before handler dispatch (addresses #33).
     """
     tool_def = _TOOLS_BY_NAME.get(name)
-    if not tool_def or not isinstance(tool_def.inputSchema, dict):
+    if not tool_def or not isinstance(tool_def.input_schema, dict):
         return []
 
-    schema_props = set(tool_def.inputSchema.get("properties", {}).keys())
+    schema_props = set(tool_def.input_schema.get("properties", {}).keys())
     if not schema_props:
         return []
 
@@ -2108,27 +2115,41 @@ def _validate_tool_arguments(name: str, arguments: dict[str, Any]) -> list[str]:
     ]
 
 
-async def serve(config: Config) -> None:
-    """Run the MCP server over stdio."""
-    # Pass the app version so MCP clients see it in serverInfo (the SDK
-    # otherwise surfaces only SERVER_VERSION, i.e. the MCP SDK release).
-    server = Server("jira-tempo-mcp", version=__version__)
+def _build_server(config: Config) -> Server[Any]:
+    """Construct the MCP server with mcp 2.x constructor-registered handlers.
 
-    # mypy: MCP SDK decorators are untyped — suppress until upstream adds hints.
-    @server.list_tools()  # type: ignore[no-untyped-call, untyped-decorator]  # MCP SDK decorators are untyped upstream
-    async def _list_tools() -> list[Tool]:
-        return TOOLS
+    mcp 2.x removed the low-level ``@server.list_tools()`` / ``@server.call_tool()``
+    decorators: handlers are passed to the ``Server`` constructor via the
+    ``on_list_tools`` / ``on_call_tool`` keyword arguments, receive
+    ``(ServerRequestContext, params)`` and must return protocol result types
+    (``ListToolsResult`` / ``CallToolResult``) — bare lists are no longer
+    auto-wrapped by the SDK.
+    """
 
-    @server.call_tool()  # type: ignore[untyped-decorator]  # MCP SDK decorators are untyped upstream
-    async def _call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+    async def _list_tools(
+        ctx: ServerRequestContext[Any, Any],
+        params: PaginatedRequestParams | None,
+    ) -> ListToolsResult:
+        return ListToolsResult(tools=TOOLS)
+
+    async def _call_tool(
+        ctx: ServerRequestContext[Any, Any],
+        params: CallToolRequestParams,
+    ) -> CallToolResult:
+        name = params.name
+        arguments: dict[str, Any] = dict(params.arguments or {})
         handler = _TOOL_HANDLERS.get(name)
         if handler is None:
-            return [TextContent(type="text", text=f"Unknown tool: {name}")]
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"Unknown tool: {name}")]
+            )
 
         # Pre-flight tool argument contract validation (addresses #33)
         validation_errors = _validate_tool_arguments(name, arguments)
         if validation_errors:
-            return [TextContent(type="text", text="\n".join(validation_errors))]
+            return CallToolResult(
+                content=[TextContent(type="text", text="\n".join(validation_errors))]
+            )
 
         async with JiraTempoClient(config) as client:
             try:
@@ -2136,8 +2157,21 @@ async def serve(config: Config) -> None:
             except Exception as exc:
                 logger.exception("Tool %s failed", name)
                 result = _user_friendly_error(exc)
-            return [TextContent(type="text", text=result)]
+            return CallToolResult(content=[TextContent(type="text", text=result)])
 
+    # Pass the app version so MCP clients see it in serverInfo (the SDK
+    # otherwise surfaces only SERVER_VERSION, i.e. the MCP SDK release).
+    return Server(
+        "jira-tempo-mcp",
+        version=__version__,
+        on_list_tools=_list_tools,
+        on_call_tool=_call_tool,
+    )
+
+
+async def serve(config: Config) -> None:
+    """Run the MCP server over stdio."""
+    server = _build_server(config)
     async with stdio_server() as (read_stream, write_stream):
         await server.run(read_stream, write_stream, server.create_initialization_options())
 

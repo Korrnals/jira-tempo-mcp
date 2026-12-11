@@ -41,7 +41,7 @@ def _make_mock_client() -> AsyncMock:
 
 class TestHealthCheckSchema:
     def test_tool_registered_and_strict(self) -> None:
-        schema = {t.name: t.inputSchema for t in TOOLS}
+        schema = {t.name: t.input_schema for t in TOOLS}
         assert "health_check" in schema
         assert schema["health_check"].get("additionalProperties") is False
         assert schema["health_check"].get("required") == []

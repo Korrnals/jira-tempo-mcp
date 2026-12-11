@@ -303,11 +303,12 @@ must pass before merge. It runs linting, type-checking, tests, and the build in
 one command.
 
 ```sh
-make ci         # full quality gate — lint + typecheck + test + build
-make lint       # ruff
-make typecheck  # mypy
-make test       # pytest
-make build      # python -m build (sdist + wheel)
+make ci            # full quality gate — lint + typecheck + test + build
+make ci-sdk-floor  # floor gate: full suite against mcp==2.0 in a throwaway venv
+make lint          # ruff
+make typecheck     # mypy
+make test          # pytest
+make build         # python -m build (sdist + wheel)
 ```
 
 ### Worktree venv strategy

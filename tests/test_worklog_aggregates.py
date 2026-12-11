@@ -228,7 +228,7 @@ class TestP5PureFunctions:
 class TestP5ToolSchema:
     def test_schema_declares_new_params(self) -> None:
         tool = next(t for t in TOOLS if t.name == "list_worklogs")
-        props = tool.inputSchema["properties"]
+        props = tool.input_schema["properties"]
         assert props["group_by"]["enum"] == ["none", "issue", "day"]
         assert props["group_by"]["default"] == "none"
         assert props["include_totals"]["type"] == "boolean"

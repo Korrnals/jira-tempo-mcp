@@ -67,7 +67,7 @@ class TestStrictSchemas:
     """Generator inputSchemas declare additionalProperties: false."""
 
     def test_generator_schemas_are_strict(self) -> None:
-        schemas = {t.name: t.inputSchema for t in TOOLS}
+        schemas = {t.name: t.input_schema for t in TOOLS}
         for name in _STRICT_TOOLS:
             assert schemas[name].get("additionalProperties") is False, (
                 f"{name} inputSchema must set additionalProperties=false (B5)"
@@ -75,7 +75,7 @@ class TestStrictSchemas:
 
     def test_non_generator_schemas_untouched(self) -> None:
         """Handlers outside the generator set stay non-strict in this wave."""
-        schemas = {t.name: t.inputSchema for t in TOOLS}
+        schemas = {t.name: t.input_schema for t in TOOLS}
         for name, schema in schemas.items():
             if name in _STRICT_TOOLS or name in _NEW_IN_WAVE:
                 continue

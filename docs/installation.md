@@ -74,6 +74,12 @@ npm i -g jira-tempo-mcp
 > Until publishing is enabled, `pip install` may 404 — fall back to the
 > interactive installer (Path 1), source (Path 3), or Docker (Path 4).
 
+> ⚠️ **Supported runtime:** the dedicated venv created by
+> `scripts/install.sh` (Path 1) is the only supported runtime. A pipx or
+> npm-wrapper install of the Python package is NOT part of it —
+> `jira-tempo-mcp doctor` and the installer will flag such installs as
+> foreign and print removal commands.
+
 Then run whatever you need:
 
 ```bash
@@ -161,6 +167,11 @@ difference matters when you update:
 | **Wheel** (package index) | `pip install jira-tempo-mcp` / `pipx`, or the npm wrapper (it installs the same Python package) | `jira-tempo-mcp update` (runs `pip install --upgrade jira-tempo-mcp`), or the pip command directly |
 | **Editable** (git checkout) | `pip install -e .` from a cloned repo | `jira-tempo-mcp update` detects the mode and runs `git pull --ff-only` in the checkout, then `pip install -e .` to refresh metadata — or run both steps by hand |
 | **Docker image** | `ghcr.io/korrnals/jira-tempo-mcp`, tags `:X.Y.Z` and `:latest` | `docker pull` a newer tag and restart the container |
+
+> ⚠️ The pipx/npm route for the Python package (the «Wheel» row above) is
+> NOT part of the supported runtime — `jira-tempo-mcp doctor` and
+> `scripts/install.sh` will flag such installs as foreign (the dedicated
+> venv from the installer is the only supported runtime).
 
 `update` classifies the installation via pip's `direct_url.json` into modes
 `wheel` and `editable` and prints the detected mode as its first line. When
