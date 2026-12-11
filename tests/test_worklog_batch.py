@@ -175,10 +175,10 @@ class TestP7ValidationGate:
 
     async def test_schema_declares_cap(self) -> None:
         tool = next(t for t in TOOLS if t.name == "create_worklogs")
-        entries_schema = tool.inputSchema["properties"]["entries"]
+        entries_schema = tool.input_schema["properties"]["entries"]
         assert entries_schema["maxItems"] == 20
         assert entries_schema["minItems"] == 1
-        assert tool.inputSchema["required"] == ["entries"]
+        assert tool.input_schema["required"] == ["entries"]
 
 
 # --- Per-entry failure semantics ----------------------------------------------

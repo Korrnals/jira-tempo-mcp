@@ -281,8 +281,8 @@ class TestRenderAndSchema:
 
     def test_schema_registered(self) -> None:
         tool = next(t for t in TOOLS if t.name == "report_gaps")
-        assert tool.inputSchema["required"] == []
+        assert tool.input_schema["required"] == []
         # B5 wave contract: strict additionalProperties=false stays on the
         # generator set — report_gaps is handler-strict instead.
-        assert "additionalProperties" not in tool.inputSchema
-        assert set(tool.inputSchema["properties"]) == {"username", "since"}
+        assert "additionalProperties" not in tool.input_schema
+        assert set(tool.input_schema["properties"]) == {"username", "since"}

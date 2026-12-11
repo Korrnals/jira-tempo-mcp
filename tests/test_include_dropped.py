@@ -310,7 +310,7 @@ class TestTeamIncludeDropped:
 
 class TestIncludeDroppedSchema:
     def test_property_declared_on_both_generators(self) -> None:
-        schemas = {t.name: t.inputSchema for t in TOOLS}
+        schemas = {t.name: t.input_schema for t in TOOLS}
         for name in ("generate_weekly_report", "generate_team_report"):
             props = schemas[name]["properties"]
             assert "include_dropped" in props, f"{name} schema lacks include_dropped"
