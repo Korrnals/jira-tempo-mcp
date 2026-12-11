@@ -14,12 +14,13 @@ surface disappears within it.
 from __future__ import annotations
 
 import inspect
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 from mcp.server import Server
 from mcp.types import CallToolRequestParams, CallToolResult, ListToolsResult
 
+from jira_tempo_mcp import VERSION_UNKNOWN
 from jira_tempo_mcp import __version__ as package_version
 
 
@@ -115,9 +116,19 @@ async def test_serverinfo_version_tracks_package_metadata() -> None:
     """Regression: stale serverInfo version lived three releases (0.8.1).
 
     ``__version__`` must come from package metadata so the serverInfo the
-    MCP clients see always matches the installed distribution.
+    MCP clients see always matches the installed distribution. On a cold
+    clone the metadata lookup raises ``PackageNotFoundError`` and the
+    package honestly falls back to ``VERSION_UNKNOWN`` — the expected
+    server_version tracks exactly that: metadata when installed, the
+    package fallback otherwise.
     """
+    try:
+        expected = version("jira-tempo-mcp")
+    except PackageNotFoundError:
+        # cold-clone semantics (cluster runner has no editable install):
+        # the server reports the package's VERSION_UNKNOWN fallback there.
+        expected = VERSION_UNKNOWN
     server = _build_drift_guard_server()
     opts = server.create_initialization_options()
     assert opts.server_name == "jira-tempo-mcp"
-    assert opts.server_version == package_version == version("jira-tempo-mcp")
+    assert opts.server_version == package_version == expected
