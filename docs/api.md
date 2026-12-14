@@ -559,7 +559,7 @@ their values are never jinja2-rendered. Children carry the template's
 | `description` | string | no | Optional extra context — available to template descriptions as `{{ user_description }}`. |
 | `parent_key` | string | no | Existing parent issue key (e.g. `DEVOPS-100`). When set, children attach to it and the parent is NOT created. |
 | `link_children` | boolean | no | Link each created child to the parent with the template's `child_link_type` (no-op when the template's `child_link_type` is empty — the schema default). Defaults to `true`. A failed link is reported as `! link failed` and never stops child creation. |
-| `extra_fields` | object | no | Raw custom-fields merged OVER the template's own fields for the parent AND every child (last-wins). In attach mode (`parent_key` set) they are merged onto every child together with the template parent fields. Same key/value contract as [`create_issue`](#-create_issue) `extra_fields` (identity keys rejected). |
+| `extra_fields` | object | no | Raw custom-fields merged OVER the template's own fields for the parent AND every child (last-wins). In attach mode (`parent_key` set) they are merged onto every child together with the template parent fields; in create mode the template parent fields stay on the parent — they are NOT copied onto the children. Same key/value contract as [`create_issue`](#-create_issue) `extra_fields` (identity keys rejected). |
 
 **Example call:**
 

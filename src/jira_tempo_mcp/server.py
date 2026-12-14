@@ -433,12 +433,15 @@ TOOLS: list[Tool] = [
                 "extra_fields": {
                     "type": "object",
                     "description": (
-                        "Optional raw custom-fields merged OVER the template's "
-                        "own fields for the parent AND every child (last-wins). "
-                        "In attach mode (parent_key set) they apply to the "
-                        "CHILDREN only — the parent already exists and is not "
-                        "updated. Keys are Jira field ids matching "
-                        "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_10100); "
+                        "Optional raw custom-fields. In attach mode (parent_key "
+                        "set) they are merged onto EVERY child together with "
+                        "the template parent fields (the child's own fields "
+                        "and extra_fields win on conflict) — the parent "
+                        "already exists and is not updated. In create mode "
+                        "they go onto the parent payload AND every child; "
+                        "template parent fields are NOT copied onto the "
+                        "children. Keys are Jira field ids matching "
+                        "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_XXXXX); "
                         "values are scalars or flat dicts of scalars "
                         "({'value': ...} / {'name': ...}). Discover ids with "
                         "list_jira_fields."
