@@ -535,7 +535,9 @@ On the first child failure, creation **stops** and the report lists what
 was created so far — earlier children are NOT rolled back. A parent
 failure aborts the whole call before any child is attempted. With
 `parent_key` the children attach to an EXISTING parent and no parent issue
-is created; parent-side fields (template `fields` and `extra_fields`) are
+is created; the children are created in `project_key` (not in the parent's
+project — a mismatch fails the first child with a Jira 400); parent-side
+fields (template `fields` and `extra_fields`) are
 then merged onto EVERY child (child fields and `extra_fields` win on
 conflict) — the parent already exists and is not updated
 (the report states this explicitly whenever such fields are present). A
@@ -797,7 +799,7 @@ under-tracked days.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| `username` | string | yes | Jira username (e.g. `jdoe`) |
+| `username` | string | no | Jira username (e.g. `jdoe`). Defaults to `JIRA_USER`. |
 | `target_date` | string | no | Any date within the target week (ISO `YYYY-MM-DD`). Defaults to today. |
 | `expected_hours` | integer | no | Expected weekly norm, in hours. Defaults to `40`. |
 

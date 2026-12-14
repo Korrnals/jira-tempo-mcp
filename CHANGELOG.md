@@ -95,6 +95,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `parent` in `extra_fields` fail with an explicit «use the dedicated
   parameter» error before any HTTP call; content keys (`summary`,
   `description`, `timetracking`) stay overridable (last-wins).
+- **Duplicate YAML keys rejected** — the task-template loader raises a
+  `ValueError` on duplicate mapping keys (top-level or nested: two
+  `fields:` blocks, a repeated `customfield_...` entry) instead of
+  silently keeping the last one; a duplicated file is skipped from the
+  registry with a warning.
 - **Strict boolean arguments** — `link_children`, `custom_only`,
   `include_custom_fields`, `include_dropped` (weekly and team generators),
   `live`, `include_description`, `active_only` and `probe_apis` accept
@@ -106,13 +111,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `default` template description reads «Canonical weekly report — …», and
   docs examples use `customfield_XXXXX` / `Example Service` placeholders —
   the classification values and real field ids are not shipped; the
-  per-bucket hour options (S/M/L) remain the feature contract.
+  per-bucket hour options (S–XL) remain the feature contract.
   Operator values live outside the repository. Wave-2 purge: the author
   placeholder in the builtin description reads `[Author]`, remaining
   personal-name, home-path and 5-digit org issue-key mentions are removed
   from docs and integration notes, and the anonymity guard now also
   enforces surname patterns (cyrillic + latin, case-insensitive) and
-  `DEVOPS-<5+ digits>` over the shipped template YAML, builtin template
+  `<KEY>-<5+ digits>` over the shipped template YAML, builtin template
   modules and both `JTM_AGENT.md` copies (meta-guarded).
 
 ## [0.9.0] — 2026-12-11

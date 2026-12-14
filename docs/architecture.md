@@ -123,7 +123,7 @@ user-friendly messages via `_user_friendly_error`.
 - **Jira issue keys** validated against `^[A-Z][A-Z0-9]+-\d+$`.
 - **Dates** validated as ISO `YYYY-MM-DD`.
 - **Report `output_dir`** checked against path traversal — the resolved
-  path must be inside the allowed root (`REPORT_OUTPUT_DIR` or `./reports`).
+  path must be inside the allowed root (`REPORT_OUTPUT_DIR` or the default `~/.mcp/jira-tempo-mcp/reports`).
 
 ### 🐳 Docker build safety
 
@@ -140,7 +140,7 @@ user-friendly messages via `_user_friendly_error`.
 
 ## 🧪 Testing
 
-Tests live in `tests/` (15 test files) and run under `pytest` with
+Tests live in `tests/` (34 test files) and run under `pytest` with
 `asyncio_mode = "auto"`:
 
 | File | Covers |
@@ -171,6 +171,6 @@ signal. See [deployment.md](deployment.md#-cicd) for details.
 
 ## ➡️ Next steps
 
-- 🌐 [api.md](api.md) — the 15 MCP tools
+- 🌐 [api.md](api.md) — the 25 MCP tools
 - 🐳 [deployment.md](deployment.md) — Docker, CI/CD, release
 - ⚙️ [configuration.md](configuration.md) — env vars and secret handling

@@ -56,6 +56,8 @@ The MCP server exposes **25 tools**. The report matrix above uses the generator 
 | Catalog audit | `report_gaps` | Friday completeness ritual (Scenarios 4–5): tracked weeks vs the report catalog in `REPORT_OUTPUT_DIR`, `covered`/`missing` per week. Optional `username`, `since` (default: start of the year; scan depth ≤26 weeks) |
 | Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`). `get_issue(include_custom_fields=true)` adds the `Custom fields:` section (and an `Estimate:` line when the issue carries a time-tracking estimate); `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) — pass `search` to find a field by name/id substring instead of paging hundreds of rows |
 | Issue writes | `create_issue`, `create_issue_link`, `add_issue_comment`, `list_issue_templates`, `create_issue_from_template` | Scenarios 6–7. `create_issue` accepts `estimate_hours` (time-tracking estimate) and `extra_fields` (raw custom-field values); `create_issue_link` connects two existing issues (default `Blocks`: outward = blocking side, inward = blocked side) |
+| Week status & diagnostics | `week_status`, `health_check` | `week_status` — Scenario 4/5 week check (days tracked, hours vs an 8h day); `health_check` — connectivity and API probes before a live call |
+| Week status & diagnostics | `week_status`, `health_check` | `week_status` — Scenario 4/5 week check (days tracked, hours vs an 8h day); `health_check` — connectivity and API probes before a live call |
 | Users / helpers | `search_users`, `list_user_tasks`, `get_current_user` | Defaults and enrichment |
 
 Tool-level contracts (parameters, payloads, return shapes) live in `docs/api.md`; the task-template file format in `docs/task-templates.md`.
@@ -123,7 +125,7 @@ When falling back:
 1. Call `list_worklogs` for the requested date range (raw worklogs: issue key, time spent, comment, date). When the request only needs totals («сколько часов по задаче X», daily sums), pass `group_by="issue"` or `group_by="day"` with `include_totals=true` — the server aggregates; do not sum manually.
 2. Call `get_issue(issue_key)` for each unique issue to enrich metadata. `get_issue` always returns `description` (9 fields).
 3. If a JQL filter is needed, call `list_issues_by_jql(jql, max_results)`. Descriptions are opt-in there: pass `include_description=true` to append each issue's description; the default `false` keeps list responses compact.
-4. The agent MAY also use these read-only tools to enrich the report: `get_worklog` (single worklog detail), `list_favorite_issues` (user's favorite issues), `list_user_tasks` (assigned tasks for a user), `search_users` (find user accounts by query). Manual report composition stays read-only — writes (`create_worklog`, issue creation) belong to §Scenario 5–6, never to a report being composed.
+4. The agent MAY also use these read-only tools to enrich the report: `get_worklog` (single worklog detail), `list_favorite_issues` (user's favorite issues), `list_user_tasks` (assigned tasks for a user), `search_users` (find user accounts by query). Manual report composition stays read-only — writes (`create_worklog`, issue creation) belong to §Scenario 5–7, never to a report being composed.
 5. Compose the report manually, preserving the structure of the closest built-in template.
 6. Save the file to the same `REPORT_OUTPUT_DIR` the generators use, or the user-specified path.
 7. **State explicitly in the response** that manual composition was used, and why no generator fit.
@@ -196,7 +198,7 @@ create_worklogs:
 
 **"Current task" requests** («затрекай 3 часа по текущей задаче» — no issue key given). `create_worklog` is a write: never guess the target, resolve it explicitly.
 
-1. Call `list_user_tasks(status="В работе")` and pick a **project task, not a service tracker**. Recurring tracker/overhead tickets (e.g. the permanent Q4 tracker issues) are always "In Progress" and always freshly updated — they win any "most recent" heuristic and must be excluded explicitly.
+1. Call `list_user_tasks(username, status_filter=["В работе"])` and pick a **project task, not a service tracker**. Recurring tracker/overhead tickets (e.g. long-lived service trackers) are always "In Progress" and always freshly updated — they win any "most recent" heuristic and must be excluded explicitly.
 2. Prefer the project task with the most recent meaningful activity. If two or more candidates are equally plausible — or only trackers remain — ask the owner which issue to book the time on.
 3. Confirm before writing: state the resolved issue, the duration, and the composed comment («Затрекать 3h на DEVOPS-101 с комментарием … — подтверждаешь?»). Call `create_worklog` only after an explicit yes.
 
@@ -208,9 +210,9 @@ Worked examples (comment bullets → how they land as report subpoints):
 
 ```text
 Comment:
-  - Реализовал агента haproxy-agent для платформы KAP: конфигурация генерируется из шаблона
+  - Реализовал агента haproxy-agent для платформы X: конфигурация генерируется из шаблона
 Report subpoint:
-  + реализация агента haproxy-agent для платформы KAP
+  + реализация агента haproxy-agent для платформы X
 
 Comment:
   - Настроил ежедневное резервное копирование PostgreSQL на стенде dev-03
@@ -329,7 +331,7 @@ The agent does NOT author template files. If the user wants a custom template th
 
 This agent is part of the `jira-tempo-mcp` project, not an external consumer:
 
-- The server repository lives in the same workspace (`LABs/MCP/jira-tempo-mcp`) and is maintained locally — questions about tool behavior are answered by reading its source, never by guessing.
+- The server repository lives in the same workspace (a local checkout of `jira-tempo-mcp`) and is maintained locally — questions about tool behavior are answered by reading its source, never by guessing.
 - The built-in report templates are customized to the owner's canonical weekly report format; their `list_report_templates` descriptions are the contract for what they produce.
 - When in doubt about a tool's parameters or a template's output form: call `preview_report_template` (§Scenario 4) or read `src/jira_tempo_mcp/templates/` in the server repository. Tool-level contracts live in that repository's `docs/api.md`.
 

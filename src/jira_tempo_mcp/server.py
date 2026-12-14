@@ -427,7 +427,8 @@ TOOLS: list[Tool] = [
                         "stand-preparation template uses 'Blocks': child "
                         "blocks parent). Defaults to true; a failed link is "
                         "reported as '! link failed' and never stops child "
-                        "creation."
+                        "creation. No-op when the template's child_link_type "
+                        "is empty — the schema default."
                     ),
                     "default": True,
                 },
@@ -553,7 +554,7 @@ TOOLS: list[Tool] = [
                 },
                 "output_dir": {
                     "type": "string",
-                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ./reports.",
+                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ~/.mcp/jira-tempo-mcp/reports.",
                 },
                 "template": {
                     "type": "string",
@@ -762,7 +763,7 @@ TOOLS: list[Tool] = [
         name="list_user_tasks",
         description=(
             "Get tasks assigned to a Jira user with status, due date, summary, "
-            "priority, issue type, project, and recent comments (last 3). "
+            "priority, issue type, project, and recent comments (last 2). "
             "Returns up to 100 tasks ordered by last updated."
         ),
         input_schema={
@@ -861,7 +862,7 @@ TOOLS: list[Tool] = [
                 },
                 "output_dir": {
                     "type": "string",
-                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ./reports.",
+                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ~/.mcp/jira-tempo-mcp/reports.",
                 },
                 "format": {
                     "type": "string",
@@ -1615,6 +1616,11 @@ async def _handle_list_jira_fields(
         raise ValueError("'search' must be a string.")
     fields = await client.list_jira_fields(custom_only=custom_only, search=search)
     if not fields:
+        if search:
+            return (
+                f"No fields match search='{search}' (custom_only={custom_only}). "
+                "Widen the search needle or drop custom_only."
+            )
         return "No Jira fields returned."
     fields_sorted = sorted(fields, key=lambda f: str(f.get("name", "")).lower())
     cap = 400
@@ -1650,7 +1656,7 @@ async def _handle_list_issue_templates(
     lines = [f"Task templates ({len(registry)}):"]
     for name in sorted(registry):
         tpl = registry[name]
-        title = tpl.title if "{{" not in tpl.title else tpl.title
+        title = tpl.title
         lines.append(
             f"- {name}: title={title!r}, children={len(tpl.tasks)}, "
             f"parent_issuetype={tpl.parent_issuetype}, child_issuetype={tpl.child_issuetype}"

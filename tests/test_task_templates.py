@@ -13,9 +13,11 @@ Covers:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -321,33 +323,55 @@ class TestTaskTemplateAnonymityGuard:
     Real values deploy exclusively via a JTM_TEMPLATES_DIR override /
     operator config, outside the repository.
 
-    Full matrix (wave-3): one shared PATTERN constant swept over one shared
-    SURFACE set — every pattern runs against every surface. Surfaces:
-    shipped task-template YAML, builtin template modules, BOTH agent-guide
-    copies (``JTM_AGENT.md`` — package-data included), the six template/api
-    doc pages, both READMEs, the CHANGELOG, and the shipped src modules
-    (after the wave-3 scrub the src text carries no ``customfield_<4+d>``
-    literal — verified before src was added to the sweep; the guard test
-    ``test_customfield_pattern_catches_reintroduced_live_id`` pins the
-    detection itself so a regression is loud, not silent).
+    Full matrix (wave-3, externalized wave-4): generic patterns sweep a
+    shared SURFACE set unconditionally — shipped task-template YAML, builtin
+    template modules, BOTH agent-guide copies (``JTM_AGENT.md`` — package-data
+    included), the six template/api doc pages, both READMEs, the CHANGELOG,
+    and the shipped src modules. Operator-specific forbidden literals (the
+    surname, the org name) load from a local gitignored JSON file
+    (``JTM_GUARD_PATTERNS_FILE`` or ``~/.config/jira-tempo-mcp/guard_patterns.json``);
+    without the file the operator sweeps skip, the structural meta-guards and
+    generic sweeps do not. ``test_customfield_pattern_catches_reintroduced_live_id``
+    pins the detection itself so a regression is loud, not silent.
     """
 
-    GUARD_PATTERNS: dict[str, re.Pattern[str]] = {
-        "personal surname (cyrillic)": re.compile("голихин", re.IGNORECASE),
-        "personal surname (latin)": re.compile("golikhin", re.IGNORECASE),
-        # Patronymic word-endings (-ович/-евич/-овна/-евна/-ична) at a word
-        # boundary. Cyrillic letters are \\w in Python re, so the trailing
-        # \\b keeps common words («основная», «реалистичная») from matching —
-        # only words ENDING in a patronymic suffix trip the guard.
-        "patronymic suffix": re.compile(r"[А-Яа-яЁё]+(?:ович|евич|овна|евна|ична)\b"),
-        # Cyrillic initials only («И.И.»): latin abbreviations ("U.S.") are
-        # legitimate English text and must not trip the guard.
-        "cyrillic initials": re.compile(r"\b[А-ЯЁ]\.[А-ЯЁ]\."),
-        "org name": re.compile("komus", re.IGNORECASE),
+    # Owner rule (wave-4): the forbidden literals themselves are personal/org
+    # data and must NOT live in the public repo — not even inside this guard.
+    # Patterns load from a local, gitignored JSON file; without it the
+    # pattern-sweep tests skip (structural meta-guards below still run).
+    GUARD_PATTERNS_FILE = os.environ.get(
+        "JTM_GUARD_PATTERNS_FILE",
+        str(Path("~/.config/jira-tempo-mcp/guard_patterns.json").expanduser()),
+    )
+
+    @classmethod
+    def _load_guard_patterns(cls) -> dict[str, re.Pattern[str]] | None:
+        """Load forbidden-literal patterns from the local operator file.
+
+        Returns ``None`` when the file is absent (foreign checkout / fresh
+        clone): the pattern sweeps skip, the structural meta-guards do not.
+        """
+        try:
+            raw = json.loads(Path(cls.GUARD_PATTERNS_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(raw, dict) or not all(isinstance(v, str) for v in raw.values()):
+            return None
+        return {label: re.compile(p, re.IGNORECASE) for label, p in raw.items()}
+
+    # Pattern-free classes enforced everywhere (no operator literals needed).
+    GENERIC_PATTERNS: dict[str, re.Pattern[str]] = {
         "live customfield id": re.compile(r"customfield_\d{4,}"),
         # Project-agnostic live issue key: any <KEY>-<5+ digits>. Short
         # example keys (DEVOPS-100, PROJECT-1234) stay legal.
         "5+ digit issue key": re.compile(r"[A-Z][A-Z0-9]+-\d{5,}"),
+        # Operator workspace paths must never ship: a real absolute home
+        # prefix (/var/home/<name>/, /home/<name>/) or the local checkout
+        # layout. Placeholders («<user>», «your-username», «/home/user/»)
+        # stay legal — the structural shape is what the guard looks for.
+        "workspace path": re.compile(
+            r"/var/home/[a-z]{2,}/|/home/(?!user/)[a-z]{2,}/|LABs/MCP/"
+        ),
     }
 
     def _shipped_yaml_texts(self) -> dict[str, str]:
@@ -420,26 +444,42 @@ class TestTaskTemplateAnonymityGuard:
 
     def test_shipped_yaml_carries_no_customfield_ids(self) -> None:
         for name, text in self._shipped_yaml_texts().items():
-            assert self.GUARD_PATTERNS["live customfield id"].search(text) is None, name
+            assert self.GENERIC_PATTERNS["live customfield id"].search(text) is None, name
 
-    def test_shipped_yaml_is_komus_free(self) -> None:
+    def test_shipped_yaml_is_org_name_free(self) -> None:
+        patterns = self._load_guard_patterns()
+        if patterns is None:
+            pytest.skip("guard patterns file not available outside operator checkout")
+        org = patterns.get("org name")
+        if org is None:
+            pytest.skip("no 'org name' pattern in the local guard patterns file")
         for name, text in self._shipped_yaml_texts().items():
-            assert self.GUARD_PATTERNS["org name"].search(text) is None, name
+            assert org.search(text) is None, name
 
     def test_shipped_surfaces_carry_no_personal_or_org_markers(self) -> None:
-        for name, text in self._shipped_texts().items():
-            for label, pattern in self.GUARD_PATTERNS.items():
-                assert pattern.search(text) is None, f"{name}: {label}"
+        patterns = self._load_guard_patterns()
+        sweeps: dict[str, list[tuple[str, re.Pattern[str]]]] = {
+            "generic": list(self.GENERIC_PATTERNS.items()),
+        }
+        if patterns is not None:
+            sweeps["operator"] = list(patterns.items())
+        for surface_set, sweep in (
+            (self._shipped_yaml_texts(), sweeps["generic"]),
+            (self._shipped_texts(), sweeps["generic"] + sweeps.get("operator", [])),
+        ):
+            for name, text in surface_set.items():
+                for label, pattern in sweep:
+                    assert pattern.search(text) is None, f"{name}: {label}"
 
     def test_customfield_pattern_catches_reintroduced_live_id(self) -> None:
-        # Mutation probe (wave report, position 3): if the live id
-        # customfield_10100 ever re-enters a guarded surface, the sweep above
-        # must go red — pin the detection behaviour itself.
-        assert self.GUARD_PATTERNS["live customfield id"].search(
-            "(e.g. customfield_10100)"
+        # Mutation probe: if a live-style id (any customfield_<4+ digits>)
+        # ever re-enters a guarded surface, the sweep above must go red —
+        # pin the detection behaviour itself with a synthetic probe value.
+        assert self.GENERIC_PATTERNS["live customfield id"].search(
+            "(e.g. customfield_99999)"
         )
         # And the placeholder shipped instead must NOT trip it.
-        assert self.GUARD_PATTERNS["live customfield id"].search(
+        assert self.GENERIC_PATTERNS["live customfield id"].search(
             "(e.g. customfield_XXXXX)"
         ) is None
 
@@ -1694,3 +1734,77 @@ tasks:
                 cast(JiraTempoClient, mock_client),
             )
         mock_client.create_issue.assert_not_called()
+
+
+# --- Duplicate-key YAML loader + registry determinism (wave-4 findings) -------
+
+
+class TestDuplicateKeysAndDeterminism:
+    """Wave-4 findings: the loader docstring promised duplicate-key
+    rejection that did not exist; the registry file-level determinism
+    (last alphabetical file wins on equal template names) was
+    undocumented behavior."""
+
+    def test_duplicate_top_level_key_raises(self, tmp_path, caplog):
+        p = tmp_path / "dup.yaml"
+        p.write_text(
+            "name: dup-template\n"
+            "title: \"{{ summary }}\"\n"
+            "name: dup-template-2\n"
+            "tasks:\n"
+            "  - summary: \"One\"\n",
+            encoding="utf-8",
+        )
+        from jira_tempo_mcp.task_templates import _load_yaml_file
+
+        with pytest.raises(ValueError, match="duplicate mapping key"):
+            _load_yaml_file(p)
+        # Registry-level degradation: the bad file is skipped with a warning,
+        # the rest of the registry survives.
+        import logging
+
+        with caplog.at_level(logging.WARNING):
+            registry = discover_task_template_overrides(str(tmp_path))
+        assert registry == {}
+        assert "duplicate mapping key" in caplog.text
+
+    def test_duplicate_nested_field_key_raises(self, tmp_path):
+        p = tmp_path / "dupfield.yaml"
+        p.write_text(
+            "name: dup-field\n"
+            "title: \"{{ summary }}\"\n"
+            "fields:\n"
+            "  customfield_11111: {\"value\": \"one\"}\n"
+            "  customfield_11111: {\"value\": \"two\"}\n"
+            "tasks:\n"
+            "  - summary: \"One\"\n",
+            encoding="utf-8",
+        )
+        from jira_tempo_mcp.task_templates import _load_yaml_file
+
+        with pytest.raises(ValueError, match="duplicate mapping key"):
+            _load_yaml_file(p)
+
+    def test_duplicate_template_name_last_file_wins(self, tmp_path):
+        (tmp_path / "a_first.yaml").write_text(
+            "name: same-name\ntitle: \"first\"\ntasks:\n  - summary: \"One\"\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "b_second.yaml").write_text(
+            "name: same-name\ntitle: \"second\"\ntasks:\n  - summary: \"One\"\n",
+            encoding="utf-8",
+        )
+        registry = discover_task_template_overrides(str(tmp_path))
+        assert registry["same-name"].title == "second"
+
+    def test_parent_description_falls_back_to_title(self):
+        tpl = parse_task_template(
+            {
+                "name": "no-desc",
+                "title": "{{ summary }}",
+                "tasks": [{"summary": "One"}],
+            },
+            source="<test>",
+        )
+        rendered = tpl.render(render_context("Fix the build", "DEVOPS"))
+        assert rendered.parent_description == rendered.parent_summary

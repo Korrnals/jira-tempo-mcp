@@ -115,7 +115,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
 - **Ключи задач Jira** проверяются по `^[A-Z][A-Z0-9]+-\d+$`.
 - **Даты** проверяются как ISO `YYYY-MM-DD`.
 - **`output_dir` отчёта** проверяется на path traversal — разрешённый путь
-  должен быть внутри разрешённого корня (`REPORT_OUTPUT_DIR` или `./reports`).
+  должен быть внутри разрешённого корня (`REPORT_OUTPUT_DIR` или путь по умолчанию `~/.mcp/jira-tempo-mcp/reports`).
 
 ### 🐳 Безопасность сборки Docker
 
@@ -163,6 +163,6 @@ merge/релиза. См. [deployment.ru.md](deployment.ru.md#-cicd).
 
 ## ➡️ Дальнейшие шаги
 
-- 🌐 [api.ru.md](api.ru.md) — 15 MCP-инструментов
+- 🌐 [api.ru.md](api.ru.md) — 25 MCP-инструментов
 - 🐳 [deployment.ru.md](deployment.ru.md) — Docker, CI/CD, релизы
 - ⚙️ [configuration.ru.md](configuration.ru.md) — переменные окружения и обработка секретов

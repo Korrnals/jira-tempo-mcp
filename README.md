@@ -58,6 +58,8 @@ reading, time tracking, template decomposition, reports, CLI, agent — see
 | `generate_team_report` | Generate a team report (txt/md/json) for multiple Jira users |
 | `generate_tasks_report` | Generate a tasks report (md/txt/json) grouped by status |
 | `report_gaps` | Detect weeks with worklogs but no saved report file (read-only) |
+| `week_status` | Show the current week status: days tracked, logged hours vs an 8h day (read-only) |
+| `health_check` | Run connectivity and API probes (read-only diagnostics) |
 | `list_issues_by_jql` | Search Jira issues by a JQL query (read-only, max 100) |
 | `get_current_user` | Get info about the authenticated user (PAT owner) |
 | `preview_report_template` | Preview a report template rendered with sample data |
@@ -398,7 +400,7 @@ Point `PYTHONPATH` at this repo's `src/` so the package is importable. Provide `
 
 ### What the agent does NOT do
 
-- Jira write operations (create/update issues or worklogs) — read-only.
+- Bulk issue management (batch edit, move, transition) — write flows are scoped to worklogs and issue creation from templates or task decomposition.
 - Analytics beyond raw worklog aggregation (trends, forecasting) — out of scope.
 - Custom template authoring (writing `.py`/`.j2` template files) — out of scope.
 

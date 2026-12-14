@@ -355,15 +355,36 @@ def parse_task_template(data: dict[str, Any], *, source: str) -> TaskTemplate:
         raise ValueError(f"Invalid task template {source}: {exc}") from exc
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that rejects duplicate mapping keys instead of silently
+    keeping the last one. PyYAML's default behaviour hides copy-paste
+    mistakes (two ``fields:`` blocks, a duplicated ``customfield_...`` entry
+    copied from an example) — in a template that means lost data with no
+    error. Deep: applies to every mapping in the document."""
+
+    def construct_mapping(self, node: Any, deep: bool = False) -> dict[str, Any]:
+        keys: list[Any] = []
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in keys:
+                raise yaml.MarkedYAMLError(
+                    f"duplicate mapping key {key!r}", key_node.start_mark
+                )
+            keys.append(key)
+        return super().construct_mapping(node, deep=deep)
+
+
 def _load_yaml_file(path: Path) -> TaskTemplate:
     """Load and validate one YAML task-template file.
 
     Raises ``ValueError`` with the file path in the message on YAML or schema
-    errors, and on duplicate ``name`` keys (PyYAML keeps the last duplicate;
-    a duplicated name is almost always an editing mistake).
+    errors. Duplicate mapping keys (top-level or nested — two ``fields:``
+    blocks, a repeated ``customfield_...`` entry) raise too: PyYAML would
+    silently keep the last duplicate, and a duplicated key is almost always
+    an editing mistake that would lose data without any error.
     """
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
     except yaml.YAMLError as exc:
         raise ValueError(f"Invalid YAML in task template {path}: {exc}") from exc
     if not isinstance(raw, dict):
