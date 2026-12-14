@@ -93,7 +93,7 @@ implementation kwargs and is **not** part of the stable contract.
 | `per_user_worklogs` | `dict[str, list[dict]]` | `username → worklogs` mapping (team reports). Empty for single-user reports. |
 | `issue_titles` | `dict[str, str]` | `issue_key → human summary` (e.g. `{"PROJ-123": "Fix login bug"}`). |
 | `summary` | `str` | Short aggregate summary string (team reports). May be empty. |
-| `format_seconds(seconds)` | callable | Human-readable duration, e.g. `format_seconds(5400)` → `"1ч 30м"`. |
+| `format_seconds(seconds)` | callable | Human-readable duration, e.g. `format_seconds(5400)` → `"1h 30m"`. |
 | `format_date(d)` | callable | Date formatted as `DD.MM.YYYY`, e.g. `format_date(monday)` → `"08.06.2026"`. |
 
 > **Note:** Only `format_seconds` and `format_date` are injected as callables.

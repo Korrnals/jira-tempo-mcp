@@ -20,7 +20,7 @@ Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обн
 | 🧩 [Создание задач и декомпозиция по шаблонам](#-создание-задач-и-декомпозиция-по-шаблонам) | 6 | [task-templates.ru.md](task-templates.ru.md) |
 | 📊 [Отчёты](#-отчёты) | 7 | [reports.ru.md](reports.ru.md), [templates.ru.md](templates.ru.md) |
 | 🩺 [Диагностика](#-диагностика) | 1 | [api.ru.md](api.ru.md) |
-| 🖥️ [CLI и операции](#-cli-и-операции) | 5 команд | [cli.ru.md](cli.ru.md) |
+| 🖥️ [CLI и операции](#-cli-и-операции) | 6 команд | [cli.ru.md](cli.ru.md) |
 | 🤖 [AI-агент-специалист](#-ai-агент-специалист) | — | [README §Агент JTM](../README.ru.md#-агент-jtm-standalone-агент-для-copilot-chat) |
 
 ---

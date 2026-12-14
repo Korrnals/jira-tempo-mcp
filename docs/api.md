@@ -911,10 +911,10 @@ and description. Custom templates are discovered from `REPORT_TEMPLATE_DIR`.
 
 ```text
 Report templates (4):
-- default (builtin, Jinja2): Canonical weekly report — header [Author] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
-- team_report (builtin, Jinja2): Team report: per-user sections with issue breakdown
-- weekly_summary (builtin, Jinja2): Compact weekly summary: total hours, top 5 issues
+- default (builtin, Python): Canonical weekly report — [Author] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
 - my_custom (custom, Jinja2): My custom Jinja2 template
+- team_report (builtin, Python): Team report: per-user sections with issue breakdown plus an aggregate summary (per-user totals, grand total, top 5 issues).
+- weekly_summary (builtin, Python): Compact weekly summary: total hours, top 5 issues by time, no per-issue detail lines.
 ```
 
 > 💡 **Tip:** See [reports.md#custom-templates](reports.md#-custom-templates) for how to
@@ -1166,6 +1166,7 @@ exception trace). Common error patterns:
 | `output_dir '...' resolves outside the allowed root` | path traversal attempt |
 | `Could not identify your Tempo worker key` | `JIRA_USER` mismatch or Tempo connectivity |
 | `unknown parameter '<name>'. Valid parameters: ...` | a generator tool received a key that is not in its schema (strict validation) |
+| `Invalid input: ...` | client-side / pre-flight validation rejected the arguments (`estimate_hours` bounds, `extra_fields` shape/identity keys, strict booleans, `link_type`/`parent_key`) — fix the arguments, do not retry |
 
 ---
 

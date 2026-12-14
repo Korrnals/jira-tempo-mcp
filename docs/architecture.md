@@ -36,7 +36,7 @@ flowchart TD
 | Templates | `templates/` | `ReportTemplate` protocol, `TemplateRegistry`, builtin templates, Jinja2 sandbox + Python opt-in loader |
 | Config | `config.py` | Env loading via pydantic, `Config` model, secrets masked in `__repr__` |
 | Utils | `utils.py` | Pure helpers: duration parsing, seconds→human formatting, timezone-aware `iso_now` |
-| CLI | `cli.py` | Console entrypoint dispatcher (`serve` / `install` / `uninstall` / `--version`) |
+| CLI | `cli.py` | Console entrypoint dispatcher (`serve` / `doctor` / `install` / `uninstall` / `update` / `install-specialist`, plus `--version`) |
 | Installer | `install.py` | Interactive setup: venv, `.env`, VS Code `mcp.json` registration, connectivity check |
 
 (Key files; the full layout is the source tree itself.)

@@ -20,7 +20,7 @@ and examples lives in [api.md](api.md).
 | 🧩 [Issue creation & template decomposition](#-issue-creation--template-decomposition) | 6 | [task-templates.md](task-templates.md) |
 | 📊 [Reports](#-reports) | 7 | [reports.md](reports.md), [templates.md](templates.md) |
 | 🩺 [Diagnostics](#-diagnostics) | 1 | [api.md](api.md) |
-| 🖥️ [CLI & operations](#-cli--operations) | 5 commands | [cli.md](cli.md) |
+| 🖥️ [CLI & operations](#-cli--operations) | 6 commands | [cli.md](cli.md) |
 | 🤖 [AI specialist agent](#-ai-specialist-agent) | — | [README §JTM Agent](../README.md#-jtm-agent-standalone-copilot-chat-agent) |
 
 ---

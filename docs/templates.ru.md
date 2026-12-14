@@ -91,7 +91,7 @@ REPORT_TEMPLATE_PATH  →  REPORT_TEMPLATE / параметр template  →  "de
 | `per_user_worklogs` | `dict[str, list[dict]]` | Соответствие `username → worklog-и` (командные отчёты). Пусто для одиночного отчёта. |
 | `issue_titles` | `dict[str, str]` | `issue_key → человекочитаемое summary` (например `{"PROJ-123": "Починить логин"}`). |
 | `summary` | `str` | Короткая сводная строка (командные отчёты). Может быть пустой. |
-| `format_seconds(seconds)` | callable | Человекочитаемая длительность, например `format_seconds(5400)` → `"1ч 30м"`. |
+| `format_seconds(seconds)` | callable | Человекочитаемая длительность, например `format_seconds(5400)` → `"1h 30m"`. |
 | `format_date(d)` | callable | Дата в формате `DD.MM.YYYY`, например `format_date(monday)` → `"08.06.2026"`. |
 
 > **Важно:** как вызываемые объекты внедряются только `format_seconds` и

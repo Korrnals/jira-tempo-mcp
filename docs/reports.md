@@ -127,10 +127,15 @@ the top 5 issues across the team.
 ### 📄 Filename format
 
 ```text
-team_<YYYY-MM-DD>_<YYYY-MM-DD>.txt
+team_<monday>_<friday>_<users_hash>.<fmt>
 ```
 
-> 💡 **Tip:** Example: `team_2026-06-15_2026-06-19.txt`
+> 💡 **Tip:** Example: `team_2026-06-15_2026-06-19_a1b2c3.txt` — the 6-char
+> `users_hash` (sha256 of the sorted user list) keeps different user sets in
+> distinct files; `<fmt>` is the requested format (`txt` / `md` / `json`).
+> Regenerating for the SAME week + users overwrites the previous file
+> (stable canonical paths). See also
+> [api.md §generate_team_report](api.md#-generate_team_report).
 
 ### 🛡️ Rate-limiting
 

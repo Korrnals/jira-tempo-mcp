@@ -36,7 +36,7 @@ flowchart TD
 | Шаблоны | `templates/` | Протокол `ReportTemplate`, `TemplateRegistry`, встроенные шаблоны, Jinja2-песочница + opt-in Python-загрузчик |
 | Конфиг | `config.py` | Загрузка env через pydantic, модель `Config`, секреты замаскированы в `__repr__` |
 | Утилиты | `utils.py` | Чистые помощники: разбор длительности, секунды→человек, `iso_now` с учётом часового пояса |
-| CLI | `cli.py` | Диспетчер консольной точки входа (`serve` / `install` / `uninstall` / `--version`) |
+| CLI | `cli.py` | Диспетчер консольной точки входа (`serve` / `doctor` / `install` / `uninstall` / `update` / `install-specialist`, плюс `--version`) |
 | Установщик | `install.py` | Интерактивная настройка: venv, `.env`, регистрация в VS Code `mcp.json`, проверка связи |
 
 (Ключевые файлы; полная структура — само дерево исходников.)

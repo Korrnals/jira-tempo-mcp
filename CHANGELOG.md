@@ -5,6 +5,42 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`list_user_tasks`** — task cards carry the **last 2** comments (was 3);
+  the docs already promised "last 2", the code now matches
+  (`comment_count` still reports the full number).
+- **`extract_issue_key`** (utils) — a worklog with a nested
+  `{"key": null}` renders the `"?"` placeholder instead of the literal
+  string `"None"`.
+- **`create_issue_from_template`** — `extra_fields` are pre-validated
+  before any HTTP call, mirroring `create_issue`: a bad shape or an
+  identity key (`project` / `issuetype` / `parent`) fails as
+  `Invalid input` (a `ValueError`, "fix the arguments, do not retry")
+  instead of being attributed to the first child as an API error; in
+  attach mode the rejection now happens before any child is created.
+- Docs-reality fixes: the `list_report_templates` example now matches the
+  actual registry output (`engine="Python"` for builtins, verbatim
+  descriptions, alphabetical order); the team-report filename is
+  documented with its real `users_hash` suffix; the `format_seconds`
+  example shows the real latin rendering (`"1h 30m"`); the architecture
+  CLI row lists all six subcommands; the features overview counts 6 CLI
+  commands; the api.md / api.ru.md error tables gain the
+  `Invalid input: …` channel row.
+
+### Changed
+
+- Identity-field keys (`project`, `issuetype`, `parent`) are now one
+  public constant `utils.IDENTITY_FIELD_KEYS`, shared by the client, the
+  server handlers and the task-template loader (replaces two private
+  constants and an inline tuple with the same contents).
+- `templates._shared.extract_issue_key` renamed to
+  `extract_issue_key_or_none`: its filtering contract (`None` on absence)
+  no longer shares a name with the display version in `utils`
+  (`"?"` on absence).
+
 ## [0.10.0] - 2026-12-14
 
 ### Added
