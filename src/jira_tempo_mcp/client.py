@@ -397,7 +397,7 @@ class JiraTempoClient:
             estimate only.
         extra_fields: optional raw custom-fields mapping merged into the
             payload ``fields`` LAST (over the base keys — last-wins). Keys
-            must be Jira field ids (``customfield_10100``) matching
+            must be Jira field ids (``customfield_XXXXX``) matching
             ``^[a-zA-Z][a-zA-Z0-9_.]*$``; values must be scalars or flat
             dicts of scalars (``{"value": ...}`` / ``{"name": ...}``).
             The identity keys ``project`` / ``issuetype`` / ``parent`` are
@@ -510,7 +510,7 @@ class JiraTempoClient:
         surface for :meth:`create_issue` ``extra_fields`` keys.
 
         ``search``: optional case-insensitive substring filter applied to the
-        field id AND name (e.g. ``"Сложность"`` or ``"customfield_101"``).
+        field id AND name (e.g. ``"Example field"`` or ``"customfield_101"``).
         Filtering happens here, BEFORE any caller-side sorting/capping, so a
         needle that sits past the output cap is still found.
 
@@ -617,7 +617,7 @@ class JiraTempoClient:
         comment: optional worklog comment.
         author_account_id: Tempo worker key; if None, server uses the token owner.
         attributes: optional Tempo work attributes (e.g.
-            ``{"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}``).
+            ``{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}``).
             Some Tempo installations require mandatory attributes — without
             them the API returns 400.
 

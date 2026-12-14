@@ -146,7 +146,7 @@ Worklog 12345:
 | `comment` | string | нет | Опциональный комментарий к worklog'у |
 | `date_started` | string | нет | Дата в формате `YYYY-MM-DD` (напр. `2026-06-19`). Полные ISO datetime также принимаются и нормализуются до даты. По умолч. сегодня. |
 | `author_account_id` | string | нет | Опциональный Tempo worker key. По умолч. владелец токена. |
-| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. |
+| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. |
 
 > 💡 **Совет:** Единицы длительности: `w` (неделя = 5d), `d` (день = 8h), `h` (час), `m` (минута).
 
@@ -160,7 +160,7 @@ Worklog 12345:
     "time_spent": "1h 30m",
     "comment": "Implemented login flow",
     "date_started": "2026-06-19",
-    "attributes": { "_Специализация_": "Devops", "_Форматработы_": "Удаленно" }
+    "attributes": { "_Attribute A_": "Devops", "_Attribute B_": "Удаленно" }
   }
 }
 ```
@@ -177,8 +177,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Специализация: Devops
-    Форматработы: Удаленно
+    Attribute A: Devops
+    Attribute B: Удаленно
 ```
 
 ---

@@ -140,9 +140,9 @@ TOOLS: list[Tool] = [
             "Track (log) time on a Jira issue via Tempo. "
             "Provide issue key, duration (e.g. '1h 30m', '2h', '45m'), and optional comment. "
             "The worklog is attributed to the token owner unless author_account_id is given. "
-            "On some Tempo installations, `attributes` with `_Специализация_` is **required**. "
+            "On some Tempo installations, `attributes` with `_Attribute A_` is **required**. "
             "If you get a VALIDATION_FAILED error, provide "
-            '`attributes: {"_Специализация_": "<value>", "_Форматработы_": "<value>"}`.'
+            '`attributes: {"_Attribute A_": "<value>", "_Attribute B_": "<value>"}`.'
         ),
         input_schema={
             "type": "object",
@@ -166,7 +166,7 @@ TOOLS: list[Tool] = [
                 },
                 "attributes": {
                     "type": "object",
-                    "description": 'Optional Tempo work attributes (e.g. {"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}). Required on some installations.',
+                    "description": 'Optional Tempo work attributes (e.g. {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}). Required on some installations.',
                     "additionalProperties": {"type": "string"},
                 },
             },
@@ -277,7 +277,7 @@ TOOLS: list[Tool] = [
             "Use when you need to create issues or subtasks from an agent. "
             "estimate_hours sets the Jira time-tracking originalEstimate on "
             "the new issue; extra_fields merges raw custom-field values "
-            "(keys are Jira field ids, e.g. customfield_10100 — discover them "
+            "(keys are Jira field ids, e.g. customfield_XXXXX — discover them "
             "with list_jira_fields). For time tracking on the new issue, "
             "follow up with create_worklog."
         ),
@@ -320,7 +320,7 @@ TOOLS: list[Tool] = [
                         "Optional raw custom-fields merged into the payload "
                         "fields last (last-wins over the base keys). Keys are "
                         "Jira field ids matching ^[a-zA-Z][a-zA-Z0-9_.]*$ "
-                        "(e.g. customfield_10100); values are scalars or flat "
+                        "(e.g. customfield_XXXXX); values are scalars or flat "
                         "dicts of scalars ({'value': ...} / {'name': ...}). "
                         "The identity keys project/issuetype/parent are "
                         "rejected — use the dedicated parameters. Discover "
@@ -519,7 +519,7 @@ TOOLS: list[Tool] = [
                     "type": "string",
                     "description": (
                         "Optional case-insensitive substring filter on the "
-                        "field id or name (e.g. 'Сложность' or "
+                        "field id or name (e.g. 'Example field' or "
                         "'customfield_101'); applied before the sort and the "
                         "400-line cap."
                     ),
@@ -1321,7 +1321,7 @@ async def _handle_create_worklog(
                     "Worklog creation failed — Tempo requires the following work attributes:\n"
                     + "\n".join(req_lines)
                     + "\nProvide them via the 'attributes' parameter, e.g. "
-                    'attributes: {"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}.'
+                    'attributes: {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}.'
                 )
 
             # Fallback: parse the 400 error body if attribute defs unavailable.
@@ -1333,7 +1333,7 @@ async def _handle_create_worklog(
                         "Worklog creation failed — Tempo requires the following work attributes:\n"
                         + "\n".join(req_lines)
                         + "\nProvide them via the 'attributes' parameter, e.g. "
-                        'attributes: {"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}.'
+                        'attributes: {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}.'
                     )
         raise
     wl_id = result.get("tempoWorklogId") or result.get("id", "?")

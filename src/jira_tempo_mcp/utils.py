@@ -18,7 +18,7 @@ _DURATION_RE = re.compile(r"(\d+)\s*([wdhm])")
 # Custom-fields payload validation (shared by client.extra_fields and the
 # task-template ``fields`` blocks — same wire contract, one validator).
 # Matched with fullmatch(): `$` alone would accept a trailing newline
-# ("customfield_10100\n"), fullmatch never does.
+# ("customfield_XXXXX\n"), fullmatch never does.
 _EXTRA_FIELD_KEY_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_.]*")
 
 
@@ -77,7 +77,7 @@ def validate_extra_fields(extra_fields: dict[str, Any]) -> dict[str, Any]:
     """Validate a raw custom-fields mapping for Jira issue-create payloads.
 
     Keys must match ``^[a-zA-Z][a-zA-Z0-9_.]*$`` (the Jira field-id/name
-    shape, e.g. ``customfield_10100``). Values must be scalars or FLAT dicts
+    shape, e.g. ``customfield_XXXXX``). Values must be scalars or FLAT dicts
     of scalars (``{"value": ...}`` / ``{"name": ...}`` — the shapes Jira REST
     v2 expects for select-type custom fields). Lists, ``None``, nested dicts
     and non-finite floats are rejected: Jira would answer 400 with a body
@@ -94,7 +94,7 @@ def validate_extra_fields(extra_fields: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(key, str) or not _EXTRA_FIELD_KEY_RE.fullmatch(key):
             raise ValueError(
                 f"extra_fields key {key!r} is invalid: keys must match "
-                "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_10100)."
+                "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_XXXXX)."
             )
         if isinstance(value, dict):
             if not value:

@@ -145,7 +145,7 @@ the token owner unless `author_account_id` is given.
 | `comment` | string | no | Optional worklog comment |
 | `date_started` | string | no | Date in `YYYY-MM-DD` format (e.g. `2026-06-19`). Full ISO datetimes are also accepted and normalized to a date. Defaults to today. |
 | `author_account_id` | string | no | Optional Tempo worker key. Defaults to token owner. |
-| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. |
+| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. |
 
 > 💡 **Tip:** Duration units: `w` (week = 5d), `d` (day = 8h), `h` (hour), `m` (minute).
 
@@ -159,7 +159,7 @@ the token owner unless `author_account_id` is given.
     "time_spent": "1h 30m",
     "comment": "Implemented login flow",
     "date_started": "2026-06-19",
-    "attributes": { "_Специализация_": "Devops", "_Форматработы_": "Удаленно" }
+    "attributes": { "_Attribute A_": "Devops", "_Attribute B_": "Удаленно" }
   }
 }
 ```
@@ -176,8 +176,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Специализация: Devops
-    Форматработы: Удаленно
+    Attribute A: Devops
+    Attribute B: Удаленно
 ```
 
 ---

@@ -174,7 +174,7 @@ class TestBug2CreateWorklogAttributes:
             err = JiraTempoError("API error 400 from url: ...")
             err.status_code = 400
             err.response_body = {
-                "errors": {"_Специализация_": "Work attribute 'Специализация' is required"}
+                "errors": {"_Attribute A_": "Work attribute 'Attribute A' is required"}
             }
             raise err
 
@@ -187,7 +187,7 @@ class TestBug2CreateWorklogAttributes:
             cast(JiraTempoClient, mock_client),
         )
         assert "requires the following work attributes" in result
-        assert "_Специализация_" in result
+        assert "_Attribute A_" in result
         assert "attributes" in result
 
 
@@ -951,14 +951,14 @@ class TestFormatWorklogDetails:
             "tempoWorklogId": "123",
             "timeSpentSeconds": 60,
             "attributes": {
-                "_Специализация_": {"value": "Devops"},
-                "_Форматработы_": {"value": "Удаленно"},
+                "_Attribute A_": {"value": "Devops"},
+                "_Attribute B_": {"value": "Удаленно"},
             },
         }
         result = _format_worklog_details(wl)
         assert "Attributes:" in result
-        assert "Специализация: Devops" in result
-        assert "Форматработы: Удаленно" in result
+        assert "Attribute A: Devops" in result
+        assert "Attribute B: Удаленно" in result
 
     def test_no_attributes_no_section(self) -> None:
         wl = {"tempoWorklogId": "1", "timeSpentSeconds": 60}
