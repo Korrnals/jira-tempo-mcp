@@ -1707,6 +1707,7 @@ async def _handle_create_issue_from_template(
     # parent AND every child (the same override mapping for all).
     merged_extra = extra_fields_arg or {}
     parent_fields: dict[str, Any] = {**rendered.parent_fields, **merged_extra}
+    attach_mode = bool(existing_parent_key)
 
     if existing_parent_key:
         # Attach mode: the parent already exists and is NOT created — every
@@ -1761,11 +1762,19 @@ async def _handle_create_issue_from_template(
     created: list[tuple[str, str, str, float | None, str | None]] = []
     failed: dict[str, str] = {}
     for child in rendered.children:
-        # Merge order parent → child → extra (last-wins): in attach mode the
-        # template parent fields reach the children too (the parent itself is
-        # never created/updated); the child's own fields and extra_fields
-        # override them on key conflict.
-        merged_child_fields = {**parent_fields, **child.fields, **merged_extra}
+        if attach_mode:
+            # Attach mode: merge order parent → child → extra (last-wins).
+            # The template parent fields reach the children too (the parent
+            # itself is never created/updated). parent_fields carries
+            # extra_fields BENEATH child.fields, so the trailing merged_extra
+            # layer is NOT redundant — it re-asserts the ratified order
+            # extra > child > parent on a key conflict.
+            merged_child_fields = {**parent_fields, **child.fields, **merged_extra}
+        else:
+            # Create mode: parent fields stay ON the parent — children carry
+            # only their own template fields plus extra_fields (extra wins
+            # over child; no parent-side inheritance).
+            merged_child_fields = {**child.fields, **merged_extra}
         try:
             child_created = await client.create_issue(
                 project_key.strip().upper(),

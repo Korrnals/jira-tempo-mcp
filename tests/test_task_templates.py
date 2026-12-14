@@ -1306,6 +1306,148 @@ tasks:
         # The child's own extra field (no conflict) stays.
         assert fields["customfield_30003"] == "child-only"
 
+    async def test_attach_mode_merge_conflict_child_wins_without_extra(
+        self, tmp_path: Any
+    ) -> None:
+        """Attach mode parent-vs-child conflict with NO extra_fields: child wins.
+
+        Middle layer only: {**parent_fields, **child.fields} — the child's
+        own value must override the inherited parent-side value.
+        """
+        yaml_conflict = """
+name: conflict2-demo
+title: "P {{ summary }}"
+child_link_type: ""
+fields:
+  customfield_30004: "parent-value"
+tasks:
+  - summary: "Child 1"
+    fields:
+      customfield_30004: "child-value"
+"""
+        (tmp_path / "conflict2-demo.yaml").write_text(yaml_conflict, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+        child_payloads: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            payload = _json.loads(request.content.decode("utf-8"))
+            child_payloads.append(payload["fields"])
+            return httpx.Response(201, json={"id": "9", "key": "DEVOPS-800", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            await _handle_create_issue_from_template(
+                {
+                    "template": "conflict2-demo",
+                    "project_key": "DEVOPS",
+                    "summary": "S",
+                    "parent_key": "DEVOPS-55",
+                },
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        assert len(child_payloads) == 1
+        assert child_payloads[0]["customfield_30004"] == "child-value"
+
+    async def test_create_mode_does_not_inherit_parent_fields(self, tmp_path: Any) -> None:
+        """Create mode keeps template parent fields ON the parent.
+
+        Attach mode merges parent-side fields onto every child (the parent
+        is never created there); create mode DOES create the parent, so the
+        parent fields belong to the parent payload only — children carry
+        neither of them (P1 regression: the merged mapping used to leak
+        parent fields into every child payload in both modes).
+        """
+        yaml_parent_fields = """
+name: cpf-demo
+title: "P {{ summary }}"
+child_link_type: ""
+fields:
+  customfield_30001: "project-zone"
+  customfield_30002: "parent-only"
+tasks:
+  - summary: "Child 1"
+  - summary: "Child 2"
+"""
+        (tmp_path / "cpf-demo.yaml").write_text(yaml_parent_fields, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+        payloads: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            payload = _json.loads(request.content.decode("utf-8"))
+            payloads.append(payload["fields"])
+            return httpx.Response(201, json={"id": "9", "key": "DEVOPS-800", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            await _handle_create_issue_from_template(
+                {"template": "cpf-demo", "project_key": "DEVOPS", "summary": "S"},
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        # Call order: parent first, then children.
+        assert len(payloads) == 3
+        parent_fields, child_payloads = payloads[0], payloads[1:]
+        assert parent_fields["customfield_30001"] == "project-zone"
+        assert parent_fields["customfield_30002"] == "parent-only"
+        for fields in child_payloads:
+            assert "customfield_30001" not in fields, fields
+            assert "customfield_30002" not in fields, fields
+
+    async def test_create_mode_extra_fields_reach_parent_and_children(
+        self, tmp_path: Any
+    ) -> None:
+        """Ratified: in create mode extra_fields apply to parent AND children.
+
+        The parent-fields NON-inheritance (previous test) must not strip the
+        extra_fields override layer from children — extra wins over child,
+        in both modes.
+        """
+        yaml_plain = """
+name: cef-demo
+title: "P {{ summary }}"
+child_link_type: ""
+tasks:
+  - summary: "Child 1"
+  - summary: "Child 2"
+"""
+        (tmp_path / "cef-demo.yaml").write_text(yaml_plain, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+        payloads: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            payload = _json.loads(request.content.decode("utf-8"))
+            payloads.append(payload["fields"])
+            return httpx.Response(201, json={"id": "9", "key": "DEVOPS-800", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            await _handle_create_issue_from_template(
+                {
+                    "template": "cef-demo",
+                    "project_key": "DEVOPS",
+                    "summary": "S",
+                    "extra_fields": {"customfield_12345": {"value": "Example"}},
+                },
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        assert len(payloads) == 3
+        for fields in payloads:  # parent AND every child
+            assert fields["customfield_12345"] == {"value": "Example"}, fields
+
     async def test_attach_mode_without_fields_has_no_attach_note(self, tmp_path: Any) -> None:
         """C1 inverse: attach mode with NO parent-side fields -> no note noise."""
         yaml_plain = """
