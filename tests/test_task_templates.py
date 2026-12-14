@@ -1549,7 +1549,8 @@ tasks:
         """A child summary carrying newlines cannot forge extra report lines.
 
         The failed-child line echoes the summary; CR/LF inside it must be
-        flattened so the report stays one item per line.
+        flattened so the report stays one item per line. A lone CR (no LF)
+        is the same forgery class — flattened too.
         """
         yaml_newline = """
 name: newline-demo
@@ -1577,18 +1578,19 @@ tasks:
                 {
                     "template": "newline-demo",
                     "project_key": "DEVOPS",
-                    "summary": "Legit task\n  + FAKE-99 (created)",
+                    "summary": "Legit task\r  + FAKE-99 (created)",
                 },
                 config,
                 client,
             )
         finally:
             await client.aclose()
-        # The summary is echoed on ONE line: the newline became a space (the
+        # The summary is echoed on ONE line: the CR became a space (the
         # two spaces after it are the user's own, preserved verbatim).
         assert "  x Fix Legit task   + FAKE-99 (created) soon (failed:" in result
         # ...so no forged '+ created' line exists in the report.
         assert "\n  + FAKE-99" not in result
+        assert "\r" not in result
 
     async def test_attach_mode_without_fields_has_no_attach_note(self, tmp_path: Any) -> None:
         """C1 inverse: attach mode with NO parent-side fields -> no note noise."""

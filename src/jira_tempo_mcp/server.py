@@ -505,7 +505,7 @@ TOOLS: list[Tool] = [
             "the list with a case-insensitive substring match on the field "
             "id or name (applied before sorting and before the 400-line cap) "
             "— use it to find a field by its human name on large instances. "
-            "Output is capped at 400 lines with a truncation notice. Use it "
+            "Output is capped at 400 entries with a truncation notice. Use it "
             "to discover field ids for create_issue extra_fields."
         ),
         input_schema={
@@ -1057,7 +1057,7 @@ def _strict_bool(arguments: dict[str, Any], name: str, default: bool) -> bool:
 
 
 def _single_line(text: str) -> str:
-    """Flatten CR/LF to single spaces.
+    """Flatten CR/LF/VT/FF to single spaces.
 
     Child summaries are echoed into the line-oriented creation report; a
     summary carrying newlines (template text or a rendered ``{{ summary }}``
@@ -1065,7 +1065,7 @@ def _single_line(text: str) -> str:
     are only whitespace-STRIPPED by the template loader — newlines inside
     are legal, so the report echo must neutralize them.
     """
-    return re.sub(r"\r?\n", " ", text)
+    return re.sub(r"[\r\n\v\f]+", " ", text)
 
 
 def _user_friendly_error(exc: Exception) -> str:
@@ -1627,7 +1627,7 @@ async def _handle_list_jira_fields(
         marker = "" if field.get("custom") else " [system]"
         lines.append(f"- {field.get('id', '?')} — {field.get('name', '?')}{marker}")
     if len(fields_sorted) > cap:
-        lines.append(f"... and {len(fields_sorted) - cap} more (truncated at {cap} lines).")
+        lines.append(f"... and {len(fields_sorted) - cap} more (truncated at {cap} entries).")
     return "\n".join(lines)
 
 

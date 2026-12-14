@@ -11,10 +11,11 @@ child_link_type: "Blocks"
 # This shipped file is ANONYMIZED: no real customfield ids or org values here.
 # Operator values live in a JTM_TEMPLATES_DIR override (a user YAML with the
 # same `name` replaces this template — see docs/task-templates.md).
-# Example shape (replace customfield_XXXXX with ids discovered via
-# list_jira_fields):
+# Example shape (replace customfield_XXXXX / customfield_YYYYY with the
+# distinct ids discovered via list_jira_fields — two DIFFERENT placeholders:
+# a copied-verbatim example with a repeated key is rejected by the loader):
 #   customfield_XXXXX: {"value": "Example Service"}
-#   customfield_XXXXX: {"value": "Example Landscape"}
+#   customfield_YYYYY: {"value": "Example Landscape"}
 fields: {}
 # --- Child custom field (complexity bucket) ------------------------------------
 # Every child may carry its bucket value as a raw custom field. Pattern

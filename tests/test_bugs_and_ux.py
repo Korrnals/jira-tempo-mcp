@@ -1390,7 +1390,7 @@ class TestListJiraFieldsTool:
         result = await _handle_list_jira_fields({}, config, cast(JiraTempoClient, mock_client))
         data_lines = [line for line in result.splitlines() if line.startswith("- ")]
         assert len(data_lines) == 400  # cap
-        assert "50 more (truncated at 400 lines)" in result
+        assert "50 more (truncated at 400 entries)" in result
 
     async def test_search_forwarded_to_client(self) -> None:
         """C3: search reaches the client verbatim (case handled client-side)."""
