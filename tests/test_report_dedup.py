@@ -1,6 +1,6 @@
 """Regression tests for duplicate worklog aggregation in reports (v0.6.1 fix).
 
-Owner-reported defect: a weekly report rendered two blocks for DEVOPS-11025 —
+Owner-reported defect: a weekly report rendered two blocks for DEVOPS-1002 —
 «PROXY-BOT: Создать agent registry / agent-gateway» with 6h and, again, with
 3h. Two real Tempo worklogs (same issue, same header comment, hours differ)
 were rendered as separate blocks because the grouping key was the full
@@ -37,7 +37,7 @@ def _make_config() -> Config:
         jira_base_url="https://jira.test.example",
         jira_user="testuser",
         jira_pat="fake-pat-for-testing",
-        report_author_header="golikhin",
+        report_author_header="jdoe",
     )
 
 
@@ -70,9 +70,9 @@ class TestHeaderAggregation:
         """(a) 6h + 3h with an identical header render as one 9h block."""
         header = "PROXY-BOT: Создать agent registry  / agent-gateway"
         worklogs = [
-            _wl("DEVOPS-11025", 21600, f"{header}\n+ разработка платформы"),
+            _wl("DEVOPS-1002", 21600, f"{header}\n+ разработка платформы"),
             _wl(
-                "DEVOPS-11025",
+                "DEVOPS-1002",
                 10800,
                 f"{header}\n+ разрабокта платформы",  # typo variant, as in artefact
             ),
@@ -82,7 +82,7 @@ class TestHeaderAggregation:
             _make_config(),
             monday=MONDAY,
             friday=FRIDAY,
-            issue_titles={"DEVOPS-11025": header},
+            issue_titles={"DEVOPS-1002": header},
         )
         # The header echoes the block title — it is NOT rendered as a '+' item
         # (title-echo leak fix): the title line lives in the section header only.
@@ -198,6 +198,11 @@ class TestFetchLevelDedup:
         mock = AsyncMock(spec=JiraTempoClient)
         mock.find_worker_key.return_value = "worker123"
         mock.search_worklogs.return_value = worklogs
+        # Plain dict (NOT the AsyncMock default return_value): the AsyncMock's
+        # auto return_value is itself an AsyncMock, so fetch_week_context's
+        # sync `issue.get("fields", {})` creates an un-awaited coroutine and
+        # the test emits a RuntimeWarning. The real client returns a dict.
+        mock.get_issue.return_value = {"fields": {"summary": "T"}}
 
         path = await generate_weekly_report(
             cast("Any", mock),
@@ -210,7 +215,7 @@ class TestFetchLevelDedup:
         assert "+ row — 2h" not in report
 
 
-# --- Artefact replication: DEVOPS-11025 real-world shape ----------------------
+# --- Artefact replication: DEVOPS-1002 real-world shape ----------------------
 
 
 class TestArtefactReplication:
@@ -221,12 +226,12 @@ class TestArtefactReplication:
     def _render(self) -> str:
         worklogs = [
             _wl(
-                "DEVOPS-11025",
+                "DEVOPS-1002",
                 21600,
                 f"{self.ARTEFACT_HEADER}\n+ разработка платформы",
             ),
             _wl(
-                "DEVOPS-11025",
+                "DEVOPS-1002",
                 10800,
                 f"{self.ARTEFACT_HEADER}\n+ разрабокта платформы",
             ),
@@ -235,14 +240,14 @@ class TestArtefactReplication:
             jira_base_url="https://jira.test.example",
             jira_user="testuser",
             jira_pat="fake-pat-for-testing",
-            report_author_header="golikhin",
+            report_author_header="jdoe",
         )
         return DefaultTemplate().render(
             worklogs,
             cfg,
             monday=MONDAY,
             friday=FRIDAY,
-            issue_titles={"DEVOPS-11025": self.ARTEFACT_HEADER},
+            issue_titles={"DEVOPS-1002": self.ARTEFACT_HEADER},
         )
 
     def test_header_rendered_once(self) -> None:
@@ -289,9 +294,7 @@ class TestTitleEchoDrop:
     def test_helper_bullet_marked_echo_also_dropped(self) -> None:
         from jira_tempo_mcp.templates._shared import drop_lines_matching_title
 
-        result = drop_lines_matching_title(
-            f"+ {self.TITLE}\n+ правки", self.TITLE
-        )
+        result = drop_lines_matching_title(f"+ {self.TITLE}\n+ правки", self.TITLE)
         assert result == "+ правки"
 
     def test_helper_keeps_only_title_comment(self) -> None:

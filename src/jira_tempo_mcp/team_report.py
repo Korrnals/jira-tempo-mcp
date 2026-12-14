@@ -578,7 +578,12 @@ async def generate_team_report(
 
     # --- Output path ---
     if output_dir is None:
-        output_dir = resolve_report_base_dir(config, team=True) / str(monday.year) / month_ru(monday.month) / "team"
+        output_dir = (
+            resolve_report_base_dir(config, team=True)
+            / str(monday.year)
+            / month_ru(monday.month)
+            / "team"
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # --- Filename construction (deterministic / idempotent) ---

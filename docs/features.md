@@ -1,7 +1,7 @@
 # ✨ Features — what jira-tempo-mcp can do
 
 `jira-tempo-mcp` is one package with three faces: an **MCP server** exposing
-23 tools over self-hosted Jira (Server / Data Center) + Tempo Timesheets 4, a
+25 tools over self-hosted Jira (Server / Data Center) + Tempo Timesheets 4, a
 **CLI** (`jira-tempo-mcp`) for install / update / specialist management, and a
 **standalone AI specialist agent** that drives the server's report generators
 from Copilot Chat and other harnesses.
@@ -17,7 +17,7 @@ and examples lives in [api.md](api.md).
 | --- | --- | --- |
 | 🔍 [Read Jira & Tempo](#-read-jira--tempo) | 8 | [api.md](api.md) |
 | ⏱️ [Time tracking](#-time-tracking) | 3 | [api.md](api.md) |
-| 🧩 [Issue creation & template decomposition](#-issue-creation--template-decomposition) | 4 | [task-templates.md](task-templates.md) |
+| 🧩 [Issue creation & template decomposition](#-issue-creation--template-decomposition) | 6 | [task-templates.md](task-templates.md) |
 | 📊 [Reports](#-reports) | 7 | [reports.md](reports.md), [templates.md](templates.md) |
 | 🩺 [Diagnostics](#-diagnostics) | 1 | [api.md](api.md) |
 | 🖥️ [CLI & operations](#-cli--operations) | 5 commands | [cli.md](cli.md) |
@@ -57,17 +57,25 @@ builds on.
 
 | Tool | What it does |
 | --- | --- |
-| [`create_issue`](api.md#-create_issue) | Create a Jira issue — optionally a subtask via a parent key |
+| [`create_issue`](api.md#-create_issue) | Create a Jira issue — optionally a subtask via a parent key, with a time estimate (`estimate_hours`) and raw custom fields (`extra_fields`) |
+| [`create_issue_link`](api.md#-create_issue_link) | Link two existing issues with a typed link (default `Blocks`: outward blocks inward) |
+| [`list_jira_fields`](api.md#-list_jira_fields) | Discover Jira field definitions — the `extra_fields` key discovery surface |
 | [`add_issue_comment`](api.md#-add_issue_comment) | Add a comment to an existing issue |
 | [`list_issue_templates`](api.md#-list_issue_templates) | List available task templates (built-in + user overrides) |
-| [`create_issue_from_template`](api.md#-create_issue_from_template) | Create one parent issue plus ordered child subtasks from a YAML template |
+| [`create_issue_from_template`](api.md#-create_issue_from_template) | Create one parent issue plus ordered child subtasks from a YAML template — or attach the children to an existing parent via `parent_key` |
 
 A **task template** expands into a parent issue and an ordered list of child
 subtasks — a repeatable checklist in one call. The package ships a built-in
-`stand-preparation` template (15 child tasks); your own YAML files override
-built-ins or add new ones via the `JTM_TEMPLATES_DIR` environment variable.
-Template fields render through a sandboxed Jinja2 context (`summary`,
-`user_description`, `project_key`, `today`).
+`stand-preparation` template (15 child tasks with «Сложность»-bucket
+estimates; the shipped YAML is anonymized — real custom-field values deploy
+via an operator override); your own YAML files override built-ins or add
+new ones via the `JTM_TEMPLATES_DIR` environment variable. Template text
+fields render through a sandboxed Jinja2 context (`summary`,
+`user_description`, `project_key`, `today`); template `fields` blocks
+(custom-field values) and `estimate_hours` pass through raw, and children
+link to the parent only when the template sets a non-empty
+`child_link_type` (the shipped template uses `Blocks`; the schema default
+is empty — no links).
 
 Full format, validation rules, and an example: [task-templates.md](task-templates.md).
 
@@ -151,9 +159,9 @@ harness table in [cli.md](cli.md#-install-specialist).
 
 - **E2E against real Jira is read-only by policy.** The write tools
   (`create_worklog`, `create_worklogs`, `delete_worklog`, `create_issue`,
-  `add_issue_comment`, `create_issue_from_template`) exist and are
-  unit-tested on a mock transport; live write validation against a real
-  instance is deliberately not performed.
+  `create_issue_link`, `add_issue_comment`, `create_issue_from_template`)
+  exist and are unit-tested on a mock transport; live write validation
+  against a real instance is deliberately not performed.
 - **JQL search is capped at 100 results** per `list_issues_by_jql` call.
 
 ---

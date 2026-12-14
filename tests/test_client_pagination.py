@@ -477,6 +477,419 @@ async def test_create_issue_api_error_propagates() -> None:
         await client.aclose()
 
 
+# --- create_issue: estimate_hours / extra_fields ------------------------------
+
+
+@pytest.mark.asyncio
+async def test_create_issue_estimate_whole_hours_in_payload() -> None:
+    """estimate_hours=4 lands as timetracking.originalEstimate '4h'."""
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+    client = _client_with_transport(handler)
+    try:
+        await client.create_issue("DEVOPS", "S", estimate_hours=4)
+    finally:
+        await client.aclose()
+    assert seen["payload"]["fields"]["timetracking"] == {"originalEstimate": "4h"}
+
+
+@pytest.mark.asyncio
+async def test_create_issue_estimate_fractional_hours_as_minutes() -> None:
+    """Fractional hours render as total minutes: 1.5 -> '90m'."""
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+    client = _client_with_transport(handler)
+    try:
+        await client.create_issue("DEVOPS", "S", estimate_hours=1.5)
+    finally:
+        await client.aclose()
+    assert seen["payload"]["fields"]["timetracking"] == {"originalEstimate": "90m"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "bad",
+    [
+        0,
+        -2,
+        "4",
+        True,
+        float("nan"),
+        float("inf"),
+        10**400,  # B5: int -> float overflow -> ValueError("too large"), no crash
+        0.001,  # B5: sub-minute estimate -> the 1-minute floor rejects it
+        1e308,  # wave-2: finite but above the 1,000,000-hour bound -> "too large"
+    ],
+)
+async def test_create_issue_estimate_invalid_raises_no_http(bad: Any) -> None:
+    """Non-positive / non-numeric / non-finite / sub-minute estimates fail client-side."""
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(201, json={"id": "1", "key": "X-1", "self": "u"})
+
+    client = _client_with_transport(handler)
+    try:
+        with pytest.raises(JiraTempoError, match="estimate_hours"):
+            await client.create_issue("DEVOPS", "S", estimate_hours=bad)
+    finally:
+        await client.aclose()
+    assert calls == []  # rejected before any HTTP call
+
+
+@pytest.mark.asyncio
+async def test_create_issue_extra_fields_merged_last_wins() -> None:
+    """extra_fields merge into payload fields AFTER the base keys (last-wins)."""
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+    client = _client_with_transport(handler)
+    try:
+        await client.create_issue(
+            "DEVOPS",
+            "Base summary",
+            extra_fields={
+                "customfield_10100": {"value": "Bucket"},
+                "summary": "Overridden summary",  # raw merge: base keys lose
+            },
+        )
+    finally:
+        await client.aclose()
+    fields = seen["payload"]["fields"]
+    assert fields["customfield_10100"] == {"value": "Bucket"}
+    assert fields["summary"] == "Overridden summary"
+    assert fields["project"] == {"key": "DEVOPS"}  # base keys still present
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"bad key!": "x"},
+        {"1starts_digit": "x"},
+        {"customfield_10100\n": "x"},  # B2: trailing newline -> fullmatch rejects
+        {"f": None},
+        {"f": [1, 2]},
+        {"f": {}},  # E1: empty dict value
+        {"f": {"inner": {"nested": 1}}},
+        {"f": {"inner": None}},
+        {"f": {"inner": [1]}},
+        {"f": float("nan")},
+        "not-a-dict",
+    ],
+)
+async def test_create_issue_extra_fields_invalid_rejected_no_http(extra: Any) -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(201, json={"id": "1", "key": "X-1", "self": "u"})
+
+    client = _client_with_transport(handler)
+    try:
+        with pytest.raises(JiraTempoError):
+            await client.create_issue("DEVOPS", "S", extra_fields=extra)
+    finally:
+        await client.aclose()
+    assert calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("identity_key", ["project", "issuetype", "parent"])
+async def test_create_issue_identity_keys_in_extra_fields_rejected_no_http(
+    identity_key: str,
+) -> None:
+    """B3: identity fields are owned by dedicated parameters, not extra_fields."""
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(201, json={"id": "1", "key": "X-1", "self": "u"})
+
+    client = _client_with_transport(handler)
+    try:
+        with pytest.raises(JiraTempoError, match="use the dedicated parameter"):
+            await client.create_issue("DEVOPS", "S", extra_fields={identity_key: {"key": "OTHER"}})
+    finally:
+        await client.aclose()
+    assert calls == []  # rejected before any HTTP call
+
+
+@pytest.mark.asyncio
+async def test_create_issue_content_keys_stay_overridable() -> None:
+    """B3 boundary: content keys (summary/description/timetracking) remain raw-merge."""
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+    client = _client_with_transport(handler)
+    try:
+        await client.create_issue(
+            "DEVOPS",
+            "Base",
+            extra_fields={"summary": "Overridden", "timetracking": {"originalEstimate": "1h"}},
+        )
+    finally:
+        await client.aclose()
+    assert seen["payload"]["fields"]["summary"] == "Overridden"
+    assert seen["payload"]["fields"]["timetracking"] == {"originalEstimate": "1h"}
+
+
+# --- create_issue_link: POST /rest/api/2/issueLink ----------------------------
+
+
+@pytest.mark.asyncio
+async def test_create_issue_link_happy_path_payload() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["payload"] = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(
+            201,
+            json={"id": "10501", "self": "https://jira.test.example/rest/api/2/issueLink/10501"},
+        )
+
+    client = _client_with_transport(handler)
+    try:
+        result = await client.create_issue_link("Blocks", "devops-1", "devops-2")
+    finally:
+        await client.aclose()
+    assert seen["path"].endswith("/rest/api/2/issueLink")
+    assert seen["payload"] == {
+        "type": {"name": "Blocks"},
+        "inwardIssue": {"key": "DEVOPS-1"},  # uppercased
+        "outwardIssue": {"key": "DEVOPS-2"},
+    }
+    assert result == {
+        "id": "10501",
+        "self": "https://jira.test.example/rest/api/2/issueLink/10501",
+    }
+
+
+@pytest.mark.asyncio
+async def test_create_issue_link_empty_body_normalizes_to_empty_handles() -> None:
+    """Jira answers 201 with an EMPTY body — result is {'id': '', 'self': ''}."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(201)
+
+    client = _client_with_transport(handler)
+    try:
+        result = await client.create_issue_link("Blocks", "DEVOPS-1", "DEVOPS-2")
+    finally:
+        await client.aclose()
+    assert result == {"id": "", "self": ""}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"link_type": "", "inward_issue_key": "DEVOPS-1", "outward_issue_key": "DEVOPS-2"},
+        {"link_type": "Blocks", "inward_issue_key": "  ", "outward_issue_key": "DEVOPS-2"},
+        {"link_type": "Blocks", "inward_issue_key": "DEVOPS-1", "outward_issue_key": ""},
+    ],
+)
+async def test_create_issue_link_empty_args_rejected_no_http(kwargs: dict[str, str]) -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(201)
+
+    client = _client_with_transport(handler)
+    try:
+        with pytest.raises(JiraTempoError, match="must be a non-empty string"):
+            await client.create_issue_link(**kwargs)  # type: ignore[arg-type]
+    finally:
+        await client.aclose()
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_create_issue_link_api_error_propagates() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"errorMessages": ["link type not found"]})
+
+    client = _client_with_transport(handler)
+    try:
+        with pytest.raises(JiraTempoError, match="400"):
+            await client.create_issue_link("NoSuchType", "DEVOPS-1", "DEVOPS-2")
+    finally:
+        await client.aclose()
+
+
+# --- list_jira_fields: GET /rest/api/2/field ---------------------------------
+
+
+def _field(fid: str, name: str, custom: bool) -> dict[str, Any]:
+    return {"id": fid, "name": name, "custom": custom}
+
+
+@pytest.mark.asyncio
+async def test_list_jira_fields_custom_only_default() -> None:
+    fields = [
+        _field("summary", "Summary", False),
+        _field("customfield_10100", "Сложность", True),
+        _field("customfield_10101", "Классификатор", True),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/rest/api/2/field")
+        return httpx.Response(200, json=fields)
+
+    client = _client_with_transport(handler)
+    try:
+        result = await client.list_jira_fields()
+    finally:
+        await client.aclose()
+    assert result == [
+        {"id": "customfield_10100", "name": "Сложность", "custom": True},
+        {"id": "customfield_10101", "name": "Классификатор", "custom": True},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_list_jira_fields_custom_only_false_returns_system_too() -> None:
+    fields = [
+        _field("summary", "Summary", False),
+        _field("customfield_10100", "Сложность", True),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fields)
+
+    client = _client_with_transport(handler)
+    try:
+        result = await client.list_jira_fields(custom_only=False)
+    finally:
+        await client.aclose()
+    assert [f["id"] for f in result] == ["summary", "customfield_10100"]
+    assert result[0]["custom"] is False
+
+
+@pytest.mark.asyncio
+async def test_list_jira_fields_unexpected_shape_raises() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"unexpected": "dict"})
+
+    client = _client_with_transport(handler)
+    try:
+        with pytest.raises(JiraTempoError, match="Unexpected response shape"):
+            await client.list_jira_fields()
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_list_jira_fields_search_filters_by_id_and_name_case_insensitive() -> None:
+    """C3: search matches id OR name, case-insensitive, before any sorting."""
+    fields = [
+        _field("summary", "Summary", False),
+        _field("customfield_10100", "Сложность", True),
+        _field("customfield_10250", "ИТ-сервис", True),
+        _field("customfield_19999", "Unrelated", True),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fields)
+
+    client = _client_with_transport(handler)
+    try:
+        by_name = await client.list_jira_fields(search="сложность")  # lowercased needle
+        by_id = await client.list_jira_fields(search="CustomField_10250")  # mixed-case needle
+    finally:
+        await client.aclose()
+    assert by_name == [{"id": "customfield_10100", "name": "Сложность", "custom": True}]
+    assert by_id == [{"id": "customfield_10250", "name": "ИТ-сервис", "custom": True}]
+
+
+@pytest.mark.asyncio
+async def test_list_jira_fields_search_finds_target_beyond_400_cap() -> None:
+    """C3: with 405 fields the needle past the 400-line cap is still found."""
+    fields = [_field(f"customfield_{i:05d}", f"Filler field {i:03d}", True) for i in range(405)]
+    target = _field("customfield_99999", "Сложность", True)
+    fields.append(target)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fields)
+
+    client = _client_with_transport(handler)
+    try:
+        unfiltered = await client.list_jira_fields()
+        filtered = await client.list_jira_fields(search="сложность")
+    finally:
+        await client.aclose()
+    assert len(unfiltered) == 406  # the raw payload is NOT capped client-side
+    assert filtered == [target]
+    # A needle matching nothing yields an empty list, not an error.
+    client2 = _client_with_transport(handler)
+    try:
+        empty = await client2.list_jira_fields(search="no-such-field")
+    finally:
+        await client2.aclose()
+    assert empty == []
+
+
+# --- get_issue: include_custom_fields flag -----------------------------------
+
+
+@pytest.mark.asyncio
+async def test_get_issue_default_sends_fields_param() -> None:
+    seen_params: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_params.append(dict(request.url.params))
+        return httpx.Response(200, json={"key": "DEVOPS-1", "fields": {"summary": "S"}})
+
+    client = _client_with_transport(handler)
+    try:
+        await client.get_issue("DEVOPS-1")
+    finally:
+        await client.aclose()
+    assert "fields" in seen_params[0]  # compact 9-field contract
+    assert "customfield" not in seen_params[0]["fields"]
+
+
+@pytest.mark.asyncio
+async def test_get_issue_include_custom_fields_drops_fields_param() -> None:
+    """include_custom_fields=True omits params.fields — Jira returns ALL fields."""
+    seen_params: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_params.append(dict(request.url.params))
+        return httpx.Response(
+            200,
+            json={
+                "key": "DEVOPS-1",
+                "fields": {"summary": "S", "customfield_10100": {"value": "M (16 часов)"}},
+            },
+        )
+
+    client = _client_with_transport(handler)
+    try:
+        result = await client.get_issue("DEVOPS-1", include_custom_fields=True)
+    finally:
+        await client.aclose()
+    assert "fields" not in seen_params[0]  # no filter — Jira returns everything
+    assert result["fields"]["customfield_10100"] == {"value": "M (16 часов)"}
+
+
 # --- add_issue_comment: POST /rest/api/2/issue/{key}/comment -----------------
 
 

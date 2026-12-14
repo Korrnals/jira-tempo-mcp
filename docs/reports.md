@@ -226,6 +226,7 @@ class MyTemplate:
     def render(self, worklogs, config, **kwargs):
         return f"Got {len(worklogs)} worklogs"
 
+
 TEMPLATE = MyTemplate()
 ```
 

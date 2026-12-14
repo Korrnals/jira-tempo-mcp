@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from .config import Config
+from .utils import format_estimate_hours, validate_estimate_hours, validate_extra_fields
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +24,14 @@ def _retry_backoff_seconds(attempt: int) -> float:
 
     Sequence for attempts 0,1,2,...: 0.5, 1.0, 2.0, 4.0 — capped at 30s.
     """
-    return float(min(0.5 * (2 ** attempt), 30.0))
+    return float(min(0.5 * (2**attempt), 30.0))
+
+
+# extra_fields keys that would overwrite the create payload's identity
+# fields. They are owned by the dedicated create_issue parameters — an
+# override through extra_fields is almost always a caller bug. CONTENT keys
+# (summary/description/timetracking) stay overridable by design.
+_IDENTITY_FIELD_KEYS = ("project", "issuetype", "parent")
 
 
 class JiraTempoError(Exception):
@@ -200,11 +208,7 @@ class JiraTempoClient:
                 ) from exc
 
             # Retry idempotent GET on HTTP 5xx before entering the error path.
-            if (
-                500 <= resp.status_code <= 599
-                and idempotent
-                and attempt < max_retries
-            ):
+            if 500 <= resp.status_code <= 599 and idempotent and attempt < max_retries:
                 delay = _retry_backoff_seconds(attempt)
                 logger.warning(
                     "HTTP %d from %s %s (attempt %d/%d) — retrying in %.2fs",
@@ -266,10 +270,7 @@ class JiraTempoClient:
                 "Tempo /workers endpoint unavailable (404) — using fallback user resolution."
             )
             return
-        if (
-            status_code == 404
-            and url.startswith(f"{self._config.tempo_api_base}/workers")
-        ):
+        if status_code == 404 and url.startswith(f"{self._config.tempo_api_base}/workers"):
             # Endpoint already cached as unavailable (or available): diagnostic only.
             logger.debug("API %s %s -> %s: %s", method, _redact(url), status_code, body)
             return
@@ -336,11 +337,27 @@ class JiraTempoClient:
 
     # --- Jira issue ---
 
-    async def get_issue(self, issue_key: str) -> dict[str, Any]:
-        """Get issue metadata (key, summary, status, project, priority, assignee, duedate, issuetype, components, description)."""
+    async def get_issue(
+        self, issue_key: str, *, include_custom_fields: bool = False
+    ) -> dict[str, Any]:
+        """Get issue metadata (key, summary, status, project, priority, assignee, duedate, issuetype, components, description).
+
+        include_custom_fields: when True the ``fields`` filter is OMITTED so
+        Jira returns every field of the issue, including ``customfield_*``.
+        The response payload is much larger — the flag is opt-in and defaults
+        to False, which keeps the compact 9-field contract of previous
+        releases.
+        """
         url = f"{self._config.jira_api_base}/issue/{issue_key}"
-        fields = "summary,status,project,issuetype,priority,assignee,duedate,components,description"
-        data = await self._request("GET", url, self._jira_headers(), params={"fields": fields})
+        params: dict[str, Any] | None = None
+        if not include_custom_fields:
+            params = {
+                "fields": (
+                    "summary,status,project,issuetype,priority,assignee,duedate,"
+                    "components,description"
+                )
+            }
+        data = await self._request("GET", url, self._jira_headers(), params=params)
         if not isinstance(data, dict):
             raise JiraTempoError(f"Unexpected response for issue {issue_key}")
         return data
@@ -352,6 +369,9 @@ class JiraTempoClient:
         description: str = "",
         issuetype: str = "Task",
         parent_key: str | None = None,
+        *,
+        estimate_hours: float | None = None,
+        extra_fields: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Create a Jira issue via POST /rest/api/2/issue.
 
@@ -364,12 +384,24 @@ class JiraTempoClient:
             the ``parent`` field is included in the payload — Jira REST v2
             documents ``"parent": {"key": "PROJ-123"}`` and this covers both
             team-managed subtasks and company-managed epic/parent links.
+        estimate_hours: optional positive number of hours — lands in the
+            payload as ``timetracking.originalEstimate`` (``4`` -> ``"4h"``,
+            ``1.5`` -> ``"90m"``). No worklog is created; this is the Jira
+            estimate only.
+        extra_fields: optional raw custom-fields mapping merged into the
+            payload ``fields`` LAST (over the base keys — last-wins). Keys
+            must be Jira field ids (``customfield_XXXXX``) matching
+            ``^[a-zA-Z][a-zA-Z0-9_.]*$``; values must be scalars or flat
+            dicts of scalars (``{"value": ...}`` / ``{"name": ...}``).
+            The identity keys ``project`` / ``issuetype`` / ``parent`` are
+            rejected — they are owned by the dedicated parameters.
 
         Returns a normalized dict: ``key``, ``id``, ``self`` (the fields Jira
         returns from the create endpoint).
 
-        Raises :class:`JiraTempoError` for empty project/summary/issuetype
-        (client-side validation) and on API errors.
+        Raises :class:`JiraTempoError` for empty project/summary/issuetype,
+        a non-positive estimate, an invalid extra_fields shape (client-side
+        validation), and on API errors.
         """
         if not isinstance(project_key, str) or not project_key.strip():
             raise JiraTempoError("project_key must be a non-empty string.")
@@ -390,6 +422,25 @@ class JiraTempoClient:
             if not isinstance(parent_key, str) or not parent_key.strip():
                 raise JiraTempoError("parent_key must be a non-empty string when provided.")
             fields["parent"] = {"key": parent_key.strip().upper()}
+        if estimate_hours is not None:
+            try:
+                hours = validate_estimate_hours(estimate_hours)
+            except ValueError as exc:
+                raise JiraTempoError(str(exc)) from exc
+            fields["timetracking"] = {"originalEstimate": format_estimate_hours(hours)}
+        if extra_fields:
+            try:
+                validated_extra = validate_extra_fields(extra_fields)
+            except ValueError as exc:
+                raise JiraTempoError(str(exc)) from exc
+            for identity_key in _IDENTITY_FIELD_KEYS:
+                if identity_key in validated_extra:
+                    raise JiraTempoError(
+                        f"extra_fields[{identity_key!r}] overrides an identity field — "
+                        f"use the dedicated parameter instead."
+                    )
+            # Raw merge LAST: extra fields override the base keys (last-wins).
+            fields = {**fields, **validated_extra}
         data = await self._request("POST", url, self._jira_headers(), json={"fields": fields})
         if not isinstance(data, dict):
             raise JiraTempoError("Unexpected response shape from issue creation")
@@ -398,6 +449,88 @@ class JiraTempoClient:
             "id": data.get("id", ""),
             "self": data.get("self", ""),
         }
+
+    async def create_issue_link(
+        self, link_type: str, inward_issue_key: str, outward_issue_key: str
+    ) -> dict[str, Any]:
+        """Create a typed link between two issues via POST /rest/api/2/issueLink.
+
+        link_type: link type name exactly as configured in Jira (e.g.
+            ``Blocks``).
+        inward_issue_key: the INWARD side of the link. For ``Blocks`` this is
+            the BLOCKED issue (Jira renders it as "is blocked by ...").
+        outward_issue_key: the OUTWARD side of the link. For ``Blocks`` this
+            is the BLOCKING issue (Jira renders it as "blocks ...").
+
+        Both keys are stripped and uppercased (same normalization as
+        ``parent_key`` in :meth:`create_issue`). Jira answers 201 with an
+        EMPTY body on success, so the normalized result is
+        ``{"id": "", "self": ""}`` unless the installation echoes the created
+        link object.
+
+        Raises :class:`JiraTempoError` for empty/whitespace arguments
+        (client-side validation) and on API errors.
+        """
+        if not isinstance(link_type, str) or not link_type.strip():
+            raise JiraTempoError("link_type must be a non-empty string.")
+        if not isinstance(inward_issue_key, str) or not inward_issue_key.strip():
+            raise JiraTempoError("inward_issue_key must be a non-empty string.")
+        if not isinstance(outward_issue_key, str) or not outward_issue_key.strip():
+            raise JiraTempoError("outward_issue_key must be a non-empty string.")
+        url = f"{self._config.jira_api_base}/issueLink"
+        payload = {
+            "type": {"name": link_type.strip()},
+            "inwardIssue": {"key": inward_issue_key.strip().upper()},
+            "outwardIssue": {"key": outward_issue_key.strip().upper()},
+        }
+        data = await self._request("POST", url, self._jira_headers(), json=payload)
+        if not isinstance(data, dict):
+            # 201 with an empty body — the link exists but carries no id/self.
+            return {"id": "", "self": ""}
+        return {
+            "id": data.get("id", ""),
+            "self": data.get("self", ""),
+        }
+
+    async def list_jira_fields(
+        self, custom_only: bool = True, search: str | None = None
+    ) -> list[dict[str, Any]]:
+        """List Jira field definitions via GET /rest/api/2/field.
+
+        Returns one ``{"id", "name", "custom"}`` dict per field, in the order
+        Jira returns them. With ``custom_only=True`` (the default) only
+        custom fields (``customfield_*``) are listed — that is the discovery
+        surface for :meth:`create_issue` ``extra_fields`` keys.
+
+        ``search``: optional case-insensitive substring filter applied to the
+        field id AND name (e.g. ``"Example field"`` or ``"customfield_101"``).
+        Filtering happens here, BEFORE any caller-side sorting/capping, so a
+        needle that sits past the output cap is still found.
+
+        Raises :class:`JiraTempoError` on API errors and on an unexpected
+        response shape.
+        """
+        needle = search.strip().lower() if isinstance(search, str) and search.strip() else ""
+        url = f"{self._config.jira_api_base}/field"
+        data = await self._request("GET", url, self._jira_headers())
+        if not isinstance(data, list):
+            raise JiraTempoError("Unexpected response shape from /rest/api/2/field")
+        out: list[dict[str, Any]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            custom = bool(item.get("custom", False))
+            if custom_only and not custom:
+                continue
+            entry: dict[str, Any] = {
+                "id": str(item.get("id", "")),
+                "name": str(item.get("name", "")),
+                "custom": custom,
+            }
+            if needle and needle not in entry["id"].lower() and needle not in entry["name"].lower():
+                continue
+            out.append(entry)
+        return out
 
     async def add_issue_comment(self, issue_key: str, comment: str) -> dict[str, Any]:
         """Add a comment to a Jira issue via POST /rest/api/2/issue/{key}/comment.
@@ -412,9 +545,7 @@ class JiraTempoClient:
             raise JiraTempoError("comment must be a non-empty string.")
 
         url = f"{self._config.jira_api_base}/issue/{issue_key}/comment"
-        data = await self._request(
-            "POST", url, self._jira_headers(), json={"body": comment}
-        )
+        data = await self._request("POST", url, self._jira_headers(), json={"body": comment})
         if not isinstance(data, dict):
             raise JiraTempoError(f"Unexpected response shape for comment on {issue_key}")
         return {
@@ -477,7 +608,7 @@ class JiraTempoClient:
         comment: optional worklog comment.
         author_account_id: Tempo worker key; if None, server uses the token owner.
         attributes: optional Tempo work attributes (e.g.
-            ``{"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}``).
+            ``{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}``).
             Some Tempo installations require mandatory attributes — without
             them the API returns 400.
 
@@ -581,7 +712,7 @@ class JiraTempoClient:
         2. Tempo 4 API: GET /workers?username=... — returns list of workers.
         3. Fallback for the PAT owner (``username`` is None or equals
            ``config.jira_user``): Jira REST API GET /myself — returns the
-           ``key`` field (e.g. ``JIRAUSER40101``).
+           ``key`` field (e.g. ``JIRAUSER2``).
         4. Fallback for any other user: Jira REST API GET /user/search
            — returns a list of matching users with ``key`` fields.
 
@@ -648,7 +779,7 @@ class JiraTempoClient:
                 raise WorkerKeyResolutionError(
                     f"Could not resolve Tempo worker key for {target!r}: "
                     f"Tempo /workers endpoint unavailable and Jira /myself failed: {exc}. "
-                    f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+                    f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
                 ) from exc
             key = myself.get("key") if isinstance(myself, dict) else None
             if key:
@@ -656,12 +787,12 @@ class JiraTempoClient:
             raise WorkerKeyResolutionError(
                 f"Could not resolve Tempo worker key for {target!r}: "
                 f"Tempo /workers endpoint unavailable and Jira /myself returned no key. "
-                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
             )
 
         # 4. Non-default user: Jira REST API user search — returns a list
         #    of matching users, each with a ``key`` field (e.g.
-        #    ``JIRAUSER40101``) which Tempo accepts as a worker key.
+        #    ``JIRAUSER2``) which Tempo accepts as a worker key.
         #    Paginated for consistency with search_users(): /user/search can
         #    return a bare list with no envelope, so without paging a large
         #    user directory could silently truncate before the exact match.
@@ -678,7 +809,7 @@ class JiraTempoClient:
             raise WorkerKeyResolutionError(
                 f"Could not resolve Tempo worker key for {target!r}: "
                 f"Tempo /workers endpoint unavailable and Jira user search failed: {exc}. "
-                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
             ) from exc
 
         if isinstance(results, list):
@@ -701,7 +832,7 @@ class JiraTempoClient:
         raise WorkerKeyResolutionError(
             f"Could not resolve Tempo worker key for {target!r}: "
             f"Tempo /workers endpoint unavailable and Jira user search returned no match. "
-            f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+            f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
         )
 
     # --- favorites (optional convenience) ---
@@ -770,7 +901,7 @@ class JiraTempoClient:
         """Get tasks assigned to a user.
 
         Args:
-            username: Jira username (e.g. 'golikhin').
+            username: Jira username (e.g. 'jdoe').
             status_filter: if provided, only return tasks in these statuses.
             max_results: max number of tasks to return.
 
@@ -811,8 +942,7 @@ class JiraTempoClient:
                 # covered and extend the mapping if needed.
                 unmapped = [s for s in status_filter if _RU_STATUS_TO_CATEGORY.get(s) is None]
                 logger.info(
-                    "status_filter fallback to 'status IN (...)' — "
-                    "unmapped status values: %s",
+                    "status_filter fallback to 'status IN (...)' — unmapped status values: %s",
                     unmapped,
                 )
                 statuses = ", ".join(f'"{s}"' for s in status_filter)

@@ -15,6 +15,29 @@ startup through `config.py` (pydantic-validated, secrets masked in repr).
 | `JIRA_USER` | yes | — | Jira username (login) — used for worklog author filtering |
 | `JIRA_PAT` | yes | — | Personal Access Token — **never commit this** |
 
+### 🩺 Diagnosing missing required variables
+
+If after `load_dotenv()` any of the required variables (`JIRA_BASE_URL`,
+`JIRA_USER`, `JIRA_PAT`) is empty or missing, `load_config()` raises an
+explicit `ConfigError` (a `ValueError` subclass) with per-backend
+instructions. The message **never contains the PAT value** — only the
+variable name and a description:
+
+```text
+JIRA_PAT (Jira Personal Access Token (PAT)) not found in the environment.
+Check the source (in priority order):
+  • VS Code MCP: set envFile in mcp.json → ~/.config/Code/User/.env.local
+    (see docs/mcp-integration.md)
+  • CLI: create a .env at the repo root (cp .env.example .env)
+  • Docker: pass --env-file at container start
+Run `python install.py --non-interactive --register-only` for automatic setup.
+```
+
+> 💡 **Tip:** `ConfigError` inherits `ValueError`, so existing
+> `except ValueError` blocks and `pytest.raises((RuntimeError, ValueError))`
+> tests keep working. Import it explicitly when needed:
+> `from jira_tempo_mcp.config import ConfigError`.
+
 ### 🔌 Jira connection (optional)
 
 | Variable | Required | Default | Description |
@@ -28,7 +51,7 @@ startup through `config.py` (pydantic-validated, secrets masked in repr).
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `REPORT_OUTPUT_DIR` | no | `~/.mcp/jira-tempo-mcp/reports/` | Root of the allowed report tree. Standard deployment convention (Komus): point it at the **root of the reports tree** (e.g. `~/WORK/Komus/Отчеты`) — report calls then pass `output_dir` as `<root>/<year>/<month>/weekly/`; nested subdirectories are created silently. When unset, the fallback root is `~/.mcp/jira-tempo-mcp/reports/`. An `output_dir` that resolves outside the root is rejected (containment check). |
+| `REPORT_OUTPUT_DIR` | no | `~/.mcp/jira-tempo-mcp/reports/` | Root of the allowed report tree. Standard deployment convention (Org): point it at the **root of the reports tree** (e.g. `~/WORK/Org/Отчеты`) — report calls then pass `output_dir` as `<root>/<year>/<month>/weekly/`; nested subdirectories are created silently. When unset, the fallback root is `~/.mcp/jira-tempo-mcp/reports/`. An `output_dir` that resolves outside the root is rejected (containment check). |
 | `REPORT_AUTHOR_NAME` | no | `JIRA_USER` | Author display name in the report header |
 | `REPORT_SECTION_MAP` | no | empty | JSON dict mapping issue keys to section titles |
 | `REPORT_SECTION_MAP_FILE` | no | empty | Path to a JSON file with the section mapping |
@@ -54,7 +77,7 @@ have worklogs but no saved report file. It scans the **root of
 When the variable is unset, the fallback root is
 `~/.mcp/jira-tempo-mcp/reports/`.
 
-This pairs with the [Komus convention](#komus-reports-tree-standard-deployment):
+This pairs with the [org reports convention](#reports-tree-standard-deployment):
 report files saved as
 `<root>/<year>/<month>/weekly/<prefix>_<monday>_<friday>.<ext>` are found
 automatically, so `report_gaps` answers "which weeks still need a report"
@@ -205,14 +228,14 @@ REPORT_NON_ISSUE_SECTIONS='["Team meetings", "Jira triage"]'
 REPORT_FILENAME_PREFIX=your-username
 ```
 
-### Komus reports tree (standard deployment)
+### Reports tree (standard deployment)
 
 Point `REPORT_OUTPUT_DIR` at the root of the reports tree; the generator
 call passes the week's subdirectory inside that root:
 
 ```bash
 # .env.local / process env
-REPORT_OUTPUT_DIR=/home/your-username/WORK/Komus/Отчеты
+REPORT_OUTPUT_DIR=/home/your-username/WORK/Org/Отчеты
 ```
 
 ```json
@@ -220,13 +243,13 @@ REPORT_OUTPUT_DIR=/home/your-username/WORK/Komus/Отчеты
   "name": "generate_weekly_report",
   "arguments": {
     "target_date": "2026-10-30",
-    "output_dir": "/home/your-username/WORK/Komus/Отчеты/2026/октябрь/weekly"
+    "output_dir": "/home/your-username/WORK/Org/Отчеты/2026/октябрь/weekly"
   }
 }
 ```
 
 The file lands as
-`golikhin_2026-10-26_2026-10-30.txt` in that `weekly/` directory. Paths
+`jdoe_2026-10-26_2026-10-30.txt` in that `weekly/` directory. Paths
 outside `REPORT_OUTPUT_DIR` (including `/tmp`) are rejected by the
 containment check — see [api.md](api.md#-generate_weekly_report).
 

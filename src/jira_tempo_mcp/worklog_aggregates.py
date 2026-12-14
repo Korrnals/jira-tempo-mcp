@@ -15,7 +15,12 @@ from datetime import date
 from typing import Any, NamedTuple
 
 from .templates._shared import parse_tempo_date
-from .utils import format_seconds_to_human
+from .utils import (
+    extract_issue_key,
+    extract_started,
+    format_seconds_to_human,
+    strict_bool,
+)
 
 GROUP_BY_VALUES = ("none", "issue", "day")
 
@@ -31,17 +36,14 @@ class WorklogEntry(NamedTuple):
 def extract_entries(worklogs: list[dict[str, Any]]) -> list[WorklogEntry]:
     """Extract aggregate-ready entries from raw Tempo worklog dicts.
 
-    Mirrors the row-extraction logic in ``_handle_list_worklogs`` (same
-    fallback chain for the issue key and the started date) so the
-    aggregates and the rendered rows always agree.
+    Uses the shared field extractors (:mod:`jira_tempo_mcp.utils`) — the
+    same single fallback chain the rendered rows use, so the aggregates and
+    the rows always agree.
     """
     entries: list[WorklogEntry] = []
     for wl in worklogs:
-        key = wl.get("issueKey")
-        if not key:
-            issue = wl.get("issue")
-            key = issue.get("key", "?") if isinstance(issue, dict) else "?"
-        day = parse_tempo_date(wl.get("started") or wl.get("startDate"))
+        key = extract_issue_key(wl)
+        day = parse_tempo_date(extract_started(wl))
         seconds = wl.get("timeSpentSeconds", 0)
         entries.append(WorklogEntry(str(key), day, int(seconds) if seconds else 0))
     return entries
@@ -77,9 +79,7 @@ def _hours_by_day(entries: list[WorklogEntry]) -> str:
     return "\n".join(lines)
 
 
-def aggregate_sections(
-    entries: list[WorklogEntry], *, group_by: str, include_totals: bool
-) -> str:
+def aggregate_sections(entries: list[WorklogEntry], *, group_by: str, include_totals: bool) -> str:
     """Render the requested aggregation sections (empty string for defaults).
 
     ``group_by`` selects one extra section ("issue" or "day");
@@ -110,10 +110,13 @@ def validate_group_by(value: Any) -> str:
 
 
 def validate_include_totals(value: Any) -> bool:
-    """Validate the include_totals parameter. Raises ValueError on bad input."""
-    if not isinstance(value, bool):
-        raise ValueError("'include_totals' must be a boolean (true/false).")
-    return value
+    """Validate the include_totals parameter. Raises ValueError on bad input.
+
+    Delegates to :func:`jira_tempo_mcp.utils.strict_bool` — the ONE shared
+    strict-boolean validator (same message contract as the server's
+    boolean tool arguments).
+    """
+    return strict_bool(value, "include_totals")
 
 
 __all__ = [

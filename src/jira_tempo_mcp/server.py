@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import platform
 import re
@@ -52,9 +53,14 @@ from .tasks_report import generate_tasks_report
 from .team_report import generate_team_report
 from .templates.loader import build_registry, resolve_template
 from .utils import (
+    extract_issue_key,
+    extract_started,
+    format_estimate_hours,
     format_seconds_to_human,
     iso_now,
     parse_duration_to_seconds,
+    strict_bool,
+    validate_estimate_hours,
 )
 from .utils import (
     parse_iso_datetime as _parse_iso_datetime,  # noqa: F401 — re-export alias
@@ -137,9 +143,9 @@ TOOLS: list[Tool] = [
             "Track (log) time on a Jira issue via Tempo. "
             "Provide issue key, duration (e.g. '1h 30m', '2h', '45m'), and optional comment. "
             "The worklog is attributed to the token owner unless author_account_id is given. "
-            "On some Tempo installations, `attributes` with `_Специализация_` is **required**. "
+            "On some Tempo installations, `attributes` with `_Attribute A_` is **required**. "
             "If you get a VALIDATION_FAILED error, provide "
-            '`attributes: {"_Специализация_": "<value>", "_Форматработы_": "<value>"}`.'
+            '`attributes: {"_Attribute A_": "<value>", "_Attribute B_": "<value>"}`.'
         ),
         input_schema={
             "type": "object",
@@ -163,7 +169,7 @@ TOOLS: list[Tool] = [
                 },
                 "attributes": {
                     "type": "object",
-                    "description": 'Optional Tempo work attributes (e.g. {"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}). Required on some installations.',
+                    "description": 'Optional Tempo work attributes (e.g. {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}). Required on some installations.',
                     "additionalProperties": {"type": "string"},
                 },
             },
@@ -238,7 +244,11 @@ TOOLS: list[Tool] = [
         name="get_issue",
         description=(
             "Get Jira issue metadata: summary, description, status, project, priority, "
-            "assignee, duedate, issuetype, components."
+            "assignee, duedate, issuetype, components. "
+            "With include_custom_fields=true the response also carries an "
+            "'Estimate:' line (timetracking.originalEstimate, when present) "
+            "and a 'Custom fields:' section (customfield_* entries) — use it "
+            "to discover extra_fields keys before creating issues."
         ),
         input_schema={
             "type": "object",
@@ -246,6 +256,16 @@ TOOLS: list[Tool] = [
                 "issue_key": {
                     "type": "string",
                     "description": "Jira issue key (e.g. PROJECT-100)",
+                },
+                "include_custom_fields": {
+                    "type": "boolean",
+                    "description": (
+                        "Also return the issue's custom fields (customfield_*): "
+                        "the request drops the fields filter so Jira returns "
+                        "every field, and the response gains a 'Custom fields:' "
+                        "section. Defaults to false (compact 9-field output)."
+                    ),
+                    "default": False,
                 },
             },
             "required": ["issue_key"],
@@ -258,7 +278,11 @@ TOOLS: list[Tool] = [
             "Provide project key, summary, and optionally a description, "
             "issue type (default 'Task'), and a parent issue key for subtasks. "
             "Use when you need to create issues or subtasks from an agent. "
-            "For time tracking on the new issue, follow up with create_worklog."
+            "estimate_hours sets the Jira time-tracking originalEstimate on "
+            "the new issue; extra_fields merges raw custom-field values "
+            "(keys are Jira field ids, e.g. customfield_XXXXX — discover them "
+            "with list_jira_fields). For time tracking on the new issue, "
+            "follow up with create_worklog."
         ),
         input_schema={
             "type": "object",
@@ -283,6 +307,27 @@ TOOLS: list[Tool] = [
                     "type": "string",
                     "description": (
                         "Optional parent issue key (e.g. 'DEVOPS-100') for subtasks or epic links."
+                    ),
+                },
+                "estimate_hours": {
+                    "type": "number",
+                    "description": (
+                        "Optional positive time estimate in hours for the new "
+                        "issue's timetracking.originalEstimate (4 -> '4h', "
+                        "1.5 -> '90m')."
+                    ),
+                },
+                "extra_fields": {
+                    "type": "object",
+                    "description": (
+                        "Optional raw custom-fields merged into the payload "
+                        "fields last (last-wins over the base keys). Keys are "
+                        "Jira field ids matching ^[a-zA-Z][a-zA-Z0-9_.]*$ "
+                        "(e.g. customfield_XXXXX); values are scalars or flat "
+                        "dicts of scalars ({'value': ...} / {'name': ...}). "
+                        "The identity keys project/issuetype/parent are "
+                        "rejected — use the dedicated parameters. Discover "
+                        "ids with list_jira_fields."
                     ),
                 },
             },
@@ -327,7 +372,17 @@ TOOLS: list[Tool] = [
             "Create a parent Jira issue plus its child subtasks from a task "
             "template. Children are created sequentially; on the first child "
             "failure creation stops and the report lists what was created so "
-            "far (no rollback). Use list_issue_templates to discover names."
+            "far (no rollback). Use list_issue_templates to discover names. "
+            "With parent_key the children attach to an EXISTING parent issue "
+            "and no parent is created — parent-side fields (template.fields "
+            "and extra_fields) are then merged onto EVERY child (the child's "
+            "own fields and extra_fields win on conflict), because the "
+            "parent already exists and there is no update tool. A child is "
+            "linked to the parent only when the template sets a non-empty "
+            "child_link_type (the shipped stand-preparation template uses "
+            "'Blocks': child blocks parent); a failed link never stops child "
+            "creation. extra_fields merge over template fields for both the "
+            "parent and every child (last-wins)."
         ),
         input_schema={
             "type": "object",
@@ -358,8 +413,123 @@ TOOLS: list[Tool] = [
                         "template descriptions as {{ user_description }}."
                     ),
                 },
+                "parent_key": {
+                    "type": "string",
+                    "description": (
+                        "Optional existing parent issue key (e.g. 'DEVOPS-100'). "
+                        "When set, children attach to this issue and the parent "
+                        "is NOT created."
+                    ),
+                },
+                "link_children": {
+                    "type": "boolean",
+                    "description": (
+                        "Create a link of the template's child_link_type "
+                        "from each created child to the parent (the shipped "
+                        "stand-preparation template uses 'Blocks': child "
+                        "blocks parent). Defaults to true; a failed link is "
+                        "reported as '! link failed' and never stops child "
+                        "creation. No-op when the template's child_link_type "
+                        "is empty — the schema default."
+                    ),
+                    "default": True,
+                },
+                "extra_fields": {
+                    "type": "object",
+                    "description": (
+                        "Optional raw custom-fields. In attach mode (parent_key "
+                        "set) they are merged onto EVERY child together with "
+                        "the template parent fields (the child's own fields "
+                        "and extra_fields win on conflict) — the parent "
+                        "already exists and is not updated. In create mode "
+                        "they go onto the parent payload AND every child; "
+                        "template parent fields are NOT copied onto the "
+                        "children. Keys are Jira field ids matching "
+                        "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_XXXXX); "
+                        "values are scalars or flat dicts of scalars "
+                        "({'value': ...} / {'name': ...}). Discover ids with "
+                        "list_jira_fields."
+                    ),
+                },
             },
             "required": ["template", "project_key", "summary"],
+        },
+    ),
+    Tool(
+        name="create_issue_link",
+        description=(
+            "Create a typed link between two existing Jira issues (write). "
+            "link_type names the link type configured in Jira (default "
+            "'Blocks'). Direction matters for 'Blocks': the OUTWARD issue is "
+            "the blocking side ('blocks ...'), the INWARD issue is the "
+            "blocked side ('is blocked by ...'). Non-empty link_type and both "
+            "issue keys are required; keys are uppercased like parent_key. "
+            "Use e.g. to mark a subtask as blocking its parent."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "link_type": {
+                    "type": "string",
+                    "description": (
+                        "Link type name exactly as configured in Jira "
+                        "(default 'Blocks': outward blocks inward)."
+                    ),
+                    "default": "Blocks",
+                },
+                "inward_issue_key": {
+                    "type": "string",
+                    "description": (
+                        "INWARD side of the link. For 'Blocks': the BLOCKED "
+                        "issue ('is blocked by ...'), e.g. the parent."
+                    ),
+                },
+                "outward_issue_key": {
+                    "type": "string",
+                    "description": (
+                        "OUTWARD side of the link. For 'Blocks': the BLOCKING "
+                        "issue ('blocks ...'), e.g. the child subtask."
+                    ),
+                },
+            },
+            "required": ["inward_issue_key", "outward_issue_key"],
+        },
+    ),
+    Tool(
+        name="list_jira_fields",
+        description=(
+            "List Jira field definitions (read-only discovery). Returns "
+            "'<id> — <name>' lines sorted by name. By default only custom "
+            "fields (customfield_*) are listed; with custom_only=false system "
+            "fields appear too, marked '[system]'. Optional search narrows "
+            "the list with a case-insensitive substring match on the field "
+            "id or name (applied before sorting and before the 400-line cap) "
+            "— use it to find a field by its human name on large instances. "
+            "Output is capped at 400 lines with a truncation notice. Use it "
+            "to discover field ids for create_issue extra_fields."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "custom_only": {
+                    "type": "boolean",
+                    "description": (
+                        "Only custom fields (customfield_*). Defaults to true; "
+                        "set false to also list system fields, marked '[system]'."
+                    ),
+                    "default": True,
+                },
+                "search": {
+                    "type": "string",
+                    "description": (
+                        "Optional case-insensitive substring filter on the "
+                        "field id or name (e.g. 'Example field' or "
+                        "'customfield_101'); applied before the sort and the "
+                        "400-line cap."
+                    ),
+                },
+            },
+            "required": [],
         },
     ),
     Tool(
@@ -386,7 +556,7 @@ TOOLS: list[Tool] = [
                 },
                 "output_dir": {
                     "type": "string",
-                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ./reports.",
+                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ~/.mcp/jira-tempo-mcp/reports.",
                 },
                 "template": {
                     "type": "string",
@@ -595,7 +765,7 @@ TOOLS: list[Tool] = [
         name="list_user_tasks",
         description=(
             "Get tasks assigned to a Jira user with status, due date, summary, "
-            "priority, issue type, project, and recent comments (last 3). "
+            "priority, issue type, project, and recent comments (last 2). "
             "Returns up to 100 tasks ordered by last updated."
         ),
         input_schema={
@@ -603,7 +773,7 @@ TOOLS: list[Tool] = [
             "properties": {
                 "username": {
                     "type": "string",
-                    "description": "Jira username (e.g. 'golikhin').",
+                    "description": "Jira username (e.g. 'jdoe').",
                 },
                 "status_filter": {
                     "type": "array",
@@ -632,7 +802,7 @@ TOOLS: list[Tool] = [
             "properties": {
                 "jql": {
                     "type": "string",
-                    "description": "JQL query string (e.g. 'project = DEVOPS AND assignee = golikhin ORDER BY updated DESC').",
+                    "description": "JQL query string (e.g. 'project = DEVOPS AND assignee = jdoe ORDER BY updated DESC').",
                 },
                 "fields": {
                     "type": "string",
@@ -694,7 +864,7 @@ TOOLS: list[Tool] = [
                 },
                 "output_dir": {
                     "type": "string",
-                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ./reports.",
+                    "description": "Output directory. Defaults to REPORT_OUTPUT_DIR env or ~/.mcp/jira-tempo-mcp/reports.",
                 },
                 "format": {
                     "type": "string",
@@ -869,9 +1039,33 @@ def _reject_unknown_keys(arguments: dict[str, Any], allowed: tuple[str, ...]) ->
         )
 
 
+def _strict_bool(arguments: dict[str, Any], name: str, default: bool) -> bool:
+    """Read a boolean tool argument STRICTLY — no truthiness coercion.
+
+    Thin wrapper over :func:`jira_tempo_mcp.utils.strict_bool` (the ONE
+    shared validator — server inline checks and worklog_aggregates use it
+    too): stringy ``"false"`` / ``"true"`` values raise ``ValueError``
+    instead of flipping on non-empty-string truthiness (a coerced
+    ``"false"`` silently changing behaviour is worse than a loud error).
+    """
+    return strict_bool(arguments.get(name, default), name)
+
+
 # _validate_issue_key and _parse_iso_datetime moved to utils.py (P7: the
 # batch create_worklogs shares them with the single create_worklog);
 # imported above under the same local names.
+
+
+def _single_line(text: str) -> str:
+    """Flatten CR/LF to single spaces.
+
+    Child summaries are echoed into the line-oriented creation report; a
+    summary carrying newlines (template text or a rendered ``{{ summary }}``
+    with user newlines) would otherwise forge extra report lines. Summaries
+    are only whitespace-STRIPPED by the template loader — newlines inside
+    are legal, so the report echo must neutralize them.
+    """
+    return re.sub(r"\r?\n", " ", text)
 
 
 def _user_friendly_error(exc: Exception) -> str:
@@ -1046,16 +1240,12 @@ async def _handle_list_worklogs(
 
     rows = []
     for wl in worklogs:
-        # m1: safe extraction with isinstance guard.
-        key = wl.get("issueKey")
-        if not key:
-            issue = wl.get("issue")
-            key = issue.get("key", "?") if isinstance(issue, dict) else "?"
+        key = extract_issue_key(wl)
         seconds = wl.get("timeSpentSeconds", 0)
         comment = wl.get("comment", "") or ""
         if isinstance(comment, dict):
             comment = comment.get("content", "")
-        started = wl.get("started") or wl.get("startDate") or ""
+        started = extract_started(wl)
         # m2: explicit fallback to "?" if all lookups return falsy.
         wl_id = wl.get("tempoWorklogId") or wl.get("id") or wl.get("worklogId") or "?"
         rows.append(
@@ -1140,7 +1330,7 @@ async def _handle_create_worklog(
                     "Worklog creation failed — Tempo requires the following work attributes:\n"
                     + "\n".join(req_lines)
                     + "\nProvide them via the 'attributes' parameter, e.g. "
-                    'attributes: {"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}.'
+                    'attributes: {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}.'
                 )
 
             # Fallback: parse the 400 error body if attribute defs unavailable.
@@ -1152,7 +1342,7 @@ async def _handle_create_worklog(
                         "Worklog creation failed — Tempo requires the following work attributes:\n"
                         + "\n".join(req_lines)
                         + "\nProvide them via the 'attributes' parameter, e.g. "
-                        'attributes: {"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}.'
+                        'attributes: {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}.'
                     )
         raise
     wl_id = result.get("tempoWorklogId") or result.get("id", "?")
@@ -1247,11 +1437,40 @@ async def _handle_delete_worklog(
     return f"Deleted worklog {wl_id}."
 
 
+def _format_custom_field_value(value: Any) -> str | None:
+    """Render one custom-field value for the get_issue 'Custom fields' section.
+
+    Dicts unwrap to their ``value`` or ``name`` entry (the shapes Jira uses
+    for select-type custom fields) and otherwise render as compact JSON;
+    lists render as compact JSON; everything else renders via ``str()``.
+    Returns ``None`` for empty values (``None`` / ``""`` / ``[]`` / ``{}``)
+    so the caller can skip them — an empty custom field carries no signal.
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        if not value:
+            return None
+        inner = value.get("value")
+        if inner is None:
+            inner = value.get("name")
+        if inner is not None:
+            return str(inner)
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if isinstance(value, list):
+        if not value:
+            return None
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    text = str(value)
+    return text or None
+
+
 async def _handle_get_issue(
     arguments: dict[str, Any], config: Config, client: JiraTempoClient
 ) -> str:
     key = _validate_issue_key(arguments["issue_key"])
-    issue = await client.get_issue(key)
+    include_custom_fields = _strict_bool(arguments, "include_custom_fields", default=False)
+    issue = await client.get_issue(key, include_custom_fields=include_custom_fields)
     fields = issue.get("fields", {})
     if not isinstance(fields, dict):
         fields = {}
@@ -1283,6 +1502,24 @@ async def _handle_get_issue(
     lines.append(f"Issue type: {issuetype or '—'}")
     lines.append(f"Components: {components or '—'}")
     lines.append(f"Description: {description}")
+    if include_custom_fields:
+        # Original Estimate lives in the timetracking block (dropped by the
+        # compact 9-field request, so only surfaced with the opt-in flag).
+        timetracking = fields.get("timetracking")
+        if isinstance(timetracking, dict) and timetracking.get("originalEstimate"):
+            lines.append(f"Estimate: {timetracking['originalEstimate']}")
+        lines.append("Custom fields:")
+        shown = 0
+        for field_id in sorted(fields):
+            if not str(field_id).startswith("customfield_"):
+                continue
+            rendered = _format_custom_field_value(fields[field_id])
+            if rendered is None:
+                continue
+            lines.append(f"  {field_id}: {rendered}")
+            shown += 1
+        if shown == 0:
+            lines.append("  (none)")
     return "\n".join(lines)
 
 
@@ -1304,6 +1541,16 @@ async def _handle_create_issue(
     parent_key = arguments.get("parent_key")
     if parent_key is not None:
         parent_key = _validate_issue_key(parent_key)
+    estimate_hours = arguments.get("estimate_hours")
+    validated_hours: float | None = None
+    if estimate_hours is not None:
+        # Shared validator (same contract as the client, one floor: >= 1
+        # minute); ValueError surfaces as "Invalid input: …" instead of the
+        # catch-all API-error text.
+        validated_hours = validate_estimate_hours(estimate_hours)
+    extra_fields = arguments.get("extra_fields")
+    if extra_fields is not None and not isinstance(extra_fields, dict):
+        raise ValueError("'extra_fields' must be an object (Jira field id -> value).")
 
     result = await client.create_issue(
         project_key,
@@ -1311,12 +1558,77 @@ async def _handle_create_issue(
         description=description,
         issuetype=issuetype,
         parent_key=parent_key,
+        estimate_hours=estimate_hours,
+        extra_fields=extra_fields,
     )
     parent_note = f" (parent {parent_key})" if parent_key else ""
+    estimate_note = ""
+    if validated_hours is not None:
+        estimate_note = f" Estimate: {format_estimate_hours(validated_hours)}."
     return (
-        f"Created {issuetype} {result.get('key', '?')} in {project_key.strip()}{parent_note}.\n"
+        f"Created {issuetype} {result.get('key', '?')} in {project_key.strip()}{parent_note}."
+        f"{estimate_note}\n"
         f"Issue ID: {result.get('id', '?')}"
     )
+
+
+async def _handle_create_issue_link(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Create a typed link between two existing issues (Scenario 7 writes).
+
+    Direction contract (mirrors the tool schema): for 'Blocks' the OUTWARD
+    key is the blocking side and the INWARD key is the blocked side.
+    """
+    link_type = arguments.get("link_type", "Blocks")
+    if not isinstance(link_type, str) or not link_type.strip():
+        raise ValueError("'link_type' must be a non-empty string.")
+    inward_raw = arguments.get("inward_issue_key")
+    if not isinstance(inward_raw, str) or not inward_raw.strip():
+        raise ValueError("'inward_issue_key' must be a non-empty string.")
+    outward_raw = arguments.get("outward_issue_key")
+    if not isinstance(outward_raw, str) or not outward_raw.strip():
+        raise ValueError("'outward_issue_key' must be a non-empty string.")
+    inward = _validate_issue_key(inward_raw.strip().upper())
+    outward = _validate_issue_key(outward_raw.strip().upper())
+
+    result = await client.create_issue_link(link_type.strip(), inward, outward)
+    link_id = str(result.get("id", "") or "")
+    if link_type.strip() == "Blocks":
+        summary = f"{outward} blocks {inward}"
+    else:
+        summary = f"outward={outward}, inward={inward}"
+    message = f"Created {link_type.strip()} link: {summary}."
+    if link_id:
+        message += f" Link id: {link_id}"
+    return message
+
+
+async def _handle_list_jira_fields(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Discovery surface for extra_fields keys (read-only)."""
+    custom_only = _strict_bool(arguments, "custom_only", default=True)
+    search = arguments.get("search")
+    if search is not None and not isinstance(search, str):
+        raise ValueError("'search' must be a string.")
+    fields = await client.list_jira_fields(custom_only=custom_only, search=search)
+    if not fields:
+        if search:
+            return (
+                f"No fields match search='{search}' (custom_only={custom_only}). "
+                "Widen the search needle or drop custom_only."
+            )
+        return "No Jira fields returned."
+    fields_sorted = sorted(fields, key=lambda f: str(f.get("name", "")).lower())
+    cap = 400
+    lines = [f"Jira fields ({len(fields_sorted)}):"]
+    for field in fields_sorted[:cap]:
+        marker = "" if field.get("custom") else " [system]"
+        lines.append(f"- {field.get('id', '?')} — {field.get('name', '?')}{marker}")
+    if len(fields_sorted) > cap:
+        lines.append(f"... and {len(fields_sorted) - cap} more (truncated at {cap} lines).")
+    return "\n".join(lines)
 
 
 async def _handle_add_issue_comment(
@@ -1342,7 +1654,7 @@ async def _handle_list_issue_templates(
     lines = [f"Task templates ({len(registry)}):"]
     for name in sorted(registry):
         tpl = registry[name]
-        title = tpl.title if "{{" not in tpl.title else tpl.title
+        title = tpl.title
         lines.append(
             f"- {name}: title={title!r}, children={len(tpl.tasks)}, "
             f"parent_issuetype={tpl.parent_issuetype}, child_issuetype={tpl.child_issuetype}"
@@ -1383,74 +1695,160 @@ async def _handle_create_issue_from_template(
     if not isinstance(user_description, str):
         raise ValueError("'description' must be a string.")
 
+    parent_key_arg = arguments.get("parent_key")
+    if parent_key_arg is not None and (
+        not isinstance(parent_key_arg, str) or not parent_key_arg.strip()
+    ):
+        raise ValueError("'parent_key' must be a non-empty string when provided.")
+    existing_parent_key = (
+        _validate_issue_key(parent_key_arg.strip().upper()) if parent_key_arg else ""
+    )
+    link_children = _strict_bool(arguments, "link_children", default=True)
+    extra_fields_arg = arguments.get("extra_fields")
+    if extra_fields_arg is not None and not isinstance(extra_fields_arg, dict):
+        raise ValueError("'extra_fields' must be an object (Jira field id -> value).")
+
     template = _select_task_template(template_name.strip(), config)
     context = render_context(
         summary.strip(),
         project_key.strip().upper(),
         user_description=user_description,
     )
-    parent_summary, parent_description, children = template.render(context)
+    rendered = template.render(context)
 
-    # Create the parent first; a parent failure aborts the whole call.
-    parent = await client.create_issue(
-        project_key.strip().upper(),
-        parent_summary,
-        description=parent_description,
-        issuetype=template.parent_issuetype,
-    )
-    # A parent response without an issue key counts as a parent failure:
-    # without a key there is nothing to link children to — creating them
-    # would silently orphan the whole subtree, so no child is attempted.
-    parent_key = str(parent.get("key", ""))
-    if not parent_key:
-        # The parent may actually exist in Jira (2xx was returned) — surface
-        # every handle the payload carries so the user can locate and clean
-        # up the orphaned parent instead of guessing.
-        evidence = []
-        if parent.get("id"):
-            evidence.append(f"id={parent['id']}")
-        if parent.get("self"):
-            evidence.append(f"self={parent['self']}")
-        evidence_str = f" ({', '.join(evidence)})" if evidence else ""
-        raise JiraTempoError(
-            "Jira did not return an issue key for the created parent "
-            f"({template.parent_issuetype} {parent_summary!r}){evidence_str} "
-            "— aborting; no children were created. The parent may already "
-            "exist in Jira — check and delete it manually if unwanted."
+    # extra_fields merge LAST-WINS over the template's own fields — for the
+    # parent AND every child (the same override mapping for all).
+    merged_extra = extra_fields_arg or {}
+    parent_fields: dict[str, Any] = {**rendered.parent_fields, **merged_extra}
+    attach_mode = bool(existing_parent_key)
+
+    if existing_parent_key:
+        # Attach mode: the parent already exists and is NOT created — every
+        # child anchors to the given key. Parent-side fields (template
+        # `fields` and extra_fields) cannot reach the parent (no update
+        # tool): they are MERGED onto every child (child fields and
+        # extra_fields win on conflict), and the report says so whenever
+        # such fields are present, so nobody assumes the parent got them.
+        parent_key = existing_parent_key
+        lines = [f"Attaching children to existing parent {parent_key}."]
+        if rendered.parent_fields or merged_extra:
+            lines.append(
+                "(attach mode: parent-side fields applied to children only — "
+                "the parent already exists and is not updated)"
+            )
+    else:
+        # Create the parent first; a parent failure aborts the whole call.
+        parent = await client.create_issue(
+            project_key.strip().upper(),
+            rendered.parent_summary,
+            description=rendered.parent_description,
+            issuetype=template.parent_issuetype,
+            extra_fields=parent_fields or None,
         )
-    lines = [f"Created parent {template.parent_issuetype} {parent_key}."]
+        # A parent response without an issue key counts as a parent failure:
+        # without a key there is nothing to link children to — creating them
+        # would silently orphan the whole subtree, so no child is attempted.
+        parent_key = str(parent.get("key", ""))
+        if not parent_key:
+            # The parent may actually exist in Jira (2xx was returned) — surface
+            # every handle the payload carries so the user can locate and clean
+            # up the orphaned parent instead of guessing.
+            evidence = []
+            if parent.get("id"):
+                evidence.append(f"id={parent['id']}")
+            if parent.get("self"):
+                evidence.append(f"self={parent['self']}")
+            evidence_str = f" ({', '.join(evidence)})" if evidence else ""
+            raise JiraTempoError(
+                "Jira did not return an issue key for the created parent "
+                f"({template.parent_issuetype} {rendered.parent_summary!r}){evidence_str} "
+                "— aborting; no children were created. The parent may already "
+                "exist in Jira — check and delete it manually if unwanted."
+            )
+        lines = [f"Created parent {template.parent_issuetype} {parent_key}."]
 
     # Children are created sequentially in template order. On the first
     # failure: stop, report what was created so far — no rollback, no retry.
-    created: list[str] = []
+    # A failed child->parent LINK is deliberately NOT a child failure: it is
+    # reported inline ('! link failed') and child creation continues, so a
+    # misconfigured link type cannot leave the tree half-created.
+    created: list[tuple[str, str, str, float | None, str | None]] = []
     failed: dict[str, str] = {}
-    for child_summary, child_description in children:
+    for child in rendered.children:
+        if attach_mode:
+            # Attach mode: merge order parent → child → extra (last-wins).
+            # The template parent fields reach the children too (the parent
+            # itself is never created/updated). parent_fields carries
+            # extra_fields BENEATH child.fields, so the trailing merged_extra
+            # layer is NOT redundant — it re-asserts the ratified order
+            # extra > child > parent on a key conflict.
+            merged_child_fields = {**parent_fields, **child.fields, **merged_extra}
+        else:
+            # Create mode: parent fields stay ON the parent — children carry
+            # only their own template fields plus extra_fields (extra wins
+            # over child; no parent-side inheritance).
+            merged_child_fields = {**child.fields, **merged_extra}
         try:
-            child = await client.create_issue(
+            child_created = await client.create_issue(
                 project_key.strip().upper(),
-                child_summary,
-                description=child_description,
+                child.summary,
+                description=child.description,
                 issuetype=template.child_issuetype,
                 parent_key=parent_key,
+                estimate_hours=child.estimate_hours,
+                extra_fields=merged_child_fields or None,
             )
-            child_key = str(child.get("key", ""))
-            created.append(child_key or "?")
+            child_key = str(child_created.get("key", ""))
+            child_id = str(child_created.get("id", ""))
         # Client errors (JiraTempoError — HTTP failures) and template errors
         # (ValueError/yaml.YAMLError — defensive; rendering happened earlier)
         # both count as a child failure: stop, report created-so-far, no rollback.
         except (*TEMPLATE_ERRORS, JiraTempoError) as exc:
-            failed[child_summary] = _user_friendly_error(exc)
+            failed[child.summary] = _user_friendly_error(exc)
             break
+        # A child created WITHOUT a key cannot be linked (no outward handle):
+        # linking would either crash or link the wrong issue — skip it and
+        # report the evidence Jira did return, so the child is locatable.
+        link_error: str | None = None
+        if not child_key:
+            created.append((child_key, child_id, child.summary, child.estimate_hours, None))
+            continue
+        if link_children and template.child_link_type:
+            try:
+                # 'Blocks' direction: child (outward) blocks parent (inward).
+                await client.create_issue_link(
+                    template.child_link_type,
+                    parent_key,
+                    child_key,
+                )
+            except JiraTempoError as exc:
+                link_error = _user_friendly_error(exc)
+        created.append((child_key, child_id, child.summary, child.estimate_hours, link_error))
 
-    lines.append(f"Created children ({len(created)}/{len(children)}):")
-    for child_key in created:
-        lines.append(f"  + {child_key} (created)")
+    lines.append(f"Created children ({len(created)}/{len(rendered.children)}):")
+    for child_key, child_id, child_summary, estimate, link_error in created:
+        if not child_key:
+            lines.append(
+                f"  + ? «{_single_line(child_summary)}» (created, key missing "
+                f"(id={child_id or 'unknown'}) — not linked)"
+            )
+        elif estimate is not None:
+            lines.append(f"  + {child_key} ({format_estimate_hours(float(estimate))}, created)")
+        else:
+            lines.append(f"  + {child_key} (created)")
+        if link_error is not None:
+            lines.append(f"  ! link failed: {link_error}")
     if failed:
         for child_summary, reason in failed.items():
-            lines.append(f"  x {child_summary} (failed: {reason})")
+            lines.append(f"  x {_single_line(child_summary)} (failed: {reason})")
         lines.append(
             "Creation stopped at the first failure — earlier children were "
             "created and are NOT rolled back."
+        )
+    elif any(link_error is not None for _key, _id, _s, _est, link_error in created):
+        lines.append(
+            "All children created, but some links failed — see '! link failed' "
+            "lines above; child creation was not stopped."
         )
     else:
         lines.append("All children created successfully.")
@@ -1507,7 +1905,7 @@ async def _handle_generate_report(
         raise ValueError("'username' must be a non-empty string.")
 
     fmt = arguments.get("format", "txt")
-    include_dropped = bool(arguments.get("include_dropped", False))
+    include_dropped = _strict_bool(arguments, "include_dropped", default=False)
     dropped: list[str] = []
     path = await generate_weekly_report(
         client,
@@ -1578,7 +1976,7 @@ async def _handle_generate_team_report(
         )
 
     fmt = arguments.get("format", "txt")
-    include_dropped = bool(arguments.get("include_dropped", False))
+    include_dropped = _strict_bool(arguments, "include_dropped", default=False)
     result = await generate_team_report(
         client,
         config,
@@ -1708,7 +2106,7 @@ async def _handle_preview_report_template(
     if profile not in ("default", "minimal", "empty"):
         raise ValueError(f"'sample_data' must be one of default, minimal, empty — got {profile!r}.")
 
-    live = bool(arguments.get("live", False))
+    live = _strict_bool(arguments, "live", default=False)
 
     registry = build_registry(config)
     template = registry.get(template_name)
@@ -1856,7 +2254,7 @@ async def _handle_list_issues_by_jql(
     max_results = arguments.get("max_results", 50)
     if not isinstance(max_results, int) or max_results < 1:
         raise ValueError("'max_results' must be a positive integer.")
-    include_description = bool(arguments.get("include_description", False))
+    include_description = _strict_bool(arguments, "include_description", default=False)
 
     issues = await client.search_issues(
         jql, fields=fields, max_results=max_results, include_description=include_description
@@ -1906,7 +2304,7 @@ async def _handle_generate_tasks_report(
             )
     users = [str(u) for u in users]
 
-    active_only = bool(arguments.get("active_only", False))
+    active_only = _strict_bool(arguments, "active_only", default=False)
 
     out_dir = None
     if raw_dir := arguments.get("output_dir"):
@@ -1934,7 +2332,7 @@ async def _handle_health_check(
     exception CLASS name only (error bodies can echo response payloads).
     """
     _reject_unknown_keys(arguments, ("probe_apis",))
-    probe_apis = bool(arguments.get("probe_apis", False))
+    probe_apis = _strict_bool(arguments, "probe_apis", default=False)
 
     mcp_version = "unknown"
     with contextlib.suppress(importlib_metadata.PackageNotFoundError):
@@ -2062,6 +2460,8 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "delete_worklog": _handle_delete_worklog,
     "get_issue": _handle_get_issue,
     "create_issue": _handle_create_issue,
+    "create_issue_link": _handle_create_issue_link,
+    "list_jira_fields": _handle_list_jira_fields,
     "add_issue_comment": _handle_add_issue_comment,
     "list_issue_templates": _handle_list_issue_templates,
     "create_issue_from_template": _handle_create_issue_from_template,
@@ -2140,9 +2540,7 @@ def _build_server(config: Config) -> Server[Any]:
         arguments: dict[str, Any] = dict(params.arguments or {})
         handler = _TOOL_HANDLERS.get(name)
         if handler is None:
-            return CallToolResult(
-                content=[TextContent(type="text", text=f"Unknown tool: {name}")]
-            )
+            return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {name}")])
 
         # Pre-flight tool argument contract validation (addresses #33)
         validation_errors = _validate_tool_arguments(name, arguments)

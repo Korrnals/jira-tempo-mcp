@@ -470,7 +470,9 @@ class TestSpecialistRefresh:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         """Hand-corrupted state (harnesses not a list) must not fail the update."""
-        path = fake_specialist_home / ".local" / "state" / "jira-tempo-mcp" / "specialist-state.json"
+        path = (
+            fake_specialist_home / ".local" / "state" / "jira-tempo-mcp" / "specialist-state.json"
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             json.dumps({"harnesses": None, "specialist_version": "0.5.0"}),

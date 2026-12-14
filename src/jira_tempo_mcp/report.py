@@ -440,7 +440,9 @@ async def generate_weekly_report(
 
     # --- Determine output path ---
     if output_dir is None:
-        output_dir = resolve_report_base_dir(config) / str(monday.year) / _month_ru(monday.month) / "weekly"
+        output_dir = (
+            resolve_report_base_dir(config) / str(monday.year) / _month_ru(monday.month) / "weekly"
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # UX-8: ISO dates in filename for clarity across years.

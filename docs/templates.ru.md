@@ -164,6 +164,7 @@ generate_weekly_report(template="simple")
 class ReportTemplate(Protocol):
     name: str
     description: str
+
     def render(self, worklogs: list[dict], config: Config, **kwargs) -> str: ...
 ```
 
@@ -282,7 +283,7 @@ export REPORT_TEMPLATE_ALLOW_PY=1
 
 | Имя | Описание |
 | --- | --- |
-| `default` | Канонический недельный отчёт Komus/Голихин — шапка `[Голихин Л.С.] Отчет работы за неделю`, пн–пт, группировка по задачам со стабильными секциями. |
+| `default` | Канонический недельный отчёт — шапка `[Author] Отчет работы за неделю`, пн–пт, группировка по задачам со стабильными секциями. |
 | `weekly_summary` | Компактная сводка: всего часов, топ-5 задач, без построчной детализации. |
 | `team_report` | Командный отчёт: секции по пользователям + агрегированная сводка. |
 

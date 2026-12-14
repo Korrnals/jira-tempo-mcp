@@ -5,6 +5,121 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-14
+
+### Added
+
+- **`create_issue_link` tool** — create a typed link between two existing
+  issues (`POST /rest/api/2/issueLink`; default link type `Blocks`).
+  Direction contract: the OUTWARD issue is the blocking side («blocks …»),
+  the INWARD issue is the blocked side («is blocked by …»). Tool count
+  23 → **25**.
+- **`list_jira_fields` tool** — read-only discovery of Jira field
+  definitions (`GET /rest/api/2/field`): `<id> — <name>` lines sorted by
+  name, custom fields only by default (`[system]` marker with
+  `custom_only=false`), output capped at 400 lines with an explicit
+  truncation notice. The discovery surface for `extra_fields` keys.
+- **`create_issue` parameters** — `estimate_hours` (positive hours, lands
+  in the payload as `timetracking.originalEstimate`: `4` → `4h`, `1.5` →
+  `90m`) and `extra_fields` (raw custom-field values merged into the
+  payload `fields` last-wins; keys `^[a-zA-Z][a-zA-Z0-9_.]*$`, values
+  scalars or flat `{"value": ...}` dicts — validated client-side).
+- **`get_issue` parameter** — `include_custom_fields` (default `false`):
+  drops the fields filter and appends a `Custom fields:` section with the
+  issue's non-empty `customfield_*` values.
+- **`list_jira_fields` parameter** — `search` (optional string):
+  case-insensitive substring filter on the field id or name, applied
+  BEFORE the name sort and the 400-line output cap — a target sitting past
+  the cap is still found on instances with hundreds of fields.
+- **`get_issue` output** — with `include_custom_fields=true` the response
+  now also carries an `Estimate:` line rendered from the issue's
+  `timetracking.originalEstimate` (when present) — the read surface for
+  the parent estimate in the task-split flow.
+- **Task-template loader warning** — unknown top-level keys and unknown
+  keys inside `tasks` no longer vanish silently: the loader logs a warning
+  naming them (e.g. a typo'd `estimates_hours`) and keeps loading; legacy
+  files with the removed `project_key` stay warning-free.
+- **Task-template schema** — `estimate_hours` and `fields` on every child,
+  `fields` and `child_link_type` on the parent. All optional with
+  defaults: legacy templates keep loading unchanged. `render()` now
+  returns a `RenderedTemplate` NamedTuple whose `fields` values are raw
+  passthrough (never jinja2-rendered).
+- **Built-in `stand-preparation` template** — every child carries an
+  `estimate_hours` equal to the hour count of its «Сложность» bucket
+  (S/M/L options, 2–32h here). The live discovery confirmed the real
+  `customfield_*` ids on 2026-12-14 and the fields are ACTIVE — and per
+  the owner's public-repo anonymization rule those ids and the
+  org-specific classifier values are NO LONGER shipped: the shipped YAML
+  carries placeholder examples only (`customfield_XXXXX`,
+  `"Example Service"`), every child's `fields` block is empty, and the
+  real values deploy through a user override in `JTM_TEMPLATES_DIR`
+  (never in the repository).
+
+### Changed
+
+- **`create_issue_from_template`** — new parameters: `parent_key` (attach
+  children to an EXISTING parent; no parent is created, the report starts
+  with «Attaching children to existing parent …»), `link_children`
+  (default `true`) and `extra_fields` (merged over the template's fields
+  for the parent AND every child, last-wins). Each created child is linked
+  to the parent with the template's `child_link_type`; a failed link is
+  reported as `! link failed: …` and never stops child creation. Child
+  report lines now carry the estimate: `+ DEVOPS-117 (4h, created)`.
+- **`child_link_type` default changed `Blocks` → `""` (no linking)** —
+  BEHAVIOURAL note for custom templates: a template without an explicit
+  `child_link_type` no longer links its children; the shipped
+  `stand-preparation` template sets `child_link_type: "Blocks"` explicitly,
+  so the built-in flow is unchanged. Custom templates that relied on the
+  old default must add the key explicitly.
+- **Attach-mode honesty** — in `parent_key` mode the template parent fields
+  (template `fields` / `extra_fields`) are merged onto EVERY child
+  (merge order parent → child's own fields → `extra_fields`, last-wins):
+  there is no parent update tool, so those fields reach the children only.
+  When such fields are present the report adds «(attach mode: parent-side
+  fields applied to children only — the parent already exists and is not
+  updated)». This is a behaviour change for attach mode: previously the
+  parent `fields` block was NOT applied to children at all.
+- **Child created without a Jira key** — the handler no longer attempts a
+  link with an empty outward handle; the child renders as
+  `+ ? «<summary>» (created, key missing (id=…) — not linked)` so it stays
+  locatable by its Jira id and recognizable by its summary.
+- **`estimate_hours` validation unified** — one shared validator (moved to
+  `utils`) for the client, the server AND the template layer: real numbers
+  only (bools rejected), finite, > 0, at least one minute (`hours × 60 ≥ 1`)
+  and at most 1,000,000 hours (a huge `10**400` int or a finite `1e308`
+  float — whose minutes conversion would overflow to inf — yield an
+  actionable «too large» error instead of an `OverflowError` leak).
+  Server-side rejections surface as `Invalid input: …` instead of the
+  catch-all API-error text.
+- **`extra_fields` identity keys rejected** — `project`, `issuetype`,
+  `parent` in `extra_fields` fail with an explicit «use the dedicated
+  parameter» error before any HTTP call; content keys (`summary`,
+  `description`, `timetracking`) stay overridable (last-wins).
+- **Duplicate YAML keys rejected** — the task-template loader raises a
+  `ValueError` on duplicate mapping keys (top-level or nested: two
+  `fields:` blocks, a repeated `customfield_...` entry) instead of
+  silently keeping the last one; a duplicated file is skipped from the
+  registry with a warning.
+- **Strict boolean arguments** — `link_children`, `custom_only`,
+  `include_custom_fields`, `include_dropped` (weekly and team generators),
+  `live`, `include_description`, `active_only` and `probe_apis` accept
+  real booleans only: stringy `"false"` / `"true"` values raise
+  `Invalid input` instead of being coerced by truthiness.
+- **Shipped-layer anonymization (owner rule)** — the repository no longer
+  carries org-specific strings in shipped paths: the builtin report
+  template description and docs examples use generic wording, the
+  `default` template description reads «Canonical weekly report — …», and
+  docs examples use `customfield_XXXXX` / `Example Service` placeholders —
+  the classification values and real field ids are not shipped; the
+  per-bucket hour options (S–XL) remain the feature contract.
+  Operator values live outside the repository. Wave-2 purge: the author
+  placeholder in the builtin description reads `[Author]`, remaining
+  personal-name, home-path and 5-digit org issue-key mentions are removed
+  from docs and integration notes, and the anonymity guard now also
+  enforces surname patterns (cyrillic + latin, case-insensitive) and
+  `<KEY>-<5+ digits>` over the shipped template YAML, builtin template
+  modules and both `JTM_AGENT.md` copies (meta-guarded).
+
 ## [0.9.0] — 2026-12-11
 
 ### Added
@@ -254,9 +369,10 @@ so carrier detection never reads the real `~/.vscode`. Suite: 632 OK
   Previously extra keys (e.g. `date_from` on `generate_weekly_report`) were
   silently ignored, masking misconfigured calls.
 - `default` template description now states the canonical output contract
-  («Canonical Komus/Golikhin weekly report — [Голихин Л.С.] Отчет работы за
+  («Canonical weekly report — [Author] Отчет работы за
   неделю, Mon–Fri, issue-grouped with stable sections») and the rule that
   any change to a builtin template's render must update its description.
+  «[Author]» is anonymized post-release; it was originally a personal name.
 
 ## [0.6.4] — 2026-10-02
 

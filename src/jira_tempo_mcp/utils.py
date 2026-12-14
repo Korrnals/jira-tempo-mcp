@@ -5,13 +5,129 @@ Separated from client.py so they can be unit-tested without HTTP mocks.
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime
+from typing import Any
 
 import pytz
 
 _UNITS: dict[str, int] = {"w": 5 * 8 * 3600, "d": 8 * 3600, "h": 3600, "m": 60}
 _DURATION_RE = re.compile(r"(\d+)\s*([wdhm])")
+
+# Custom-fields payload validation (shared by client.extra_fields and the
+# task-template ``fields`` blocks — same wire contract, one validator).
+# Matched with fullmatch(): `$` alone would accept a trailing newline
+# ("customfield_XXXXX\n"), fullmatch never does.
+_EXTRA_FIELD_KEY_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_.]*")
+
+
+def _is_scalar(value: Any) -> bool:
+    """True for JSON-safe scalar values (str/int/float/bool, finite floats)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return False
+    return isinstance(value, (str, int, float, bool))
+
+
+def strict_bool(value: Any, name: str) -> bool:
+    """Read a boolean STRICTLY — no truthiness coercion.
+
+    Stringy ``"true"`` / ``"false"`` values raise ``ValueError`` instead of
+    flipping on non-empty-string truthiness (a coerced ``"false"`` silently
+    changing behaviour is worse than a loud error). ``name`` is the tool
+    parameter name used in the error message.
+    """
+    if not isinstance(value, bool):
+        raise ValueError(f"'{name}' must be a boolean.")
+    return value
+
+
+def validate_estimate_hours(value: Any) -> float:
+    """Validate an hours estimate for issue time tracking.
+
+    Contract: a real number (``bool`` rejected explicitly — it subclasses
+    ``int``), convertible to ``float`` without overflow, finite, strictly
+    positive, at least one minute (``hours * 60 >= 1``) and at most one
+    million hours (sanitary upper bound — no real estimate is larger, and
+    the bound keeps ``hours * 60`` from overflowing to ``inf`` for huge
+    finite inputs like ``1e308``). Returns the value as ``float``. Raises
+    ``ValueError`` otherwise — the caller decides how to surface it (the
+    MCP server wraps it into ``Invalid input: …``, the client into
+    ``JiraTempoError``).
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("estimate_hours must be a positive number of hours.")
+    try:
+        hours = float(value)
+    except OverflowError as exc:
+        raise ValueError("estimate_hours is too large.") from exc
+    if not math.isfinite(hours) or hours <= 0:
+        raise ValueError("estimate_hours must be a positive, finite number of hours.")
+    if hours > 1_000_000:
+        raise ValueError("estimate_hours is too large (maximum is 1000000 hours).")
+    if hours * 60 < 1:
+        raise ValueError("estimate_hours: the minimum estimate is 1 minute.")
+    return hours
+
+
+def format_estimate_hours(hours: float) -> str:
+    """Format hours as a Jira ``originalEstimate`` string.
+
+    Whole hours render as ``"4h"``; fractional hours render as total minutes
+    (``1.5`` -> ``"90m"``) — a single Jira time-unit ([w|d|h|m]) with no
+    mixed-unit forms. Deliberately NOT ``format_seconds_to_human``: that one
+    renders human-friendly combined units for REPORT display, this renders a
+    single-unit value for the API payload (different semantics). No
+    validation here — callers validate with :func:`validate_estimate_hours`
+    first.
+    """
+    if hours.is_integer():
+        return f"{int(hours)}h"
+    return f"{round(hours * 60)}m"
+
+
+def validate_extra_fields(extra_fields: dict[str, Any]) -> dict[str, Any]:
+    """Validate a raw custom-fields mapping for Jira issue-create payloads.
+
+    Keys must match ``^[a-zA-Z][a-zA-Z0-9_.]*$`` (the Jira field-id/name
+    shape, e.g. ``customfield_XXXXX``). Values must be scalars or FLAT dicts
+    of scalars (``{"value": ...}`` / ``{"name": ...}`` — the shapes Jira REST
+    v2 expects for select-type custom fields). Lists, ``None``, nested dicts
+    and non-finite floats are rejected: Jira would answer 400 with a body
+    that is painful to map back to the offending key, so the rejection
+    happens client-side with an actionable message instead.
+
+    Returns the validated mapping unchanged (same objects, no copies) so the
+    caller can merge it straight into the payload. Raises ``ValueError``
+    naming the first offending key/value.
+    """
+    if not isinstance(extra_fields, dict):
+        raise ValueError(f"extra_fields must be a dict, got {type(extra_fields).__name__}.")
+    for key, value in extra_fields.items():
+        if not isinstance(key, str) or not _EXTRA_FIELD_KEY_RE.fullmatch(key):
+            raise ValueError(
+                f"extra_fields key {key!r} is invalid: keys must match "
+                "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_XXXXX)."
+            )
+        if isinstance(value, dict):
+            if not value:
+                raise ValueError(f"extra_fields[{key!r}] must be a non-empty flat dict.")
+            for inner_key, inner_value in value.items():
+                if not isinstance(inner_key, str) or not inner_key:
+                    raise ValueError(
+                        f"extra_fields[{key!r}] has a non-string inner key {inner_key!r}."
+                    )
+                if not _is_scalar(inner_value):
+                    raise ValueError(
+                        f"extra_fields[{key!r}][{inner_key!r}] must be a scalar; "
+                        f"got {type(inner_value).__name__}."
+                    )
+        elif not _is_scalar(value):
+            raise ValueError(
+                f"extra_fields[{key!r}] must be a scalar or a flat dict of "
+                f'scalars (e.g. {{"value": ...}}); got {type(value).__name__}.'
+            )
+    return extra_fields
 
 
 def parse_duration_to_seconds(time_spent: str) -> int:
@@ -75,12 +191,14 @@ def format_seconds_to_human(seconds: int) -> str:
 
 # Regex for validating Jira issue keys (m10). Shared by the single
 # create_worklog and the batch create_worklogs (P7) — one source of truth.
-ISSUE_KEY_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")
+# Matched with fullmatch(): a `$` anchor would let a trailing newline slip
+# through (`re.match(r"...\d+$", "DEVOPS-100\n")` matches).
+ISSUE_KEY_RE = re.compile(r"[A-Z][A-Z0-9]+-\d+")
 
 
 def validate_issue_key(key: str) -> str:
     """Validate Jira issue key format. Raises ValueError if invalid."""
-    if not ISSUE_KEY_RE.match(key):
+    if not ISSUE_KEY_RE.fullmatch(key):
         raise ValueError(
             f"Invalid issue key {key!r}. Expected format: PROJECT-NUMBER (e.g. PROJECT-100)."
         )
@@ -121,3 +239,24 @@ def iso_now(timezone: str) -> str:
     """Return current ISO 8601 datetime string with timezone offset."""
     tz = pytz.timezone(timezone)
     return datetime.now(tz).isoformat(timespec="seconds")
+
+
+def extract_issue_key(worklog: dict[str, Any]) -> str:
+    """Issue key from a raw Tempo worklog dict: ``issueKey`` first, then
+    ``issue.key`` (nested dict), ``"?"`` when both are absent.
+
+    Single source of the fallback chain shared by the ``list_worklogs`` row
+    rendering and the aggregates — the two surfaces must always agree.
+    """
+    key = worklog.get("issueKey")
+    if key:
+        return str(key)
+    issue = worklog.get("issue")
+    return str(issue.get("key", "?")) if isinstance(issue, dict) else "?"
+
+
+def extract_started(worklog: dict[str, Any]) -> str:
+    """Started timestamp from a raw Tempo worklog dict: ``started`` first,
+    ``startDate`` as the fallback, ``""`` when both are absent. Same
+    single-source contract as :func:`extract_issue_key`."""
+    return str(worklog.get("started") or worklog.get("startDate") or "")

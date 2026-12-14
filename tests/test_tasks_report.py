@@ -246,11 +246,11 @@ class TestIndividualReport:
 class TestGroupReport:
     async def test_group_active_only(self, tmp_path: Path) -> None:
         user_tasks = {
-            "golikhin": [
+            "jdoe": [
                 _make_task("DEVOPS-1", "Active G1", "В работе", "In Progress"),
                 _make_task("DEVOPS-2", "Done G1", "Готово", "Done"),
             ],
-            "poperech": [
+            "user2": [
                 _make_task("DEVOPS-3", "Active P1", "В работе", "In Progress"),
                 _make_task("DEVOPS-4", "Active P2", "Открыта", "To Do"),
             ],
@@ -258,13 +258,13 @@ class TestGroupReport:
         config = _make_config()
         mock_client = _make_mock_client(
             user_tasks,
-            {"golikhin": "Голихин Леонид", "poperech": "Попереч Иван"},
+            {"jdoe": "John Doe", "user2": "Jane Smith"},
         )
 
         result = await generate_tasks_report(
             cast(JiraTempoClient, mock_client),
             config,
-            users=["golikhin", "poperech"],
+            users=["jdoe", "user2"],
             output_dir=tmp_path,
             fmt="txt",
         )
@@ -273,8 +273,8 @@ class TestGroupReport:
         assert result.total_tasks == 2
         content = result.file_path.read_text(encoding="utf-8")
         assert "Отчёт по активным задачам команды" in content
-        assert "Голихин Леонид" in content
-        assert "Попереч Иван" in content
+        assert "John Doe" in content
+        assert "Jane Smith" in content
         # Done task should NOT appear.
         assert "Done G1" not in content
         # Active tasks present.
@@ -396,24 +396,24 @@ class TestMarkdownIndividualReport:
 class TestMarkdownGroupReport:
     async def test_group_md_format(self, tmp_path: Path) -> None:
         user_tasks = {
-            "golikhin": [
+            "jdoe": [
                 _make_task("DEVOPS-1", "Active G1", "В работе", "In Progress"),
                 _make_task("DEVOPS-2", "Done G1", "Готово", "Done"),
             ],
-            "poperech": [
+            "user2": [
                 _make_task("DEVOPS-3", "Active P1", "В работе", "In Progress"),
             ],
         }
         config = _make_config()
         mock_client = _make_mock_client(
             user_tasks,
-            {"golikhin": "Голихин Леонид", "poperech": "Попереч Иван"},
+            {"jdoe": "John Doe", "user2": "Jane Smith"},
         )
 
         result = await generate_tasks_report(
             cast(JiraTempoClient, mock_client),
             config,
-            users=["golikhin", "poperech"],
+            users=["jdoe", "user2"],
             output_dir=tmp_path,
             fmt="md",
         )
@@ -422,8 +422,8 @@ class TestMarkdownGroupReport:
         content = result.file_path.read_text(encoding="utf-8")
         assert "# Отчёт по активным задачам команды" in content
         assert "👥 Пользователи:" in content
-        assert "## Голихин Леонид" in content
-        assert "## Попереч Иван" in content
+        assert "## John Doe" in content
+        assert "## Jane Smith" in content
         assert "### 🔄" in content  # In Progress emoji
         assert "## 📊 Сводка" in content
         assert "**Всего**" in content

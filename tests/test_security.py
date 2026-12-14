@@ -118,8 +118,9 @@ async def test_request_5xx_raises_when_no_retry() -> None:
     client = _client_with_transport(handler, http_max_retries=0)
     try:
         with pytest.raises(JiraTempoError) as exc_info:
-            await client._request("GET", "https://jira.test.example/rest/api/2/myself",
-                                  client._jira_headers())
+            await client._request(
+                "GET", "https://jira.test.example/rest/api/2/myself", client._jira_headers()
+            )
     finally:
         await client.aclose()
     assert exc_info.value.status_code == 503
@@ -288,7 +289,8 @@ def test_py_template_warning_logged(tmp_path: Path, caplog: Any) -> None:
     assert any(t.name == "evil" for t in templates)
     # The code-execution warning was emitted.
     assert any(
-        "executes arbitrary code" in rec.getMessage() or "ensure this file is trusted" in rec.getMessage()
+        "executes arbitrary code" in rec.getMessage()
+        or "ensure this file is trusted" in rec.getMessage()
         for rec in caplog.records
     ), "expected code-execution warning for .py template"
 

@@ -58,8 +58,8 @@ class TestWeekStatusText:
             _wl(19, 7 * 3600 + 1800),  # Fri 7h 30m
             _wl(20, 2 * 3600),  # Sat — outside render window
         ]
-        text = week_status_text(worklogs, target=TARGET_DATE, username="golikhin")
-        assert "Week status for golikhin — 2026-06-15 .. 2026-06-21" in text
+        text = week_status_text(worklogs, target=TARGET_DATE, username="jdoe")
+        assert "Week status for jdoe — 2026-06-15 .. 2026-06-21" in text
         assert "Norm: 40h (expected_hours)" in text
         assert "- Mon 15.06: 8h\n" in text  # exactly 8h — no overtime flag
         assert "- Tue 16.06: 9h [overtime >8h]" in text
@@ -75,9 +75,7 @@ class TestWeekStatusText:
 
     def test_norm_parameter_changes_the_check(self) -> None:
         worklogs = [_wl(15, 25 * 3600)]  # Mon 25h (also overtime)
-        text = week_status_text(
-            worklogs, target=TARGET_DATE, username="u", expected_hours=20
-        )
+        text = week_status_text(worklogs, target=TARGET_DATE, username="u", expected_hours=20)
         assert "Norm: 20h (expected_hours)" in text
         assert "Norm check: 25h of 20h — 5h over norm" in text
         assert "- Mon 15.06: 25h [overtime >8h]" in text
@@ -90,7 +88,10 @@ class TestWeekStatusText:
     def test_empty_week(self) -> None:
         text = week_status_text([], target=TARGET_DATE, username="u")
         assert text.count("no entries") == 7
-        assert "Days without entries (render window): Mon 15.06, Tue 16.06, Wed 17.06, Thu 18.06, Fri 19.06" in text
+        assert (
+            "Days without entries (render window): Mon 15.06, Tue 16.06, Wed 17.06, Thu 18.06, Fri 19.06"
+            in text
+        )
         assert "Norm check: 0h of 40h — 40h remaining" in text
 
     def test_out_of_window_worklogs_ignored(self) -> None:
@@ -126,11 +127,11 @@ class TestWeekStatusHandler:
     async def test_username_override(self) -> None:
         client = _mock_client([])
         await _handle_week_status(
-            {"username": "golikhin", "target_date": "2026-06-17"},
+            {"username": "jdoe", "target_date": "2026-06-17"},
             _make_config(),
             cast(JiraTempoClient, client),
         )
-        client.find_worker_key.assert_awaited_once_with("golikhin")
+        client.find_worker_key.assert_awaited_once_with("jdoe")
 
     async def test_expected_hours_forwarded(self) -> None:
         client = _mock_client([])

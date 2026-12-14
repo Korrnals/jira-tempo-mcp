@@ -48,7 +48,9 @@ def _make_config(**overrides: Any) -> Config:
     return Config(**defaults)
 
 
-def _wl(key: str | None, seconds: int, day: int, comment: str = "", author: str = "wk-a") -> dict[str, Any]:
+def _wl(
+    key: str | None, seconds: int, day: int, comment: str = "", author: str = "wk-a"
+) -> dict[str, Any]:
     wl: dict[str, Any] = {
         "issueKey": key,
         "timeSpentSeconds": seconds,
@@ -61,7 +63,7 @@ def _wl(key: str | None, seconds: int, day: int, comment: str = "", author: str 
 
 
 _WEEKLY = [
-    _wl("PROJECT-100", 7200, 15, "Подготовка стенда"),
+    _wl("PROJECT-100", 7200, 15, "Настройка окружения"),
     # Multi-line comments with the title echo INSIDE — a single-line
     # all-echo comment hits the never-orphan-hours fallback (the line stays
     # in the render, nothing hidden) and is therefore never counted.

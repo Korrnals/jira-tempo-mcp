@@ -18,15 +18,26 @@ Templates are YAML files. The file below shows every supported field:
 ```yaml
 name: stand-preparation          # slug, unique in the registry: ^[a-z0-9][a-z0-9_-]*$
 title: "{{ summary }}"           # parent summary, jinja2-rendered
-description: >-                  # parent description, jinja2-rendered;
-  Подготовка нового стенда.{%- if user_description %} Контекст:  # empty -> duplicates the rendered title
+# NOTE: an empty description duplicates the rendered title. Keep comments
+# OUTSIDE block scalars — a "#" line inside a ">-" block is scalar TEXT.
+description: >-                  # parent description, jinja2-rendered
+  Подготовка нового стенда.{%- if user_description %} Контекст:
   {{ user_description }}.{% endif %}
 parent_issuetype: Task           # parent issue type (default Task)
 child_issuetype: Sub-task        # child issue type (default Sub-task)
+child_link_type: "Blocks"        # link type child -> parent ("" disables linking — and "" is the DEFAULT;
+                                 # linking happens only when the template sets it explicitly)
+fields:                          # parent custom fields — RAW passthrough (never jinja2-rendered)
+  customfield_XXXXX:             # example id — discover real ids with list_jira_fields
+    value: "Example Service"
 tasks:                           # ordered child subtasks (at least one)
   - tag: "[terraform]"           # optional prefix rendered before the summary
     summary: "Подготовить IaC-манифесты для нового стенда"  # jinja2-rendered
     description: "Создать и проверить Terraform-манифесты для ландшафта «{{ summary }}»."
+    estimate_hours: 32           # positive hours -> child timetracking.originalEstimate "32h"
+    fields:                      # child custom fields — same raw passthrough contract
+      customfield_XXXXX:
+        value: "L (32 часа)"
   - summary: "Прогнать smoke-тесты на стенде"  # no description -> duplicates the summary
 ```
 
@@ -39,6 +50,17 @@ tasks:                           # ordered child subtasks (at least one)
 | `tasks` | Required, at least one child; each child requires a non-empty `summary` |
 | `tag` | Optional, single line (no newlines) |
 | `parent_issuetype` / `child_issuetype` | Optional; default `Task` / `Sub-task` |
+| `child_link_type` | Optional link type name from child to parent; default is EMPTY — children are NOT linked unless the template sets a non-empty name (the shipped `stand-preparation` sets `Blocks`) |
+| `estimate_hours` (child) | Optional; must be a positive, finite number — ≥ 1 minute, ≤ 1,000,000 hours; no bools/numeric strings. Rendered into the child payload as `timetracking.originalEstimate` (whole hours `4` → `4h`, fractional `1.5` → `90m`) |
+| `fields` (parent and child) | Optional dict; keys match `^[a-zA-Z][a-zA-Z0-9_.]*$` (Jira field ids, e.g. `customfield_XXXXX`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). Lists, `None`, nested dicts rejected. Values are **raw passthrough — never jinja2-rendered** |
+
+All new keys are optional with defaults: a legacy template without
+`estimate_hours` / `fields` / `child_link_type` keeps loading unchanged
+(estimate `None`, fields `{}`, link type empty — no links).
+
+Unknown top-level keys and unknown keys inside `tasks` do NOT fail the
+load: the loader logs a warning naming the keys and continues (legacy
+files carrying the removed `project_key` keep working without noise).
 
 A legacy `project_key` field in a template file is **ignored** — the field
 was removed from the schema because the target project is always provided
@@ -124,8 +146,50 @@ tasks:
 ```
 
 3. Result: parent `Task DEVOPS-200` ("Deploy release 1.4 to staging", the
-rendered description) plus three sequential `Sub-task` children linked to
-it, in template order.
+rendered description) plus three sequential `Sub-task` children, in
+template order. Add `child_link_type: "Blocks"` to the template if the
+children should link to the parent (linking is opt-in by default).
+
+---
+
+## 🔗 Existing-parent mode and call-time overrides
+
+`create_issue_from_template` accepts three call-time knobs on top of the
+template:
+
+- **`parent_key`** — attach mode. When set (e.g. `DEVOPS-100`), the children
+  attach to the EXISTING parent and no parent issue is created; the report
+  starts with `Attaching children to existing parent DEVOPS-100.` There is
+  no parent update tool: parent-side fields (template `fields` and
+  `extra_fields`) are merged onto EVERY child in this mode (child fields
+  and `extra_fields` win on conflict), and the report says so explicitly
+  whenever such fields are present
+  (`(attach mode: parent-side fields applied to children only — …)`).
+- **`link_children`** (default `true`) — create the `child_link_type` link
+  from every created child to the parent. A failed link is reported as
+  `! link failed: <reason>` and never stops child creation. `false` skips
+  linking entirely; a template-level `child_link_type: ""` (the schema
+  default) does the same.
+- **`extra_fields`** — raw custom fields merged OVER the template's own
+  `fields` for the parent AND every child (last-wins). Same key/value
+  contract as in the table above. In attach mode they are merged onto every
+  child together with the template parent fields (see `parent_key`).
+
+### Field inheritance (parent vs children)
+
+Children created from a template receive ONLY the custom fields the
+template explicitly assigns to them — in the shipped `stand-preparation`
+template that is just the per-child «Сложность» bucket mapping (deployed by
+the operator's override; the shipped file is anonymized). In the default
+create mode the parent's `fields` block is NOT copied onto children. In
+attach mode (`parent_key` set) the template parent fields are merged onto
+every child (child fields and `extra_fields` win on conflict) — the parent
+already exists and is never updated. To classify the children with
+the same project fields as the parent in create mode, pass them in
+`extra_fields`: the mapping applies to the parent and to every child
+(last-wins over the template's own fields).
+Note that inherited select values read back from `get_issue` are flattened
+to plain text — pass them back wrapped in `{"value": "<text>"}`.
 
 ---
 
@@ -133,4 +197,6 @@ it, in template order.
 
 - [API reference — `create_issue_from_template`](api.md#-create_issue_from_template)
 - [API reference — `list_issue_templates`](api.md#-list_issue_templates)
+- [API reference — `create_issue_link`](api.md#-create_issue_link)
+- [API reference — `list_jira_fields`](api.md#-list_jira_fields)
 - [Custom report templates](templates.md) (a separate, report-side system)

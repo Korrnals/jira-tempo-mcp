@@ -49,22 +49,25 @@ class TestListReportTemplatesKind:
 
     async def test_output_contains_builtin_kind(self) -> None:
         config = _make_config()
-        result = await _handle_list_report_templates({}, config, cast(JiraTempoClient, _make_mock_client()))
+        result = await _handle_list_report_templates(
+            {}, config, cast(JiraTempoClient, _make_mock_client())
+        )
         assert "(builtin" in result
 
     async def test_output_contains_engine_python(self) -> None:
         config = _make_config()
-        result = await _handle_list_report_templates({}, config, cast(JiraTempoClient, _make_mock_client()))
+        result = await _handle_list_report_templates(
+            {}, config, cast(JiraTempoClient, _make_mock_client())
+        )
         assert "Python" in result
 
     async def test_each_template_has_provenance(self) -> None:
         config = _make_config()
-        result = await _handle_list_report_templates({}, config, cast(JiraTempoClient, _make_mock_client()))
+        result = await _handle_list_report_templates(
+            {}, config, cast(JiraTempoClient, _make_mock_client())
+        )
         # Every non-header, non-empty line should carry a (kind, engine) pair.
-        body_lines = [
-            line for line in result.splitlines()
-            if line.startswith("- ")
-        ]
+        body_lines = [line for line in result.splitlines() if line.startswith("- ")]
         assert body_lines, "expected at least one template line"
         for line in body_lines:
             assert "(" in line and ", " in line and ")" in line, (
@@ -86,17 +89,25 @@ class TestDefaultTemplateCanonicalDescription:
 
     async def test_list_templates_shows_canonical_description(self) -> None:
         config = _make_config()
-        result = await _handle_list_report_templates({}, config, cast(JiraTempoClient, _make_mock_client()))
+        result = await _handle_list_report_templates(
+            {}, config, cast(JiraTempoClient, _make_mock_client())
+        )
         assert (
-            "Canonical Komus/Golikhin weekly report — [Голихин Л.С.] Отчет работы "
+            "Canonical weekly report — [Author] Отчет работы "
             "за неделю, Mon–Fri, issue-grouped with stable sections" in result
         )
 
     async def test_default_template_description_attribute(self) -> None:
         from jira_tempo_mcp.templates.builtin.default import DefaultTemplate
 
-        assert DefaultTemplate.description.startswith("Canonical Komus/Golikhin weekly report")
+        assert DefaultTemplate.description.startswith("Canonical weekly report")
         assert "Mon–Fri" in DefaultTemplate.description
+        # Anonymity guard (owner rule): the shipped description names no org
+        # and no person.
+        lowered = DefaultTemplate.description.lower()
+        assert "komus" not in lowered
+        assert "голихин" not in lowered
+        assert "golikhin" not in lowered
 
 
 # --- preview_report_template ---

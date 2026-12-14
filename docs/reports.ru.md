@@ -228,6 +228,7 @@ class MyTemplate:
     def render(self, worklogs, config, **kwargs):
         return f"Получено {len(worklogs)} worklog'ов"
 
+
 TEMPLATE = MyTemplate()
 ```
 

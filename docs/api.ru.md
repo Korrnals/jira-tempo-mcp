@@ -1,6 +1,6 @@
 # 🌐 API — MCP-инструменты
 
-Сервер открывает 23 инструмента через Model Context Protocol. Каждый
+Сервер открывает 25 инструментов через Model Context Protocol. Каждый
 инструмент определён в `src/jira_tempo_mcp/server.py` и диспетчеризуется
 через таблицу (`_TOOL_HANDLERS`).
 
@@ -15,11 +15,13 @@
 | [`create_worklog`](#-create_worklog) | Worklog'и | Учесть время на задаче Jira |
 | [`create_worklogs`](#-create_worklogs) | Worklog'и | Учесть время пакетно — до 20 worklog'ов за вызов (запись) |
 | [`delete_worklog`](#-delete_worklog) | Worklog'и | Удалить worklog по ID |
-| [`get_issue`](#-get_issue) | Задачи | Получить метаданные задачи Jira (9 полей, включая описание) |
-| [`create_issue`](#-create_issue) | Задачи | Создать новую задачу в проекте (в том числе подзадачу) |
+| [`get_issue`](#-get_issue) | Задачи | Получить метаданные задачи Jira (9 полей, включая описание; кастомные поля — опционально) |
+| [`create_issue`](#-create_issue) | Задачи | Создать новую задачу (в том числе подзадачу) с оценкой и кастомными полями |
+| [`create_issue_link`](#-create_issue_link) | Задачи | Создать типизированную ссылку между двумя задачами (запись; по умолчанию `Blocks`) |
+| [`list_jira_fields`](#-list_jira_fields) | Задачи | Список определений полей Jira (чтение; по умолчанию только кастомные) |
 | [`add_issue_comment`](#-add_issue_comment) | Задачи | Добавить комментарий к существующей задаче |
-| [`list_issue_templates`](#-list_issue_templates) | Задачи | Показать доступные шаблоны задач (встроенные + пользовательские) |
-| [`create_issue_from_template`](#-create_issue_from_template) | Задачи | Создать родительскую задачу и дочерние подзадачи из шаблона задач |
+| [`list_issue_templates`](#-list_issue_templates) | Задачи | Список доступных шаблонов задач (встроенные + пользовательские) |
+| [`create_issue_from_template`](#-create_issue_from_template) | Задачи | Создать родительскую задачу и дочерние подзадачи из шаблона (или привязать детей к существующему родителю) |
 | [`list_favorite_issues`](#-list_favorite_issues) | Задачи | Список избранных задач текущего пользователя |
 | [`list_issues_by_jql`](#-list_issues_by_jql) | Задачи | Поиск задач через JQL-запрос |
 | [`get_current_user`](#-get_current_user) | Пользователи | Данные аутентифицированного пользователя |
@@ -144,7 +146,7 @@ Worklog 12345:
 | `comment` | string | нет | Опциональный комментарий к worklog'у |
 | `date_started` | string | нет | Дата в формате `YYYY-MM-DD` (напр. `2026-06-19`). Полные ISO datetime также принимаются и нормализуются до даты. По умолч. сегодня. |
 | `author_account_id` | string | нет | Опциональный Tempo worker key. По умолч. владелец токена. |
-| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Специализация_": "Devops", "_Форматработы_": "Удаленно"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. |
+| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. |
 
 > 💡 **Совет:** Единицы длительности: `w` (неделя = 5d), `d` (день = 8h), `h` (час), `m` (минута).
 
@@ -158,7 +160,7 @@ Worklog 12345:
     "time_spent": "1h 30m",
     "comment": "Implemented login flow",
     "date_started": "2026-06-19",
-    "attributes": { "_Специализация_": "Devops", "_Форматработы_": "Удаленно" }
+    "attributes": { "_Attribute A_": "Devops", "_Attribute B_": "Удаленно" }
   }
 }
 ```
@@ -175,8 +177,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Специализация: Devops
-    Форматработы: Удаленно
+    Attribute A: Devops
+    Attribute B: Удаленно
 ```
 
 ---
@@ -290,20 +292,26 @@ Deleted worklog 12345.
 ## 📋 `get_issue`
 
 Получить метаданные задачи Jira: summary, описание, статус, проект,
-приоритет, исполнителя, срок, тип задачи и компоненты (9 полей).
+приоритет, исполнителя, срок, тип задачи и компоненты (9 полей). С
+`include_custom_fields=true` запрос убирает фильтр полей (Jira отдаёт все
+поля), а ответ дополняется строкой `Estimate:` (значение
+`timetracking.originalEstimate`, когда есть) и секцией `Custom fields:` с
+непустыми значениями `customfield_*` — поверхность discovery для ключей
+`extra_fields`.
 
 **Параметры:**
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
 | `issue_key` | string | да | Ключ задачи Jira (напр. `PROJECT-100`) |
+| `include_custom_fields` | boolean | нет | Вернуть также кастомные поля (`customfield_*`). По умолчанию `false` (компактные 9 полей). |
 
 **Пример вызова:**
 
 ```json
 {
   "name": "get_issue",
-  "arguments": { "issue_key": "PROJECT-100" }
+  "arguments": { "issue_key": "PROJECT-100", "include_custom_fields": true }
 }
 ```
 
@@ -314,19 +322,30 @@ PROJECT-100: Implement login flow
 Status: In Progress
 Project: Web Platform
 Priority: High
-Assignee: Ivan Golikhin
+Assignee: John Doe
 Due date: 2026-06-20
 Issue type: Task
 Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
+Estimate: 32h
+Custom fields:
+  customfield_XXXXX: L (32 часа)
+  customfield_YYYYY: Example Service (portal, example.com)
 ```
+
+Строка `Estimate:` появляется только при `include_custom_fields=true` и
+только когда у задачи есть оценка трудозатрат. Пустые значения кастомных
+полей (`None`, `""`, `[]`, `{}`) пропускаются. Dict-значения
+разворачиваются в их `value` или `name` (формы Jira для select-полей);
+остальное рендерится компактным JSON.
 
 ---
 
 ## 🆕 `create_issue`
 
-Создать новую задачу Jira в проекте. Опционально задаётся тип задачи и
-ключ родительской задачи (для подзадач или связи с эпиком). Соответствует
+Создать новую задачу Jira в проекте. Опционально задаются тип задачи,
+ключ родительской задачи (для подзадач или связи с эпиком), оценка
+трудозатрат и сырые значения кастомных полей. Соответствует
 `POST /rest/api/2/issue`.
 
 **Параметры:**
@@ -338,6 +357,8 @@ Description: Login fails for LDAP users after session timeout.
 | `description` | string | нет | Описание задачи. По умолчанию пустое. |
 | `issuetype` | string | нет | Тип задачи (напр. `Task`, `Sub-task`). По умолчанию `Task`. |
 | `parent_key` | string | нет | Ключ родительской задачи (напр. `DEVOPS-100`) для подзадач или связи с эпиком. Если задан, в payload добавляется поле `parent`. |
+| `estimate_hours` | number | нет | Положительная оценка в часах для `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Отвергается на клиенте, если это не настоящее число (bool отвергается), не конечное, не > 0, меньше одной минуты (`hours × 60 ≥ 1`) или больше 1 000 000 часов. |
+| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые в payload `fields` последними (last-wins поверх базовых ключей). Ключи — id полей Jira по маске `^[a-zA-Z][a-zA-Z0-9_.]*$` (напр. `customfield_XXXXX`); значения — скаляры или плоские dict из скаляров (`{"value": ...}` / `{"name": ...}`). Identity-ключи `project` / `issuetype` / `parent` отвергаются — используйте отведённые им параметры (контентные ключи вроде `summary` остаются переопределяемыми). id открываются через [`list_jira_fields`](#-list_jira_fields). |
 
 **Пример вызова:**
 
@@ -348,7 +369,9 @@ Description: Login fails for LDAP users after session timeout.
     "project_key": "DEVOPS",
     "summary": "Починить нестабильный интеграционный тест",
     "description": "Сьют случайно падает на CI.",
-    "issuetype": "Task"
+    "issuetype": "Task",
+    "estimate_hours": 16,
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
   }
 }
 ```
@@ -356,7 +379,7 @@ Description: Login fails for LDAP users after session timeout.
 **Возвращает:**
 
 ```text
-Created Task DEVOPS-200 in DEVOPS.
+Created Task DEVOPS-200 in DEVOPS. Estimate: 16h.
 Issue ID: 10001
 ```
 
@@ -366,6 +389,83 @@ Issue ID: 10001
 Created Sub-task DEVOPS-201 in DEVOPS (parent DEVOPS-100).
 Issue ID: 10002
 ```
+
+---
+
+## 🔗 `create_issue_link`
+
+Создать типизированную ссылку между двумя существующими задачами.
+Соответствует `POST /rest/api/2/issueLink`. Для `Blocks` (тип по умолчанию)
+направление важно: задача **outward** — блокирующая («blocks …»), задача
+**inward** — блокируемая («is blocked by …»).
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `link_type` | string | нет | Имя типа ссылки точно как настроено в Jira. По умолчанию `Blocks`. |
+| `inward_issue_key` | string | да | Сторона INWARD. Для `Blocks`: блокируемая задача (напр. родитель). |
+| `outward_issue_key` | string | да | Сторона OUTWARD. Для `Blocks`: блокирующая задача (напр. дочерняя подзадача). |
+
+Оба ключа валидируются как ключи задач Jira и приводятся к верхнему
+регистру (та же нормализация, что у `parent_key`).
+
+**Пример вызова:**
+
+```json
+{
+  "name": "create_issue_link",
+  "arguments": {
+    "inward_issue_key": "DEVOPS-100",
+    "outward_issue_key": "DEVOPS-201"
+  }
+}
+```
+
+**Возвращает:**
+
+```text
+Created Blocks link: DEVOPS-201 blocks DEVOPS-100.
+```
+
+Jira отвечает 201 с пустым телом, поэтому id ссылки в тексте ответа нет.
+Запись НЕ ретраится и НЕ откатывается.
+
+---
+
+## 🧾 `list_jira_fields`
+
+Список определений полей Jira (read-only discovery). Соответствует
+`GET /rest/api/2/field`. Возвращает строки `<id> — <name>`, отсортированные
+по имени — поверхность discovery для ключей `extra_fields` перед созданием
+задач.
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `custom_only` | boolean | нет | Только кастомные поля (`customfield_*`). По умолчанию `true`. С `false` выводятся и системные, с пометкой `[system]`. |
+| `search` | string | нет | Необязательный регистронезависимый подстрочный фильтр по id или имени поля (напр. `Сложность` или `customfield_101`). Применяется ДО сортировки и лимита в 400 строк — цель за лимитом всё равно находится. |
+
+**Пример вызова:**
+
+```json
+{
+  "name": "list_jira_fields",
+  "arguments": { "custom_only": true, "search": "Сложность" }
+}
+```
+
+**Возвращает:**
+
+```text
+Jira fields (1):
+- customfield_XXXXX — Сложность
+```
+
+Без `search` вывод покрывает все подходящие поля (без фильтра:
+`Jira fields (2):` с обеими строками выше) и ограничен 400 строками
+с явной пометкой об усечении.
 
 ---
 
@@ -433,13 +533,27 @@ Task templates (1):
 
 Создать родительскую задачу Jira и её дочерние подзадачи из шаблона задач.
 Родитель создаётся первым; дочерние создаются **последовательно** в порядке
-из шаблона, каждая связана с родителем. При первой ошибке дочерней задачи
-создание **останавливается**, и отчёт перечисляет созданное на текущий
-момент — ранее созданные задачи НЕ откатываются. Ошибка родителя прерывает
-весь вызов до первой дочерней задачи.
+из шаблона; каждая связывается с родителем, только если в шаблоне задан
+непустой `child_link_type` (по умолчанию в схеме пусто — без связей;
+поставляемый `stand-preparation` задаёт `Blocks`: ребёнок блокирует
+родителя). При первой ошибке дочерней задачи создание **останавливается**,
+и отчёт перечисляет созданное на текущий момент — ранее созданные задачи
+НЕ откатываются. Ошибка родителя прерывает весь вызов до первой дочерней
+задачи. С `parent_key` дети привязываются к СУЩЕСТВУЮЩЕМУ родителю,
+родительская задача НЕ создаётся; дети создаются в `project_key`
+(не в проекте родителя — несовпадение проектов роняет первого ребёнка
+с Jira 400); родительские поля (`fields` шаблона и
+`extra_fields`) тогда вливаются КАЖДОМУ ребёнку (поля ребёнка и
+`extra_fields` побеждают при конфликте) — родитель уже существует
+и не обновляется (отчёт явно говорит об этом, когда такие поля есть).
+Созданный без ключа Jira ребёнок печатается как
+`+ ? «<summary>» (created, key missing (id=…) — not linked)` и не связывается.
 
 Заголовки, описания и теги рендерятся через jinja2 с аргументами вызова
-(подробнее — [task-templates.ru.md](task-templates.ru.md)).
+(подробнее — [task-templates.ru.md](task-templates.ru.md)). Блоки `fields`
+шаблона (родитель и дети) — сырые кастомные поля без рендеринга: их
+значения jinja2 не обрабатывает. Дети получают из шаблона `estimate_hours`
+как оценку трудозатрат.
 
 **Параметры:**
 
@@ -449,6 +563,9 @@ Task templates (1):
 | `project_key` | string | да | Ключ целевого проекта (напр. `DEVOPS`). |
 | `summary` | string | да | Описание задачи от вызывающего — рендерится в заголовок родителя (`{{ summary }}`) и доступно описаниям дочерних задач. |
 | `description` | string | нет | Необязательный дополнительный контекст — доступен описаниям шаблона как `{{ user_description }}`. |
+| `parent_key` | string | нет | Ключ существующей родительской задачи (напр. `DEVOPS-100`). Если задан — дети привязываются к ней, родитель НЕ создаётся. |
+| `link_children` | boolean | нет | Связывать каждую созданную дочернюю задачу с родителем ссылкой `child_link_type` из шаблона (no-op, если `child_link_type` шаблона пуст — таков дефолт схемы). По умолчанию `true`. Неудачная ссылка печатается как `! link failed` и никогда не останавливает создание детей. |
+| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые ПОВЕРХ полей шаблона и для родителя, и для каждого ребёнка (last-wins). В режиме привязки (задан `parent_key`) они вливаются каждому ребёнку вместе с родительскими полями шаблона; в режиме создания родительские поля шаблона остаются на родителе — на детей они НЕ копируются. Контракт ключей/значений как у `extra_fields` в [`create_issue`](#-create_issue) (identity-ключи отвергаются). |
 
 **Пример вызова:**
 
@@ -469,10 +586,28 @@ Task templates (1):
 ```text
 Created parent Task DEVOPS-200.
 Created children (15/15):
-  + DEVOPS-201 (created)
-  + DEVOPS-202 (created)
+  + DEVOPS-201 (32h, created)
+  + DEVOPS-202 (16h, created)
   ...
 All children created successfully.
+```
+
+Привязка к существующему родителю (когда есть родительские поля, печатается
+пометка attach-режима):
+
+```text
+Attaching children to existing parent DEVOPS-100.
+(attach mode: parent-side fields applied to children only — the parent already exists and is not updated)
+Created children (15/15):
+  + DEVOPS-201 (32h, created)
+  ...
+All children created successfully.
+```
+
+Ребёнок создан, но возвращён без ключа (защитный отчёт, без связи):
+
+```text
+  + ? «Второй ребёнок» (created, key missing (id=10042) — not linked)
 ```
 
 При ошибке дочерней задачи:
@@ -484,6 +619,18 @@ Created children (2/15):
   + DEVOPS-202 (created)
   x Прогнать smoke-тесты на стенде (failed: Jira/Tempo API error: API error 400 from ...)
 Creation stopped at the first failure — earlier children were created and are NOT rolled back.
+```
+
+При ошибке ссылки (дети продолжают создаваться):
+
+```text
+Created parent Task DEVOPS-200.
+Created children (2/2):
+  + DEVOPS-201 (created)
+  ! link failed: Jira/Tempo API error: API error 400 ... (link type not found)
+  + DEVOPS-202 (created)
+  ! link failed: ...
+All children created, but some links failed — see '! link failed' lines above; child creation was not stopped.
 ```
 
 ---
@@ -550,7 +697,7 @@ Favorite issues (3):
 **Возвращает:**
 
 ```text
-Weekly report generated: /home/user/.mcp/jira-tempo-mcp/reports/golikhin_2026-06-15_2026-06-19.md
+Weekly report generated: /home/user/.mcp/jira-tempo-mcp/reports/jdoe_2026-06-15_2026-06-19.md
 Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```
 
@@ -621,7 +768,7 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 
 Файлы отчётов ищутся в **корне `REPORT_OUTPUT_DIR`** (fallback
 `~/.mcp/jira-tempo-mcp/reports/`), сканирование **рекурсивное** — файл
-считается где бы он ни лежал в дереве, включая раскладку по конвенции Komus
+считается где бы он ни лежал в дереве, включая раскладку по конвенции дерева отчётов организации
 (`<корень>/<год>/<месяц>/weekly/`). См.
 [configuration.ru.md](configuration.ru.md#-сканирование-полноты-отчётов-report_gaps).
 
@@ -645,17 +792,17 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```json
 {
   "name": "report_gaps",
-  "arguments": { "username": "golikhin", "since": "2026-09-01" }
+  "arguments": { "username": "jdoe", "since": "2026-09-01" }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Report coverage for golikhin since 2026-09-01 (weeks with worklogs):
+Report coverage for jdoe since 2026-09-01 (weeks with worklogs):
 - 2026-09-07 .. 2026-09-11: 32h — missing (no report file)
-- 2026-09-14 .. 2026-09-18: 40h — covered (golikhin_2026-09-14_2026-09-18.md)
-- 2026-09-21 .. 2026-09-25: 38h 30m — covered (golikhin_2026-09-21_2026-09-25.txt)
+- 2026-09-14 .. 2026-09-18: 40h — covered (jdoe_2026-09-14_2026-09-18.md)
+- 2026-09-21 .. 2026-09-25: 38h 30m — covered (jdoe_2026-09-21_2026-09-25.txt)
 Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
 ```
 
@@ -683,7 +830,7 @@ Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
 
 ```text
 Report templates (4):
-- default (builtin, Jinja2): Canonical Komus/Golikhin weekly report — header [Голихин Л.С.] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
+- default (builtin, Jinja2): Canonical weekly report — header [Author] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
 - team_report (builtin, Jinja2): Team report: per-user sections with issue breakdown
 - weekly_summary (builtin, Jinja2): Compact weekly summary: total hours, top 5 issues
 - my_custom (custom, Jinja2): My custom Jinja2 template
@@ -718,14 +865,14 @@ Report templates (4):
 ```json
 {
   "name": "generate_tasks_report",
-  "arguments": { "users": ["golikhin"], "format": "md" }
+  "arguments": { "users": ["jdoe"], "format": "md" }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_golikhin_2026-06-19.md
+Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_jdoe_2026-06-19.md
 Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```
 
@@ -741,7 +888,7 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
-| `username` | string | да | Имя пользователя Jira (напр. `golikhin`) |
+| `username` | string | нет | Имя пользователя Jira (напр. `jdoe`). По умолчанию `JIRA_USER`. |
 | `target_date` | string | нет | Любая дата целевой недели (ISO `YYYY-MM-DD`). По умолч. сегодня. |
 | `expected_hours` | integer | нет | Ожидаемая недельная норма в часах. По умолч. `40`. |
 
@@ -759,14 +906,14 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```json
 {
   "name": "week_status",
-  "arguments": { "username": "golikhin", "target_date": "2026-10-28" }
+  "arguments": { "username": "jdoe", "target_date": "2026-10-28" }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Week status for golikhin (2026-10-26 .. 2026-11-01):
+Week status for jdoe (2026-10-26 .. 2026-11-01):
 - Mon 2026-10-26: 8h
 - Tue 2026-10-27: 8h 30m (over 8h)
 - Wed 2026-10-28: 7h
@@ -855,10 +1002,10 @@ Sections:
 
 ```text
 Current user:
-  Username: golikhin
-  Display name: Ivan Golikhin
-  Email: i.golikhin@example.com
-  Key: golikhin
+  Username: jdoe
+  Display name: John Doe
+  Email: i.jdoe@example.com
+  Key: jdoe
   Active: True
 ```
 
@@ -882,15 +1029,15 @@ email. Возвращает список найденных пользовате
 ```json
 {
   "name": "search_users",
-  "arguments": { "query": "golikhin", "max_results": 5 }
+  "arguments": { "query": "jdoe", "max_results": 5 }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Users matching 'golikhin' (1):
-- golikhin (golikhin): Ivan Golikhin <i.golikhin@example.com> [active]
+Users matching 'jdoe' (1):
+- jdoe (jdoe): John Doe <i.jdoe@example.com> [active]
 ```
 
 ---
@@ -905,7 +1052,7 @@ summary, приоритетом, типом задачи, проектом и п
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
-| `username` | string | да | Имя пользователя Jira (напр. `golikhin`) |
+| `username` | string | да | Имя пользователя Jira (напр. `jdoe`) |
 | `status_filter` | array<string> | нет | Опциональный список статусов для фильтрации |
 | `max_results` | integer | нет | Максимальное количество задач. По умолч. `100`. |
 
@@ -914,14 +1061,14 @@ summary, приоритетом, типом задачи, проектом и п
 ```json
 {
   "name": "list_user_tasks",
-  "arguments": { "username": "golikhin", "status_filter": ["In Progress", "Open"] }
+  "arguments": { "username": "jdoe", "status_filter": ["In Progress", "Open"] }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Tasks for golikhin (2):
+Tasks for jdoe (2):
 - [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | comments=2
     💬 tech-lead: Looks good, please add tests.
 - [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | comments=0
@@ -939,7 +1086,7 @@ Tasks for golikhin (2):
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
-| `jql` | string | да | Строка JQL-запроса (напр. `project = DEVOPS AND assignee = golikhin ORDER BY updated DESC`) |
+| `jql` | string | да | Строка JQL-запроса (напр. `project = DEVOPS AND assignee = jdoe ORDER BY updated DESC`) |
 | `fields` | string | нет | Поля через запятую. По умолч. `summary,status,priority,duedate,assignee,issuetype,project,created,updated`. |
 | `max_results` | integer | нет | Максимальное количество результатов. По умолч. `50`. Ограничено `100`. |
 | `include_description` | boolean | нет | Дополнительно вернуть описание каждой задачи. По умолч. `false` — чтобы списки оставались компактными. |
@@ -950,7 +1097,7 @@ Tasks for golikhin (2):
 {
   "name": "list_issues_by_jql",
   "arguments": {
-    "jql": "project = DEVOPS AND assignee = golikhin ORDER BY updated DESC",
+    "jql": "project = DEVOPS AND assignee = jdoe ORDER BY updated DESC",
     "max_results": 5
   }
 }
@@ -960,15 +1107,15 @@ Tasks for golikhin (2):
 
 ```text
 Issues matching JQL (2):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=golikhin
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=golikhin
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
 ```
 
 С `include_description: true` после каждой строки идёт отступ с описанием:
 
 ```text
 Issues matching JQL (1):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=golikhin
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
     Description: Split the release workflow into reusable jobs.
 ```
 

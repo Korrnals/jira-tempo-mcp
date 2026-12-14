@@ -97,7 +97,8 @@ async def test_registered_handlers_return_protocol_results() -> None:
     # error must come back as TEXT CONTENT (error-as-content contract),
     # never as a raised exception or an is_error result.
     existing = await call_entry.handler(
-        None, CallToolRequestParams(name=TOOLS[0].name, arguments={})  # type: ignore[arg-type]
+        None,
+        CallToolRequestParams(name=TOOLS[0].name, arguments={}),  # type: ignore[arg-type]
     )
     assert isinstance(existing, CallToolResult)
     assert existing.is_error is False
@@ -106,7 +107,8 @@ async def test_registered_handlers_return_protocol_results() -> None:
 
     # Unknown tool: friendly text content, same contract.
     missing = await call_entry.handler(
-        None, CallToolRequestParams(name="definitely_not_a_tool", arguments={})  # type: ignore[arg-type]
+        None,
+        CallToolRequestParams(name="definitely_not_a_tool", arguments={}),  # type: ignore[arg-type]
     )
     assert isinstance(missing, CallToolResult)
     assert missing.content[0].text.startswith("Unknown tool:")  # type: ignore[union-attr]

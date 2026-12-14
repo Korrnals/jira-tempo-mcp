@@ -16,7 +16,7 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 
 | Document | Description |
 |----------|---------|
-| [Features](docs/features.md) | Capability map — what the 23 MCP tools, the CLI, and the agent do |
+| [Features](docs/features.md) | Capability map — what the 25 MCP tools, the CLI, and the agent do |
 | [API Reference](docs/api.md) | Full MCP tool reference with parameters and examples |
 | [Installation](docs/installation.md) | Setup and installation guide |
 | [Configuration](docs/configuration.md) | Environment variables reference |
@@ -33,7 +33,7 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 
 ## 📋 Features
 
-The flat list of all 23 tools is below. For a grouped capability map —
+The flat list of all 25 tools is below. For a grouped capability map —
 reading, time tracking, template decomposition, reports, CLI, agent — see
 [docs/features.md](docs/features.md).
 
@@ -44,11 +44,13 @@ reading, time tracking, template decomposition, reports, CLI, agent — see
 | `create_worklog` | Track time on a Jira issue with a comment |
 | `create_worklogs` | Track time in batch — up to 20 worklogs per call (write, not idempotent) |
 | `delete_worklog` | Delete a worklog (undo mis-tracked time) |
-| `get_issue` | Get Jira issue metadata (summary, status, project) |
-| `create_issue` | Create a new Jira issue (optionally a subtask via parent key) |
+| `get_issue` | Get Jira issue metadata (summary, status, project; custom fields opt-in) |
+| `create_issue` | Create a new Jira issue (optionally a subtask via parent key, with estimate and custom fields) |
+| `create_issue_link` | Link two existing issues with a typed link (default `Blocks`) |
+| `list_jira_fields` | List Jira field definitions (read-only discovery, custom fields by default) |
 | `add_issue_comment` | Add a comment to an existing Jira issue |
 | `list_issue_templates` | List available task templates (builtin + user overrides) |
-| `create_issue_from_template` | Create a parent issue plus ordered child subtasks from a task template |
+| `create_issue_from_template` | Create a parent issue plus ordered child subtasks from a task template (or attach children to an existing parent) |
 | `list_favorite_issues` | List favorite issues for the current user |
 | `search_users` | Search Jira users by name, surname, or username |
 | `list_user_tasks` | Get tasks assigned to a Jira user with status, priority, comments |
@@ -56,6 +58,8 @@ reading, time tracking, template decomposition, reports, CLI, agent — see
 | `generate_team_report` | Generate a team report (txt/md/json) for multiple Jira users |
 | `generate_tasks_report` | Generate a tasks report (md/txt/json) grouped by status |
 | `report_gaps` | Detect weeks with worklogs but no saved report file (read-only) |
+| `week_status` | Show the current week status: days tracked, logged hours vs an 8h day (read-only) |
+| `health_check` | Run connectivity and API probes (read-only diagnostics) |
 | `list_issues_by_jql` | Search Jira issues by a JQL query (read-only, max 100) |
 | `get_current_user` | Get info about the authenticated user (PAT owner) |
 | `preview_report_template` | Preview a report template rendered with sample data |
@@ -396,7 +400,7 @@ Point `PYTHONPATH` at this repo's `src/` so the package is importable. Provide `
 
 ### What the agent does NOT do
 
-- Jira write operations (create/update issues or worklogs) — read-only.
+- Bulk issue management (batch edit, move, transition) — write flows are scoped to worklogs and issue creation from templates or task decomposition.
 - Analytics beyond raw worklog aggregation (trends, forecasting) — out of scope.
 - Custom template authoring (writing `.py`/`.j2` template files) — out of scope.
 
@@ -483,22 +487,24 @@ MIT
 
 ## 🛠 CI / Релизы — кластерный конвейер `release-pipeline`
 
-Этот проект подключён к общему кластерному конвейеру релизов
-([Korrnals/release-pipeline](https://github.com/Korrnals/release-pipeline),
-K3s `abyss-ai-agent`, namespace `release-pipeline`). GitHub Actions не
-используется (биллинг аккаунта заблокирован) — конвейер и есть штатный путь
-релизов. Релизный артефакт подписывается трёхслойно: SHA256 → SBOM → cosign → GPG.
+Этот проект подключён к общему кластерному конвейеру релизов (the cluster
+release pipeline; K3s `<cluster-context>`, namespace `release-pipeline`).
+GitHub Actions не используется (биллинг аккаунта заблокирован) — конвейер и
+есть штатный путь релизов. Релизный артефакт подписывается трёхслойно:
+SHA256 → SBOM → cosign → GPG.
 
 **Релиз новой версии:**
 1. `VERSION` → релизный коммит (конвенция репо) → тег `vX.Y.Z` → push.
-2. Обновить версию проекта в `projects[]` файла `~/.cache/release-pipeline-values.yaml` и применить:
+2. Обновить версию проекта в `projects[]` файла
+   `<cache-dir>/release-pipeline-values.yaml` и применить:
    ```bash
    helm upgrade --install release-pipeline \
-     ~/LABs/Projects/Project-Umbra/release-pipeline/chart/release-pipeline \
-     --kube-context abyss-ai-agent -n release-pipeline \
-     -f ~/.cache/release-pipeline-values.yaml
+     <chart-checkout>/release-pipeline \
+     --kube-context <cluster-context> -n release-pipeline \
+     -f <cache-dir>/release-pipeline-values.yaml
    ```
-3. Наблюдение: `kubectl --context abyss-ai-agent -n release-pipeline get jobs`,
+3. Наблюдение: `kubectl --context <cluster-context> -n release-pipeline get jobs`,
    логи: `kubectl ... logs -f job/release-<proj>-<ver>`.
 
-Подробности (типы проектов, kaniko-контейнеры, teardown): README конвейера.
+Подробности (типы проектов, kaniko-контейнеры, teardown): README конвейера
+(приватный кластерный репозиторий).

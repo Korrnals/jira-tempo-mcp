@@ -73,8 +73,8 @@ def _wl(
 # Fixture comments deliberately include title echoes ("Section C", "Task Alpha")
 # so every drop_lines_matching_title render site is exercised by the golden.
 _WEEKLY_WORKLOGS = [
-    _wl("PROJECT-100", 7200, 15, "Подготовка стенда"),
-    _wl("PROJECT-100", 3600, 16, "Подготовка стенда\n- обновил чарт"),
+    _wl("PROJECT-100", 7200, 15, "Настройка окружения"),
+    _wl("PROJECT-100", 3600, 16, "Настройка окружения\n- обновил чарт"),
     _wl("PROJECT-102", 5400, 17, "Section C"),
     _wl("PROJECT-200", 3600, 18, "Task Alpha"),
     _wl("PROJECT-200", 1800, 19, "Дебаг интеграции\nTask Alpha\nещё строка"),
@@ -132,7 +132,7 @@ GOLDEN_WEEKLY_TXT = """\
 [Тестовый Автор] Отчет работы за неделю (15.06.2026 - 19.06.2026):
 
 1. Section A [PROJECT-100]
-\t+ Подготовка стенда
+\t+ Настройка окружения
 \t+ обновил чарт — 3h
 
 2. Section C [PROJECT-102]
@@ -156,8 +156,8 @@ GOLDEN_WEEKLY_MD = """\
 
 | Ключ | Задача | Часы | Комментарий |
 |------|--------|------:|-------------|
-| PROJECT-100 | Section A | 2h | Подготовка стенда |
-| PROJECT-100 | Section A | 1h | • Подготовка стенда<br>• обновил чарт |
+| PROJECT-100 | Section A | 2h | Настройка окружения |
+| PROJECT-100 | Section A | 1h | • Настройка окружения<br>• обновил чарт |
 | PROJECT-102 | Section C | 1h 30m | Section C |
 | PROJECT-200 | Task Alpha | 1h | Task Alpha |
 | PROJECT-200 | Task Alpha | 30m | • Дебаг интеграции<br>• ещё строка |
@@ -179,7 +179,7 @@ GOLDEN_WEEKLY_JSON = """\
       "total_human": "3h",
       "worklogs": [
         {
-          "comment": "Подготовка стенда\\nобновил чарт",
+          "comment": "Настройка окружения\\nобновил чарт",
           "seconds": 10800,
           "human": "3h"
         }
