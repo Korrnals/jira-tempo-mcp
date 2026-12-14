@@ -83,7 +83,7 @@ class RenderedTemplate(NamedTuple):
 
 
 def _validate_estimate_hours_value(value: Any) -> float | None:
-    """``estimate_hours`` validation for parent/child template entries.
+    """``estimate_hours`` validation for child template entries.
 
     ``None`` passes through (no estimate). Otherwise delegates to
     :func:`jira_tempo_mcp.utils.validate_estimate_hours` — the ONE shared

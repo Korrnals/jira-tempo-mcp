@@ -367,6 +367,7 @@ so carrier detection never reads the real `~/.vscode`. Suite: 632 OK
   («Canonical weekly report — [Author] Отчет работы за
   неделю, Mon–Fri, issue-grouped with stable sections») and the rule that
   any change to a builtin template's render must update its description.
+  «[Author]» is anonymized post-release; it was originally a personal name.
 
 ## [0.6.4] — 2026-10-02
 

@@ -51,7 +51,7 @@ tasks:                           # ordered child subtasks (at least one)
 | `tag` | Optional, single line (no newlines) |
 | `parent_issuetype` / `child_issuetype` | Optional; default `Task` / `Sub-task` |
 | `child_link_type` | Optional link type name from child to parent; default is EMPTY — children are NOT linked unless the template sets a non-empty name (the shipped `stand-preparation` sets `Blocks`) |
-| `estimate_hours` (child) | Optional; must be a positive, finite number (no bools, no numeric strings). Rendered into the child payload as `timetracking.originalEstimate` (whole hours `4` → `4h`, fractional `1.5` → `90m`) |
+| `estimate_hours` (child) | Optional; must be a positive, finite number — ≥ 1 minute, ≤ 1,000,000 hours; no bools/numeric strings. Rendered into the child payload as `timetracking.originalEstimate` (whole hours `4` → `4h`, fractional `1.5` → `90m`) |
 | `fields` (parent and child) | Optional dict; keys match `^[a-zA-Z][a-zA-Z0-9_.]*$` (Jira field ids, e.g. `customfield_XXXXX`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). Lists, `None`, nested dicts rejected. Values are **raw passthrough — never jinja2-rendered** |
 
 All new keys are optional with defaults: a legacy template without

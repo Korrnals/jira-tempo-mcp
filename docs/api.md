@@ -608,7 +608,7 @@ On a child failure:
 
 ```text
 Created parent Task DEVOPS-200.
-Created children (2/4):
+Created children (2/15):
   + DEVOPS-201 (created)
   + DEVOPS-202 (created)
   x Run the deployment pipeline (failed: Jira/Tempo API error: API error 400 from ...)

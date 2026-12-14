@@ -198,6 +198,11 @@ class TestFetchLevelDedup:
         mock = AsyncMock(spec=JiraTempoClient)
         mock.find_worker_key.return_value = "worker123"
         mock.search_worklogs.return_value = worklogs
+        # Plain dict (NOT the AsyncMock default return_value): the AsyncMock's
+        # auto return_value is itself an AsyncMock, so fetch_week_context's
+        # sync `issue.get("fields", {})` creates an un-awaited coroutine and
+        # the test emits a RuntimeWarning. The real client returns a dict.
+        mock.get_issue.return_value = {"fields": {"summary": "T"}}
 
         path = await generate_weekly_report(
             cast("Any", mock),

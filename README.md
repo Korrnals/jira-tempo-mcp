@@ -485,22 +485,24 @@ MIT
 
 ## 🛠 CI / Релизы — кластерный конвейер `release-pipeline`
 
-Этот проект подключён к общему кластерному конвейеру релизов
-([Korrnals/release-pipeline](https://github.com/Korrnals/release-pipeline),
-K3s `abyss-ai-agent`, namespace `release-pipeline`). GitHub Actions не
-используется (биллинг аккаунта заблокирован) — конвейер и есть штатный путь
-релизов. Релизный артефакт подписывается трёхслойно: SHA256 → SBOM → cosign → GPG.
+Этот проект подключён к общему кластерному конвейеру релизов (the cluster
+release pipeline; K3s `<cluster-context>`, namespace `release-pipeline`).
+GitHub Actions не используется (биллинг аккаунта заблокирован) — конвейер и
+есть штатный путь релизов. Релизный артефакт подписывается трёхслойно:
+SHA256 → SBOM → cosign → GPG.
 
 **Релиз новой версии:**
 1. `VERSION` → релизный коммит (конвенция репо) → тег `vX.Y.Z` → push.
-2. Обновить версию проекта в `projects[]` файла `~/.cache/release-pipeline-values.yaml` и применить:
+2. Обновить версию проекта в `projects[]` файла
+   `<cache-dir>/release-pipeline-values.yaml` и применить:
    ```bash
    helm upgrade --install release-pipeline \
-     ~/LABs/Projects/Project-Umbra/release-pipeline/chart/release-pipeline \
-     --kube-context abyss-ai-agent -n release-pipeline \
-     -f ~/.cache/release-pipeline-values.yaml
+     <chart-checkout>/release-pipeline \
+     --kube-context <cluster-context> -n release-pipeline \
+     -f <cache-dir>/release-pipeline-values.yaml
    ```
-3. Наблюдение: `kubectl --context abyss-ai-agent -n release-pipeline get jobs`,
+3. Наблюдение: `kubectl --context <cluster-context> -n release-pipeline get jobs`,
    логи: `kubectl ... logs -f job/release-<proj>-<ver>`.
 
-Подробности (типы проектов, kaniko-контейнеры, teardown): README конвейера.
+Подробности (типы проектов, kaniko-контейнеры, teardown): README конвейера
+(приватный кластерный репозиторий).
