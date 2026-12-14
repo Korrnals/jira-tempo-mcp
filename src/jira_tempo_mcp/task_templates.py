@@ -22,6 +22,7 @@ passthrough: they are validated for wire shape (same contract as the client
 from __future__ import annotations
 
 import logging
+from collections.abc import Hashable
 from datetime import date
 from importlib import resources
 from pathlib import Path
@@ -362,10 +363,10 @@ class _UniqueKeyLoader(yaml.SafeLoader):
     copied from an example) — in a template that means lost data with no
     error. Deep: applies to every mapping in the document."""
 
-    def construct_mapping(self, node: Any, deep: bool = False) -> dict[str, Any]:
-        keys: list[Any] = []
+    def construct_mapping(self, node: Any, deep: bool = False) -> dict[Hashable, Any]:
+        keys: list[Hashable] = []
         for key_node, _ in node.value:
-            key = self.construct_object(key_node, deep=deep)
+            key: Hashable = self.construct_object(key_node, deep=deep)
             if key in keys:
                 raise yaml.MarkedYAMLError(
                     f"duplicate mapping key {key!r}", key_node.start_mark
