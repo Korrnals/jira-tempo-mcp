@@ -39,7 +39,6 @@ from .client import (
     JiraTempoClient,
     JiraTempoError,
     WorkerKeyResolutionError,
-    _format_estimate_hours,
 )
 from .config import Config, load_config
 from .report import fetch_week_context, generate_weekly_report
@@ -54,9 +53,11 @@ from .tasks_report import generate_tasks_report
 from .team_report import generate_team_report
 from .templates.loader import build_registry, resolve_template
 from .utils import (
+    format_estimate_hours,
     format_seconds_to_human,
     iso_now,
     parse_duration_to_seconds,
+    validate_estimate_hours,
 )
 from .utils import (
     parse_iso_datetime as _parse_iso_datetime,  # noqa: F401 — re-export alias
@@ -241,9 +242,10 @@ TOOLS: list[Tool] = [
         description=(
             "Get Jira issue metadata: summary, description, status, project, priority, "
             "assignee, duedate, issuetype, components. "
-            "With include_custom_fields=true the response also carries a "
-            "'Custom fields:' section (customfield_* entries) — use it to "
-            "discover extra_fields keys before creating issues."
+            "With include_custom_fields=true the response also carries an "
+            "'Estimate:' line (timetracking.originalEstimate, when present) "
+            "and a 'Custom fields:' section (customfield_* entries) — use it "
+            "to discover extra_fields keys before creating issues."
         ),
         input_schema={
             "type": "object",
@@ -320,7 +322,9 @@ TOOLS: list[Tool] = [
                         "Jira field ids matching ^[a-zA-Z][a-zA-Z0-9_.]*$ "
                         "(e.g. customfield_10100); values are scalars or flat "
                         "dicts of scalars ({'value': ...} / {'name': ...}). "
-                        "Discover ids with list_jira_fields."
+                        "The identity keys project/issuetype/parent are "
+                        "rejected — use the dedicated parameters. Discover "
+                        "ids with list_jira_fields."
                     ),
                 },
             },
@@ -367,11 +371,14 @@ TOOLS: list[Tool] = [
             "failure creation stops and the report lists what was created so "
             "far (no rollback). Use list_issue_templates to discover names. "
             "With parent_key the children attach to an EXISTING parent issue "
-            "and no parent is created. Each child is linked to the parent "
-            "with the template's link type (default 'Blocks' — child blocks "
-            "parent); a failed link never stops child creation. "
-            "extra_fields merge over template fields for both the parent and "
-            "every child (last-wins)."
+            "and no parent is created — parent-side fields (template.fields "
+            "and extra_fields) then apply to the CHILDREN only, because the "
+            "parent already exists and there is no update tool. A child is "
+            "linked to the parent only when the template sets a non-empty "
+            "child_link_type (the shipped stand-preparation template uses "
+            "'Blocks': child blocks parent); a failed link never stops child "
+            "creation. extra_fields merge over template fields for both the "
+            "parent and every child (last-wins)."
         ),
         input_schema={
             "type": "object",
@@ -414,10 +421,11 @@ TOOLS: list[Tool] = [
                     "type": "boolean",
                     "description": (
                         "Create a link of the template's child_link_type "
-                        "(default 'Blocks': child blocks parent) from each "
-                        "created child to the parent. Defaults to true; a "
-                        "failed link is reported as '! link failed' and never "
-                        "stops child creation."
+                        "from each created child to the parent (the shipped "
+                        "stand-preparation template uses 'Blocks': child "
+                        "blocks parent). Defaults to true; a failed link is "
+                        "reported as '! link failed' and never stops child "
+                        "creation."
                     ),
                     "default": True,
                 },
@@ -426,7 +434,9 @@ TOOLS: list[Tool] = [
                     "description": (
                         "Optional raw custom-fields merged OVER the template's "
                         "own fields for the parent AND every child (last-wins). "
-                        "Keys are Jira field ids matching "
+                        "In attach mode (parent_key set) they apply to the "
+                        "CHILDREN only — the parent already exists and is not "
+                        "updated. Keys are Jira field ids matching "
                         "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_10100); "
                         "values are scalars or flat dicts of scalars "
                         "({'value': ...} / {'name': ...}). Discover ids with "
@@ -483,9 +493,12 @@ TOOLS: list[Tool] = [
             "List Jira field definitions (read-only discovery). Returns "
             "'<id> — <name>' lines sorted by name. By default only custom "
             "fields (customfield_*) are listed; with custom_only=false system "
-            "fields appear too, marked '[system]'. Output is capped at 400 "
-            "lines with a truncation notice. Use it to discover field ids "
-            "for create_issue extra_fields."
+            "fields appear too, marked '[system]'. Optional search narrows "
+            "the list with a case-insensitive substring match on the field "
+            "id or name (applied before sorting and before the 400-line cap) "
+            "— use it to find a field by its human name on large instances. "
+            "Output is capped at 400 lines with a truncation notice. Use it "
+            "to discover field ids for create_issue extra_fields."
         ),
         input_schema={
             "type": "object",
@@ -497,6 +510,15 @@ TOOLS: list[Tool] = [
                         "set false to also list system fields, marked '[system]'."
                     ),
                     "default": True,
+                },
+                "search": {
+                    "type": "string",
+                    "description": (
+                        "Optional case-insensitive substring filter on the "
+                        "field id or name (e.g. 'Сложность' or "
+                        "'customfield_101'); applied before the sort and the "
+                        "400-line cap."
+                    ),
                 },
             },
             "required": [],
@@ -1419,7 +1441,9 @@ async def _handle_get_issue(
     arguments: dict[str, Any], config: Config, client: JiraTempoClient
 ) -> str:
     key = _validate_issue_key(arguments["issue_key"])
-    include_custom_fields = bool(arguments.get("include_custom_fields", False))
+    include_custom_fields = arguments.get("include_custom_fields", False)
+    if not isinstance(include_custom_fields, bool):
+        raise ValueError("'include_custom_fields' must be a boolean.")
     issue = await client.get_issue(key, include_custom_fields=include_custom_fields)
     fields = issue.get("fields", {})
     if not isinstance(fields, dict):
@@ -1453,6 +1477,11 @@ async def _handle_get_issue(
     lines.append(f"Components: {components or '—'}")
     lines.append(f"Description: {description}")
     if include_custom_fields:
+        # Original Estimate lives in the timetracking block (dropped by the
+        # compact 9-field request, so only surfaced with the opt-in flag).
+        timetracking = fields.get("timetracking")
+        if isinstance(timetracking, dict) and timetracking.get("originalEstimate"):
+            lines.append(f"Estimate: {timetracking['originalEstimate']}")
         lines.append("Custom fields:")
         shown = 0
         for field_id in sorted(fields):
@@ -1487,10 +1516,12 @@ async def _handle_create_issue(
     if parent_key is not None:
         parent_key = _validate_issue_key(parent_key)
     estimate_hours = arguments.get("estimate_hours")
-    if estimate_hours is not None and (
-        isinstance(estimate_hours, bool) or not isinstance(estimate_hours, (int, float))
-    ):
-        raise ValueError("'estimate_hours' must be a positive number of hours.")
+    validated_hours: float | None = None
+    if estimate_hours is not None:
+        # Shared validator (same contract as the client, one floor: >= 1
+        # minute); ValueError surfaces as "Invalid input: …" instead of the
+        # catch-all API-error text.
+        validated_hours = validate_estimate_hours(estimate_hours)
     extra_fields = arguments.get("extra_fields")
     if extra_fields is not None and not isinstance(extra_fields, dict):
         raise ValueError("'extra_fields' must be an object (Jira field id -> value).")
@@ -1506,8 +1537,8 @@ async def _handle_create_issue(
     )
     parent_note = f" (parent {parent_key})" if parent_key else ""
     estimate_note = ""
-    if estimate_hours is not None:
-        estimate_note = f" Estimate: {_format_estimate_hours(float(estimate_hours))}."
+    if validated_hours is not None:
+        estimate_note = f" Estimate: {format_estimate_hours(validated_hours)}."
     return (
         f"Created {issuetype} {result.get('key', '?')} in {project_key.strip()}{parent_note}."
         f"{estimate_note}\n"
@@ -1551,8 +1582,13 @@ async def _handle_list_jira_fields(
     arguments: dict[str, Any], config: Config, client: JiraTempoClient
 ) -> str:
     """Discovery surface for extra_fields keys (read-only)."""
-    custom_only = bool(arguments.get("custom_only", True))
-    fields = await client.list_jira_fields(custom_only=custom_only)
+    custom_only = arguments.get("custom_only", True)
+    if not isinstance(custom_only, bool):
+        raise ValueError("'custom_only' must be a boolean.")
+    search = arguments.get("search")
+    if search is not None and not isinstance(search, str):
+        raise ValueError("'search' must be a string.")
+    fields = await client.list_jira_fields(custom_only=custom_only, search=search)
     if not fields:
         return "No Jira fields returned."
     fields_sorted = sorted(fields, key=lambda f: str(f.get("name", "")).lower())
@@ -1636,7 +1672,9 @@ async def _handle_create_issue_from_template(
     existing_parent_key = (
         _validate_issue_key(parent_key_arg.strip().upper()) if parent_key_arg else ""
     )
-    link_children = bool(arguments.get("link_children", True))
+    link_children = arguments.get("link_children", True)
+    if not isinstance(link_children, bool):
+        raise ValueError("'link_children' must be a boolean.")
     extra_fields_arg = arguments.get("extra_fields")
     if extra_fields_arg is not None and not isinstance(extra_fields_arg, dict):
         raise ValueError("'extra_fields' must be an object (Jira field id -> value).")
@@ -1656,9 +1694,18 @@ async def _handle_create_issue_from_template(
 
     if existing_parent_key:
         # Attach mode: the parent already exists and is NOT created — every
-        # child anchors to the given key.
+        # child anchors to the given key. Parent-side fields (template
+        # `fields` and extra_fields) cannot reach the parent (no update
+        # tool): they apply to the CHILDREN only, and the report says so
+        # whenever such fields are present, so nobody assumes the parent
+        # got them.
         parent_key = existing_parent_key
         lines = [f"Attaching children to existing parent {parent_key}."]
+        if rendered.parent_fields or merged_extra:
+            lines.append(
+                "(attach mode: parent-side fields applied to children only — "
+                "the parent already exists and is not updated)"
+            )
     else:
         # Create the parent first; a parent failure aborts the whole call.
         parent = await client.create_issue(
@@ -1695,7 +1742,7 @@ async def _handle_create_issue_from_template(
     # A failed child->parent LINK is deliberately NOT a child failure: it is
     # reported inline ('! link failed') and child creation continues, so a
     # misconfigured link type cannot leave the tree half-created.
-    created: list[tuple[str, float | None, str | None]] = []
+    created: list[tuple[str, str, float | None, str | None]] = []
     failed: dict[str, str] = {}
     for child in rendered.children:
         merged_child_fields = {**child.fields, **merged_extra}
@@ -1710,13 +1757,20 @@ async def _handle_create_issue_from_template(
                 extra_fields=merged_child_fields or None,
             )
             child_key = str(child_created.get("key", ""))
+            child_id = str(child_created.get("id", ""))
         # Client errors (JiraTempoError — HTTP failures) and template errors
         # (ValueError/yaml.YAMLError — defensive; rendering happened earlier)
         # both count as a child failure: stop, report created-so-far, no rollback.
         except (*TEMPLATE_ERRORS, JiraTempoError) as exc:
             failed[child.summary] = _user_friendly_error(exc)
             break
+        # A child created WITHOUT a key cannot be linked (no outward handle):
+        # linking would either crash or link the wrong issue — skip it and
+        # report the evidence Jira did return, so the child is locatable.
         link_error: str | None = None
+        if not child_key:
+            created.append((child_key, child_id, child.estimate_hours, None))
+            continue
         if link_children and template.child_link_type:
             try:
                 # 'Blocks' direction: child (outward) blocks parent (inward).
@@ -1727,12 +1781,16 @@ async def _handle_create_issue_from_template(
                 )
             except JiraTempoError as exc:
                 link_error = _user_friendly_error(exc)
-        created.append((child_key or "?", child.estimate_hours, link_error))
+        created.append((child_key, child_id, child.estimate_hours, link_error))
 
     lines.append(f"Created children ({len(created)}/{len(rendered.children)}):")
-    for child_key, estimate, link_error in created:
-        if estimate is not None:
-            lines.append(f"  + {child_key} ({_format_estimate_hours(float(estimate))}, created)")
+    for child_key, child_id, estimate, link_error in created:
+        if not child_key:
+            lines.append(
+                f"  + ? (created, key missing (id={child_id or 'unknown'}) — not linked)"
+            )
+        elif estimate is not None:
+            lines.append(f"  + {child_key} ({format_estimate_hours(float(estimate))}, created)")
         else:
             lines.append(f"  + {child_key} (created)")
         if link_error is not None:
@@ -1744,7 +1802,7 @@ async def _handle_create_issue_from_template(
             "Creation stopped at the first failure — earlier children were "
             "created and are NOT rolled back."
         )
-    elif any(link_error is not None for _key, _est, link_error in created):
+    elif any(link_error is not None for _key, _id, _est, link_error in created):
         lines.append(
             "All children created, but some links failed — see '! link failed' "
             "lines above; child creation was not stopped."
