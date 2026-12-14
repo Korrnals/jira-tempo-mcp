@@ -1053,6 +1053,18 @@ def _strict_bool(arguments: dict[str, Any], name: str, default: bool) -> bool:
 # imported above under the same local names.
 
 
+def _single_line(text: str) -> str:
+    """Flatten CR/LF to single spaces.
+
+    Child summaries are echoed into the line-oriented creation report; a
+    summary carrying newlines (template text or a rendered ``{{ summary }}``
+    with user newlines) would otherwise forge extra report lines. Summaries
+    are only whitespace-STRIPPED by the template loader — newlines inside
+    are legal, so the report echo must neutralize them.
+    """
+    return re.sub(r"\r?\n", " ", text)
+
+
 def _user_friendly_error(exc: Exception) -> str:
     """Map known exception types to user-friendly messages (m11)."""
     if isinstance(exc, WorkerKeyResolutionError):
@@ -1811,7 +1823,7 @@ async def _handle_create_issue_from_template(
     for child_key, child_id, child_summary, estimate, link_error in created:
         if not child_key:
             lines.append(
-                f"  + ? «{child_summary}» (created, key missing "
+                f"  + ? «{_single_line(child_summary)}» (created, key missing "
                 f"(id={child_id or 'unknown'}) — not linked)"
             )
         elif estimate is not None:
@@ -1822,7 +1834,7 @@ async def _handle_create_issue_from_template(
             lines.append(f"  ! link failed: {link_error}")
     if failed:
         for child_summary, reason in failed.items():
-            lines.append(f"  x {child_summary} (failed: {reason})")
+            lines.append(f"  x {_single_line(child_summary)} (failed: {reason})")
         lines.append(
             "Creation stopped at the first failure — earlier children were "
             "created and are NOT rolled back."
