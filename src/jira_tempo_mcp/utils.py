@@ -29,6 +29,19 @@ def _is_scalar(value: Any) -> bool:
     return isinstance(value, (str, int, float, bool))
 
 
+def strict_bool(value: Any, name: str) -> bool:
+    """Read a boolean STRICTLY — no truthiness coercion.
+
+    Stringy ``"true"`` / ``"false"`` values raise ``ValueError`` instead of
+    flipping on non-empty-string truthiness (a coerced ``"false"`` silently
+    changing behaviour is worse than a loud error). ``name`` is the tool
+    parameter name used in the error message.
+    """
+    if not isinstance(value, bool):
+        raise ValueError(f"'{name}' must be a boolean.")
+    return value
+
+
 def validate_estimate_hours(value: Any) -> float:
     """Validate an hours estimate for issue time tracking.
 

@@ -15,7 +15,7 @@ from datetime import date
 from typing import Any, NamedTuple
 
 from .templates._shared import parse_tempo_date
-from .utils import format_seconds_to_human
+from .utils import format_seconds_to_human, strict_bool
 
 GROUP_BY_VALUES = ("none", "issue", "day")
 
@@ -110,10 +110,13 @@ def validate_group_by(value: Any) -> str:
 
 
 def validate_include_totals(value: Any) -> bool:
-    """Validate the include_totals parameter. Raises ValueError on bad input."""
-    if not isinstance(value, bool):
-        raise ValueError("'include_totals' must be a boolean (true/false).")
-    return value
+    """Validate the include_totals parameter. Raises ValueError on bad input.
+
+    Delegates to :func:`jira_tempo_mcp.utils.strict_bool` — the ONE shared
+    strict-boolean validator (same message contract as the server's
+    boolean tool arguments).
+    """
+    return strict_bool(value, "include_totals")
 
 
 __all__ = [

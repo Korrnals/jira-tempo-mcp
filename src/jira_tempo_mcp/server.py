@@ -57,6 +57,7 @@ from .utils import (
     format_seconds_to_human,
     iso_now,
     parse_duration_to_seconds,
+    strict_bool,
     validate_estimate_hours,
 )
 from .utils import (
@@ -1038,16 +1039,13 @@ def _reject_unknown_keys(arguments: dict[str, Any], allowed: tuple[str, ...]) ->
 def _strict_bool(arguments: dict[str, Any], name: str, default: bool) -> bool:
     """Read a boolean tool argument STRICTLY — no truthiness coercion.
 
-    Same contract as the inline checks for ``link_children`` /
-    ``custom_only`` / ``include_custom_fields``: stringy ``"false"`` /
-    ``"true"`` values raise ``ValueError`` instead of flipping on
-    non-empty-string truthiness (a coerced ``"false"`` silently changing
-    behaviour is worse than a loud error).
+    Thin wrapper over :func:`jira_tempo_mcp.utils.strict_bool` (the ONE
+    shared validator — server inline checks and worklog_aggregates use it
+    too): stringy ``"false"`` / ``"true"`` values raise ``ValueError``
+    instead of flipping on non-empty-string truthiness (a coerced
+    ``"false"`` silently changing behaviour is worse than a loud error).
     """
-    value = arguments.get(name, default)
-    if not isinstance(value, bool):
-        raise ValueError(f"'{name}' must be a boolean.")
-    return value
+    return strict_bool(arguments.get(name, default), name)
 
 
 # _validate_issue_key and _parse_iso_datetime moved to utils.py (P7: the
@@ -1460,9 +1458,7 @@ async def _handle_get_issue(
     arguments: dict[str, Any], config: Config, client: JiraTempoClient
 ) -> str:
     key = _validate_issue_key(arguments["issue_key"])
-    include_custom_fields = arguments.get("include_custom_fields", False)
-    if not isinstance(include_custom_fields, bool):
-        raise ValueError("'include_custom_fields' must be a boolean.")
+    include_custom_fields = _strict_bool(arguments, "include_custom_fields", default=False)
     issue = await client.get_issue(key, include_custom_fields=include_custom_fields)
     fields = issue.get("fields", {})
     if not isinstance(fields, dict):
@@ -1601,9 +1597,7 @@ async def _handle_list_jira_fields(
     arguments: dict[str, Any], config: Config, client: JiraTempoClient
 ) -> str:
     """Discovery surface for extra_fields keys (read-only)."""
-    custom_only = arguments.get("custom_only", True)
-    if not isinstance(custom_only, bool):
-        raise ValueError("'custom_only' must be a boolean.")
+    custom_only = _strict_bool(arguments, "custom_only", default=True)
     search = arguments.get("search")
     if search is not None and not isinstance(search, str):
         raise ValueError("'search' must be a string.")
@@ -1691,9 +1685,7 @@ async def _handle_create_issue_from_template(
     existing_parent_key = (
         _validate_issue_key(parent_key_arg.strip().upper()) if parent_key_arg else ""
     )
-    link_children = arguments.get("link_children", True)
-    if not isinstance(link_children, bool):
-        raise ValueError("'link_children' must be a boolean.")
+    link_children = _strict_bool(arguments, "link_children", default=True)
     extra_fields_arg = arguments.get("extra_fields")
     if extra_fields_arg is not None and not isinstance(extra_fields_arg, dict):
         raise ValueError("'extra_fields' must be an object (Jira field id -> value).")
