@@ -682,8 +682,9 @@ Favorite issues (3):
 
 > 🛡️ **Строгая валидация аргументов.** Генераторы (`generate_weekly_report`,
 > `generate_team_report`, `generate_tasks_report`) отклоняют неизвестные
-> параметры явной ошибкой `unknown parameter '<name>'` с перечнем валидных
-> имён — опечатки больше не игнорируются молча.
+> параметры явной ошибкой `Unknown parameter(s): '<name>'. Valid parameters
+> for this tool: ...` с перечнем валидных имён — опечатки больше не
+> игнорируются молча.
 
 **Пример вызова:**
 
@@ -922,7 +923,8 @@ Report templates (4):
 - weekly_summary (builtin, Python): Compact weekly summary: total hours, top 5 issues by time, no per-issue detail lines.
 ```
 
-> 💡 **Совет:** См. [reports.md#custom-templates](reports.md#-custom-templates) —
+> 💡 **Совет:** См.
+> [reports.ru.md#-пользовательские-шаблоны](reports.ru.md#-пользовательские-шаблоны) —
 > как добавлять пользовательские шаблоны.
 
 ---
@@ -1125,33 +1127,46 @@ Issues matching JQL (1):
 Быстрая проверка «жив ли сервер» — рекомендуемый первый шаг, когда
 MCP-клиент не видит инструменты (см.
 [troubleshooting.ru.md](troubleshooting.ru.md#-диагностика-подключения)).
-Сообщает версию сервера, пути конфига и доступность API Jira/Tempo в
-**presence-схеме**: установлен ли секрет (`JIRA_PAT: set`) — но никогда
-его значение. Значения секретов исключены из ответа и из логов на
-любом уровне логирования.
+Сообщает версию сервера, версии Python и MCP SDK, пути конфига и наличие
+учётных данных в **presence-схеме**: установлен ли секрет (`JIRA_PAT: set`)
+— но никогда его значение. С `probe_apis=true` дополнительно проверяет
+доступность API Jira/Tempo. Значения секретов исключены из ответа и из
+логов на любом уровне логирования.
 
-**Параметры:** нет.
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `probe_apis` | boolean | нет | При `true` дополнительно проверяет API Jira и Tempo (read-only `get_myself` / `find_worker_key`) и сообщает по каждому `ok` / `FAILED (<ExceptionClass>)`. По умолч. `false`. Строгий boolean — без truthiness-приведения. |
 
 **Пример вызова:**
 
 ```json
 {
   "name": "health_check",
-  "arguments": {}
+  "arguments": { "probe_apis": true }
 }
 ```
 
 **Возвращает:**
 
 ```text
-jira-tempo-mcp health check:
-  Server version: <x.y.z>
-  Jira API: reachable (https://jira.example.com)
-  Tempo API: reachable
-  Reports root: /home/user/.mcp/jira-tempo-mcp/reports (exists)
-  Template dir: (default)
-  JIRA_PAT: set
-  TEMPO_API_TOKEN: not set (falls back to JIRA_PAT)
+Health check — jira-tempo-mcp <x.y.z>
+Python: <python.version>
+MCP SDK: <sdk.version>
+Config: loaded (timezone=Europe/Moscow, log_level=INFO)
+JIRA_BASE_URL: set
+JIRA_USER: set
+JIRA_PAT: set
+TEMPO_API_TOKEN: not set (falls back to JIRA_PAT)
+Paths:
+  report_output_dir: (default ~/.mcp/jira-tempo-mcp/reports)
+  team_output_dir: (default: report_output_dir)
+  template_dir: /home/user/.config/jira-tempo-mcp/templates
+  task_template_dir: (builtin only)
+API probes:
+  Jira (get_myself): ok
+  Tempo (find_worker_key): ok
 ```
 
 ---
@@ -1169,7 +1184,7 @@ jira-tempo-mcp health check:
 | `Jira/Tempo API error: 401 ...` | невалидный или истёкший PAT |
 | `output_dir '...' resolves outside the allowed root` | попытка path traversal |
 | `Could not identify your Tempo worker key` | несоответствие `JIRA_USER` или связь с Tempo |
-| `unknown parameter '<name>'. Valid parameters: ...` | генератор получил ключ, которого нет в его схеме (строгая валидация) |
+| `Unknown parameter(s): '<name>'. Valid parameters for this tool: ...` | генератор получил ключ, которого нет в его схеме (строгая валидация) |
 | `time_spent '...' parses to 0s — must be positive` | нулевая/отрицательная длительность создала бы пустой worklog |
 | `Invalid input: ...` | клиентская/предполётная валидация отклонила аргументы (границы `estimate_hours`, форма и identity-ключи `extra_fields`, строгие булевы включая явный null, `link_type`/`parent_key`) — исправьте аргументы, не повторяйте вызов |
 

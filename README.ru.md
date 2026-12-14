@@ -312,11 +312,12 @@ GitHub Actions в этом репозитории намеренно отклю�
 тесты и сборку одной командой.
 
 ```sh
-make ci         # полный quality gate — lint + typecheck + test + build
-make lint       # ruff
-make typecheck  # mypy
-make test       # pytest
-make build      # python -m build (sdist + wheel)
+make ci           # полный quality gate — lint + typecheck + test + build
+make ci-sdk-floor # floor-гейт: полный прогон против mcp==2.0 в одноразовом venv
+make lint         # ruff
+make typecheck    # mypy
+make test         # pytest
+make build        # python -m build (sdist + wheel)
 ```
 
 ### Стратегия venv в worktree

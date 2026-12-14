@@ -175,9 +175,10 @@ _TOOL_HANDLERS: dict[str, Any] = {
 | `test_install_noninteractive.py` | путь `--non-interactive` установщика |
 | `test_install_agent.py` | установка/удаление агента Copilot Chat |
 
-Канонический CI-порог — `make ci`: прогоняет `ruff check` + `ruff format
---check` + `mypy src/` + `pytest tests/ -v` на Python 3.12, повторяя то, что
-запускал бы GitHub Actions `ci.yml`. **GitHub Actions отключены в этом
+Канонический CI-порог — `make ci`: четыре стадии по порядку —
+`ruff check .` → `mypy src` → `pytest -q` → `python -m build`. Нижняя
+граница Python — `>=3.11` (`pyproject.toml`); форматирование проверяется
+отдельным `make format-check`. **GitHub Actions отключены в этом
 окружении** (billing заблокирован), поэтому зелёный `make ci` — сигнал для
 merge/релиза. См. [deployment.ru.md](deployment.ru.md#-cicd).
 

@@ -678,8 +678,9 @@ directory. Since v0.3.0 the `format` parameter selects output: `txt`
 
 > 🛡️ **Strict arguments.** Generator tools (`generate_weekly_report`,
 > `generate_team_report`, `generate_tasks_report`) reject unknown parameters
-> with an explicit `unknown parameter '<name>'` error that lists the valid
-> parameter names — typos are no longer silently ignored.
+> with an explicit `Unknown parameter(s): '<name>'. Valid parameters for
+> this tool: ...` error that lists the valid parameter names — typos are no
+> longer silently ignored.
 
 **Example call:**
 
@@ -1120,33 +1121,46 @@ Issues matching JQL (1):
 Fast "is the server alive" probe — the recommended first step when an MCP
 client cannot reach the tools (see
 [troubleshooting.md](troubleshooting.md#-connection-diagnostics)). Reports
-server version, config paths, and Jira/Tempo API reachability as a
-**presence schema**: whether a credential is configured, never its value
-(`JIRA_PAT: set`). Secret values are excluded from the response and from
-logs at every log level.
+the server version, Python and MCP SDK versions, config paths, and
+credential presence as a **presence schema**: whether a credential is
+configured, never its value (`JIRA_PAT: set`). With `probe_apis=true` it
+additionally probes Jira/Tempo reachability. Secret values are excluded
+from the response and from logs at every log level.
 
-**Parameters:** none.
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `probe_apis` | boolean | no | When `true`, additionally probes the Jira and Tempo APIs (read-only `get_myself` / `find_worker_key`) and reports per-API `ok` / `FAILED (<ExceptionClass>)`. Defaults to `false`. Strict boolean — no truthiness coercion. |
 
 **Example call:**
 
 ```json
 {
   "name": "health_check",
-  "arguments": {}
+  "arguments": { "probe_apis": true }
 }
 ```
 
 **Returns:**
 
 ```text
-jira-tempo-mcp health check:
-  Server version: <x.y.z>
-  Jira API: reachable (https://jira.example.com)
-  Tempo API: reachable
-  Reports root: /home/user/.mcp/jira-tempo-mcp/reports (exists)
-  Template dir: (default)
-  JIRA_PAT: set
-  TEMPO_API_TOKEN: not set (falls back to JIRA_PAT)
+Health check — jira-tempo-mcp <x.y.z>
+Python: <python.version>
+MCP SDK: <sdk.version>
+Config: loaded (timezone=Europe/Moscow, log_level=INFO)
+JIRA_BASE_URL: set
+JIRA_USER: set
+JIRA_PAT: set
+TEMPO_API_TOKEN: not set (falls back to JIRA_PAT)
+Paths:
+  report_output_dir: (default ~/.mcp/jira-tempo-mcp/reports)
+  team_output_dir: (default: report_output_dir)
+  template_dir: /home/user/.config/jira-tempo-mcp/templates
+  task_template_dir: (builtin only)
+API probes:
+  Jira (get_myself): ok
+  Tempo (find_worker_key): ok
 ```
 
 ---
@@ -1164,7 +1178,7 @@ exception trace). Common error patterns:
 | `Jira/Tempo API error: 401 ...` | invalid or expired PAT |
 | `output_dir '...' resolves outside the allowed root` | path traversal attempt |
 | `Could not identify your Tempo worker key` | `JIRA_USER` mismatch or Tempo connectivity |
-| `unknown parameter '<name>'. Valid parameters: ...` | a generator tool received a key that is not in its schema (strict validation) |
+| `Unknown parameter(s): '<name>'. Valid parameters for this tool: ...` | a generator tool received a key that is not in its schema (strict validation) |
 | `time_spent '...' parses to 0s — must be positive` | a zero/negative duration would create an empty worklog |
 | `Invalid input: ...` | client-side / pre-flight validation rejected the arguments (`estimate_hours` bounds, `extra_fields` shape/identity keys, strict booleans including explicit nulls, `link_type`/`parent_key`) — fix the arguments, do not retry |
 

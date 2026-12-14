@@ -175,11 +175,12 @@ the source tree itself:
 | `test_install_noninteractive.py` | installer `--non-interactive` path |
 | `test_install_agent.py` | Copilot Chat agent install / uninstall |
 
-The canonical CI gate is `make ci` — it runs `ruff check` + `ruff format
---check` + `mypy src/` + `pytest tests/ -v` on Python 3.12, mirroring what
-the GitHub Actions `ci.yml` would run. **GitHub Actions are disabled in this
-environment** (billing-locked), so a green `make ci` is the merge/release
-signal. See [deployment.md](deployment.md#-cicd) for details.
+The canonical CI gate is `make ci` — it runs four stages in order:
+`ruff check .` → `mypy src` → `pytest -q` → `python -m build`. The Python
+floor is `>=3.11` (`pyproject.toml`); formatting is gated separately via
+`make format-check`. **GitHub Actions are disabled in this environment**
+(billing-locked), so a green `make ci` is the merge/release signal. See
+[deployment.md](deployment.md#-cicd) for details.
 
 ---
 

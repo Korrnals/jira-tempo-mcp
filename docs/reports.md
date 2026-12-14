@@ -1,7 +1,8 @@
 # 📝 Weekly reports
 
-The `generate_weekly_report` tool produces a `.txt` weekly work report from
-Tempo worklogs.
+The `generate_weekly_report` tool produces a weekly work report from Tempo
+worklogs. Since v0.3.0 the `format` parameter selects the output format:
+`txt` (default), `md`, or `json`.
 
 ---
 
@@ -11,18 +12,19 @@ Tempo worklogs.
 2. Groups worklogs by issue key.
 3. Maps known issues to stable report sections (via `REPORT_SECTION_MAP`).
 4. Fetches Jira issue summaries for unknown issues.
-5. Writes `<prefix>_<YYYY-MM-DD>_<YYYY-MM-DD>.txt` to the configured output directory.
+5. Writes `<prefix>_<YYYY-MM-DD>_<YYYY-MM-DD>.<fmt>` to the configured output directory — the extension follows `format`.
 
 ---
 
 ## 📄 Filename format
 
 ```text
-<prefix>_<YYYY-MM-DD>_<YYYY-MM-DD>.txt
+<prefix>_<YYYY-MM-DD>_<YYYY-MM-DD>.<fmt>
 ```
 
 - `<prefix>` — `REPORT_FILENAME_PREFIX` (default: `JIRA_USER`)
 - `<YYYY-MM-DD>_<YYYY-MM-DD>` — Monday–Friday dates of the target week (ISO 8601, separated by `_`)
+- `<fmt>` — output format from the `format` parameter: `txt` (default), `md`, `json`
 
 > 💡 **Tip:** Example: `your-username_2026-06-16_2026-06-20.txt`
 
@@ -125,8 +127,9 @@ as `[KEY] - "Summary"`, mapped key-less sections keep their name only.
 
 ## 👥 Team reports
 
-The `generate_team_report` tool produces a `.txt` team report from Tempo
-worklogs for multiple Jira users. Each user gets a section with their issue
+The `generate_team_report` tool produces a team report from Tempo worklogs
+for multiple Jira users (`.txt` by default; `md` and `json` via the
+`format` parameter). Each user gets a section with their issue
 breakdown; an aggregate summary shows per-user totals, the grand total, and
 the top 5 issues across the team.
 
