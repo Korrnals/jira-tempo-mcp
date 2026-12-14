@@ -13,6 +13,7 @@ Covers:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -27,6 +28,7 @@ import pytest
 from jira_tempo_mcp.client import JiraTempoClient, JiraTempoError
 from jira_tempo_mcp.config import Config
 from jira_tempo_mcp.server import (
+    _handle_create_issue,
     _handle_create_issue_from_template,
     _handle_list_issue_templates,
 )
@@ -1793,6 +1795,40 @@ class TestDuplicateKeysAndDeterminism:
         )
         registry = discover_task_template_overrides(str(tmp_path))
         assert registry["same-name"].title == "second"
+
+    def test_template_fields_reject_identity_keys_at_load(self):
+        """Design wave-5: identity keys in template fields blocks must
+        fail at LOAD time, not as a mid-creation Jira 400."""
+        for key in ("project", "issuetype", "parent"):
+            with pytest.raises(ValueError, match="overrides an identity field"):
+                parse_task_template(
+                    {
+                        "name": "ident-" + key,
+                        "title": "{{ summary }}",
+                        "fields": {key: {"value": "X"}},
+                        "tasks": [{"summary": "One"}],
+                    },
+                    source="<test>",
+                )
+
+    def test_server_create_issue_extra_fields_identity_rejected_as_invalid_input(self):
+        """Design wave-5: the identity-key rejection surfaces at the server
+        as Invalid input (not an API-error classification)."""
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        config = _make_config()
+        with pytest.raises(ValueError, match="use the dedicated parameter"):
+            asyncio.run(
+                _handle_create_issue(
+                    {
+                        "project_key": "DEVOPS",
+                        "summary": "S",
+                        "extra_fields": {"project": {"key": "OTHER"}},
+                    },
+                    config,
+                    cast(JiraTempoClient, mock_client),
+                )
+            )
+        mock_client.create_issue.assert_not_called()
 
     def test_parent_description_falls_back_to_title(self):
         tpl = parse_task_template(

@@ -65,12 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the parent with the template's `child_link_type`; a failed link is
   reported as `! link failed: …` and never stops child creation. Child
   report lines now carry the estimate: `+ DEVOPS-117 (4h, created)`.
-- **`child_link_type` default changed `Blocks` → `""` (no linking)** —
-  BEHAVIOURAL note for custom templates: a template without an explicit
-  `child_link_type` no longer links its children; the shipped
-  `stand-preparation` template sets `child_link_type: "Blocks"` explicitly,
-  so the built-in flow is unchanged. Custom templates that relied on the
-  old default must add the key explicitly.
+- **`child_link_type` template key (design note)** — new field, default
+  `""` (no linking); the shipped `stand-preparation` template sets
+  `child_link_type: "Blocks"` explicitly, so the built-in flow links
+  every child. Custom templates that want blocker links must add the key
+  explicitly — no previous released version ever linked by default.
 - **Attach-mode honesty** — in `parent_key` mode the template parent fields
   (template `fields` / `extra_fields`) are merged onto EVERY child
   (merge order parent → child's own fields → `extra_fields`, last-wins):

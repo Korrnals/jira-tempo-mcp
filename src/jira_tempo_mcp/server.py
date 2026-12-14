@@ -61,6 +61,7 @@ from .utils import (
     parse_duration_to_seconds,
     strict_bool,
     validate_estimate_hours,
+    validate_extra_fields,
 )
 from .utils import (
     parse_iso_datetime as _parse_iso_datetime,  # noqa: F401 — re-export alias
@@ -1551,6 +1552,17 @@ async def _handle_create_issue(
     extra_fields = arguments.get("extra_fields")
     if extra_fields is not None and not isinstance(extra_fields, dict):
         raise ValueError("'extra_fields' must be an object (Jira field id -> value).")
+    if isinstance(extra_fields, dict):
+        # Pre-HTTP shape/identity validation as "Invalid input" — the client
+        # re-validates (defense in depth), but a rejection must not be
+        # classified as an API error and invite a retry of the same call.
+        validate_extra_fields(extra_fields)
+        for identity_key in ("project", "issuetype", "parent"):
+            if identity_key in extra_fields:
+                raise ValueError(
+                    f"'extra_fields[{identity_key!r}]' overrides an identity field — "
+                    "use the dedicated parameter instead."
+                )
 
     result = await client.create_issue(
         project_key,

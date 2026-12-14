@@ -1182,19 +1182,15 @@ class TestCreateIssueTool:
             )
         mock_client.create_issue.assert_not_called()
 
-    async def test_identity_key_in_extra_fields_rejected_via_client(self) -> None:
-        """B3: extra_fields {"project": ...} -> JiraTempoError from the client layer.
-
-        The client (single validation choke point) rejects identity keys; the
-        mock replays its exact error so the handler's passthrough is pinned.
+    async def test_identity_key_in_extra_fields_rejected_before_http(self) -> None:
+        """B3 + design wave-5: identity keys are rejected at the HANDLER as
+        Invalid input (ValueError, no HTTP) — the client keeps the same check
+        as defense in depth, but the user-facing classification is
+        «Invalid input», not an API error that invites a retry.
         """
         config = _make_config()
         mock_client = AsyncMock(spec=JiraTempoClient)
-        mock_client.create_issue.side_effect = JiraTempoError(
-            "extra_fields['project'] overrides an identity field — "
-            "use the dedicated parameter instead."
-        )
-        with pytest.raises(JiraTempoError, match="use the dedicated parameter"):
+        with pytest.raises(ValueError, match="use the dedicated parameter"):
             await _handle_create_issue(
                 {
                     "project_key": "DEVOPS",
@@ -1204,6 +1200,7 @@ class TestCreateIssueTool:
                 config,
                 cast(JiraTempoClient, mock_client),
             )
+        mock_client.create_issue.assert_not_called()
 
     async def test_extra_fields_non_dict_rejected(self) -> None:
         config = _make_config()

@@ -46,6 +46,12 @@ _BUILTIN_SUBDIR = "tasks"
 # ValueError, so it is covered here too — one tuple keeps call sites simple.
 TEMPLATE_ERRORS = (ValueError, yaml.YAMLError)
 
+# Identity fields are owned by the template settings and the tool parameters
+# (project_key, parent_issuetype/child_issuetype, parent_key) — a `fields:`
+# block carries custom fields only. Rejecting them at load time turns a
+# silent mid-creation Jira 400 into a clear parse error.
+_TEMPLATE_IDENTITY_FIELD_KEYS = ("project", "issuetype", "parent")
+
 # Sandboxed Jinja2 environment shared by all render calls. autoescape=False
 # because issue descriptions are plain text (Jira wiki markup), not HTML;
 # SandboxedEnvironment blocks dunder/globals escape (same defence as the
@@ -155,7 +161,15 @@ class TaskTemplateChild(BaseModel):
     @field_validator("fields")
     @classmethod
     def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
-        return validate_extra_fields(v)
+        validated = validate_extra_fields(v)
+        for key in _TEMPLATE_IDENTITY_FIELD_KEYS:
+            if key in validated:
+                raise ValueError(
+                    f"fields[{key!r}] overrides an identity field owned by the "
+                    "template settings / tool parameters — template fields "
+                    "carry custom fields only."
+                )
+        return validated
 
 
 class TaskTemplate(BaseModel):
@@ -221,7 +235,15 @@ class TaskTemplate(BaseModel):
     @field_validator("fields")
     @classmethod
     def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
-        return validate_extra_fields(v)
+        validated = validate_extra_fields(v)
+        for key in _TEMPLATE_IDENTITY_FIELD_KEYS:
+            if key in validated:
+                raise ValueError(
+                    f"fields[{key!r}] overrides an identity field owned by the "
+                    "template settings / tool parameters — template fields "
+                    "carry custom fields only."
+                )
+        return validated
 
     def render(self, context: dict[str, Any]) -> RenderedTemplate:
         """Render the template with the given context.
@@ -412,7 +434,7 @@ def load_builtin_task_templates() -> dict[str, TaskTemplate]:
             continue
         entry = root.joinpath(entry_name)
         try:
-            raw = yaml.safe_load(entry.read_text(encoding="utf-8"))
+            raw = yaml.load(entry.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
         except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
             logger.warning("Built-in task template %s failed to load: %s", entry_name, exc)
             continue
