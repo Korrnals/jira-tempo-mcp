@@ -194,12 +194,12 @@ class TestWeeklyMdJsonComments:
         from jira_tempo_mcp.report import _render_weekly_md
 
         config = self._config()
-        title = "PROXY-BOT: Создать agent registry / agent-gateway"
+        title = "SVC-BOT: Создать agent registry / agent-gateway"
         worklogs = [
             {
                 "issueKey": "PROXY-1",
                 "timeSpentSeconds": 14400,
-                "comment": "PROXY-BOT: Создать agent registry  / agent-gateway\n+ разработка платформы",
+                "comment": "SVC-BOT: Создать agent registry  / agent-gateway\n+ разработка платформы",
             }
         ]
         md = _render_weekly_md(

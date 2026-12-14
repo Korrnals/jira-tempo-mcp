@@ -39,6 +39,8 @@ flowchart TD
 | CLI | `cli.py` | Console entrypoint dispatcher (`serve` / `install` / `uninstall` / `--version`) |
 | Installer | `install.py` | Interactive setup: venv, `.env`, VS Code `mcp.json` registration, connectivity check |
 
+(Key files; the full layout is the source tree itself.)
+
 ---
 
 ## 🔄 Data flow
@@ -73,22 +75,33 @@ sequenceDiagram
 Tools are registered in the `TOOLS` list and dispatched through a table:
 
 ```python
+# All 25 tools; keys match the TOOLS list (source of truth: server.py).
 _TOOL_HANDLERS: dict[str, Any] = {
     "list_worklogs": _handle_list_worklogs,
     "get_worklog": _handle_get_worklog,
     "create_worklog": _handle_create_worklog,
+    "create_worklogs": _handle_create_worklogs,
     "delete_worklog": _handle_delete_worklog,
     "get_issue": _handle_get_issue,
+    "create_issue": _handle_create_issue,
+    "create_issue_link": _handle_create_issue_link,
+    "list_jira_fields": _handle_list_jira_fields,
+    "add_issue_comment": _handle_add_issue_comment,
+    "list_issue_templates": _handle_list_issue_templates,
+    "create_issue_from_template": _handle_create_issue_from_template,
     "list_favorite_issues": _handle_list_favorites,
     "generate_weekly_report": _handle_generate_report,
     "generate_team_report": _handle_generate_team_report,
-    "list_report_templates": _handle_list_templates,
-    "preview_report_template": _handle_preview_template,
+    "list_report_templates": _handle_list_report_templates,
+    "preview_report_template": _handle_preview_report_template,
     "search_users": _handle_search_users,
     "list_user_tasks": _handle_list_user_tasks,
     "list_issues_by_jql": _handle_list_issues_by_jql,
     "get_current_user": _handle_get_current_user,
     "generate_tasks_report": _handle_generate_tasks_report,
+    "health_check": _handle_health_check,
+    "week_status": _handle_week_status,
+    "report_gaps": _handle_report_gaps,
 }
 ```
 
@@ -141,7 +154,8 @@ user-friendly messages via `_user_friendly_error`.
 ## 🧪 Testing
 
 Tests live in `tests/` (34 test files) and run under `pytest` with
-`asyncio_mode = "auto"`:
+`asyncio_mode = "auto"`. The table lists key files; the full layout is
+the source tree itself:
 
 | File | Covers |
 | --- | --- |

@@ -119,12 +119,13 @@ Template authoring reference: [templates.md](templates.md).
 
 ## 🖥️ CLI & operations
 
-The `jira-tempo-mcp` console script dispatches five subcommands (plus
+The `jira-tempo-mcp` console script dispatches six subcommands (plus
 `--version` / `--help`):
 
 | Command | What it does |
 | --- | --- |
 | `serve` | Start the MCP server over stdio (default) |
+| `doctor` | Local environment diagnostics — read-only, no network, no writes |
 | `install` | Interactive installer (venv + `.env` + VS Code) |
 | `uninstall` | Reverse the installation |
 | `update` | Self-update; detects the install mode (wheel / editable); auto-refreshes the installed specialist |

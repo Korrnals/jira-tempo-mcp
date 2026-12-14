@@ -758,89 +758,6 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 
 ---
 
-## 🔍 `report_gaps`
-
-Детектор полноты отчётов (**только чтение**): сопоставляет недели, в которых
-есть worklog'и, с файлами отчётов на диске. Для каждой недели с учтённым
-временем начиная с `since` сообщает, существует ли файл отчёта
-`*_<monday>_<friday>.*` (и сколько часов учтено), — сразу видно, за какие
-недели отчёт ещё не создан.
-
-Файлы отчётов ищутся в **корне `REPORT_OUTPUT_DIR`** (fallback
-`~/.mcp/jira-tempo-mcp/reports/`), сканирование **рекурсивное** — файл
-считается где бы он ни лежал в дереве, включая раскладку по конвенции дерева отчётов организации
-(`<корень>/<год>/<месяц>/weekly/`). См.
-[configuration.ru.md](configuration.ru.md#-сканирование-полноты-отчётов-report_gaps).
-
-**Параметры:**
-
-| Имя | Тип | Обяз. | Описание |
-| --- | --- | --- | --- |
-| `username` | string | нет | Имя пользователя Jira для проверки полноты. По умолч. настроенный `JIRA_USER`. |
-| `since` | string | нет | Начальная дата (ISO `YYYY-MM-DD`). По умолч. начало текущего года. Глубина сканирования ограничена 26 неделями назад. |
-
-**Семантика:**
-
-- Перечисляются только недели, в которых реально есть worklog'и, — пустые
-  недели не считаются пробелами.
-- `covered` — для недели существует хотя бы один файл
-  `*_<monday>_<friday>.*`; `missing` — время учтено, но файла отчёта нет.
-- Только чтение: инструмент ничего не пишет и не вызывает write-API.
-
-**Пример вызова:**
-
-```json
-{
-  "name": "report_gaps",
-  "arguments": { "username": "jdoe", "since": "2026-09-01" }
-}
-```
-
-**Возвращает:**
-
-```text
-Report coverage for jdoe since 2026-09-01 (weeks with worklogs):
-- 2026-09-07 .. 2026-09-11: 32h — missing (no report file)
-- 2026-09-14 .. 2026-09-18: 40h — covered (jdoe_2026-09-14_2026-09-18.md)
-- 2026-09-21 .. 2026-09-25: 38h 30m — covered (jdoe_2026-09-21_2026-09-25.txt)
-Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
-```
-
----
-
-## 🎨 `list_report_templates`
-
-Показать доступные шаблоны отчётов (встроенные + пользовательские). Возвращает имя
-каждого шаблона, происхождение (`builtin` или `custom`), движок (`Jinja2`
-или `Python`) и описание. Кастомные шаблоны обнаруживаются в
-`REPORT_TEMPLATE_DIR`.
-
-**Параметры:** нет.
-
-**Пример вызова:**
-
-```json
-{
-  "name": "list_report_templates",
-  "arguments": {}
-}
-```
-
-**Возвращает:**
-
-```text
-Report templates (4):
-- default (builtin, Jinja2): Canonical weekly report — header [Author] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
-- team_report (builtin, Jinja2): Team report: per-user sections with issue breakdown
-- weekly_summary (builtin, Jinja2): Compact weekly summary: total hours, top 5 issues
-- my_custom (custom, Jinja2): My custom Jinja2 template
-```
-
-> 💡 **Совет:** См. [reports.md#custom-templates](reports.md#-custom-templates) —
-> как добавлять пользовательские шаблоны.
-
----
-
 ## 📊 `generate_tasks_report`
 
 Сгенерировать отчёт по задачам пользователя, сгруппированный по статусу, и
@@ -924,6 +841,89 @@ Week status for jdoe (2026-10-26 .. 2026-11-01):
 Total tracked: 39h 30m of 40h expected (short by 30m)
 Days without entries (Mon-Fri): none
 ```
+
+---
+
+## 🔍 `report_gaps`
+
+Детектор полноты отчётов (**только чтение**): сопоставляет недели, в которых
+есть worklog'и, с файлами отчётов на диске. Для каждой недели с учтённым
+временем начиная с `since` сообщает, существует ли файл отчёта
+`*_<monday>_<friday>.*` (и сколько часов учтено), — сразу видно, за какие
+недели отчёт ещё не создан.
+
+Файлы отчётов ищутся в **корне `REPORT_OUTPUT_DIR`** (fallback
+`~/.mcp/jira-tempo-mcp/reports/`), сканирование **рекурсивное** — файл
+считается где бы он ни лежал в дереве, включая раскладку по конвенции дерева отчётов организации
+(`<корень>/<год>/<месяц>/weekly/`). См.
+[configuration.ru.md](configuration.ru.md#-сканирование-полноты-отчётов-report_gaps).
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `username` | string | нет | Имя пользователя Jira для проверки полноты. По умолч. настроенный `JIRA_USER`. |
+| `since` | string | нет | Начальная дата (ISO `YYYY-MM-DD`). По умолч. начало текущего года. Глубина сканирования ограничена 26 неделями назад. |
+
+**Семантика:**
+
+- Перечисляются только недели, в которых реально есть worklog'и, — пустые
+  недели не считаются пробелами.
+- `covered` — для недели существует хотя бы один файл
+  `*_<monday>_<friday>.*`; `missing` — время учтено, но файла отчёта нет.
+- Только чтение: инструмент ничего не пишет и не вызывает write-API.
+
+**Пример вызова:**
+
+```json
+{
+  "name": "report_gaps",
+  "arguments": { "username": "jdoe", "since": "2026-09-01" }
+}
+```
+
+**Возвращает:**
+
+```text
+Report coverage for jdoe since 2026-09-01 (weeks with worklogs):
+- 2026-09-07 .. 2026-09-11: 32h — missing (no report file)
+- 2026-09-14 .. 2026-09-18: 40h — covered (jdoe_2026-09-14_2026-09-18.md)
+- 2026-09-21 .. 2026-09-25: 38h 30m — covered (jdoe_2026-09-21_2026-09-25.txt)
+Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
+```
+
+---
+
+## 🎨 `list_report_templates`
+
+Показать доступные шаблоны отчётов (встроенные + пользовательские). Возвращает имя
+каждого шаблона, происхождение (`builtin` или `custom`), движок (`Jinja2`
+или `Python`) и описание. Кастомные шаблоны обнаруживаются в
+`REPORT_TEMPLATE_DIR`.
+
+**Параметры:** нет.
+
+**Пример вызова:**
+
+```json
+{
+  "name": "list_report_templates",
+  "arguments": {}
+}
+```
+
+**Возвращает:**
+
+```text
+Report templates (4):
+- default (builtin, Jinja2): Canonical weekly report — header [Author] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
+- team_report (builtin, Jinja2): Team report: per-user sections with issue breakdown
+- weekly_summary (builtin, Jinja2): Compact weekly summary: total hours, top 5 issues
+- my_custom (custom, Jinja2): My custom Jinja2 template
+```
+
+> 💡 **Совет:** См. [reports.md#custom-templates](reports.md#-custom-templates) —
+> как добавлять пользовательские шаблоны.
 
 ---
 

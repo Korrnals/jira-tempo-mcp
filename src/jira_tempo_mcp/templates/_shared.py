@@ -299,7 +299,7 @@ def _group_identity_key(comment: str | None) -> str:
 
     The key is the FIRST non-empty comment line — bullet marker stripped,
     whitespace collapsed (see :func:`normalize_comment`) — with letter case
-    preserved («PROXY-BOT» and «proxy-bot» are different rows for the
+    preserved («SVC-BOT» and «svc-bot» are different rows for the
     reader). Empty comments produce
     ``""`` so comment-less worklogs group together.
 
@@ -366,7 +366,7 @@ def drop_lines_matching_title(comment: str | None, title: str | None) -> str:
     """Drop comment lines that merely echo the block title (presentation fix).
 
     Worklog comments on tracking issues often repeat the Jira issue summary as
-    their FIRST line («PROXY-BOT: Создать agent registry / agent-gateway»).
+    their FIRST line («SVC-BOT: Создать agent registry / agent-gateway»).
     When the renderer already prints that summary as the block title, printing
     every comment line as a ``+ `` detail re-shows the summary — a leak. The
     title and the echoed line may differ by whitespace (double vs single

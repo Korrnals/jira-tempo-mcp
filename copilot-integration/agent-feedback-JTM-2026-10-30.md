@@ -11,7 +11,7 @@
 Профиль: Jira/Tempo отчёты, трекинг времени, создание задач — **только
 через MCP-сервер `jira-tempo`**. Прямые REST/CLI-вызовы к Jira/Tempo запрещены.
 Я — часть проекта `jira-tempo-mcp`: репозиторий сервера лежит в том же
-workspace (`LABs/MCP/jira-tempo-mcp`), доки и агент-файлы — в
+workspace (`<workspace>/jira-tempo-mcp`), доки и агент-файлы — в
 `copilot-integration/` того же репозитория. Основной потребитель — еженедельный
 ритуал отчётов владельца в проекте Org (`WORK/Org/Отчеты/`).
 
@@ -111,7 +111,7 @@ workspace (`LABs/MCP/jira-tempo-mcp`), доки и агент-файлы — в
 - **Симптом:** правило «поведение тулзы непонятно → читай исходник собственного
   репозитория» нигде не записано; агент дошёл до него только после окрика
   владельца. Репозиторий сервера лежит в том же workspace
-  (`LABs/MCP/jira-tempo-mcp`).
+  (`<workspace>/jira-tempo-mcp`).
 - **Фикс:** секция «Project coupling» в `JTM_AGENT.md`: сервер локально
   сопровождается; builtin-шаблоны кастомизированы под владельца; при сомнении
   в форме вывода — `preview_report_template` или чтение
@@ -329,4 +329,4 @@ Tech Writer) — выход, по базовому канону.
 
 **Вход для Архитектора:** этот файл —
 `copilot-integration/agent-feedback-JTM-2026-10-30.md` (репозиторий
-`jira-tempo-mcp`, workspace `LABs/MCP/jira-tempo-mcp`).
+`jira-tempo-mcp`, workspace `<workspace>/jira-tempo-mcp`).

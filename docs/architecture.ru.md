@@ -39,6 +39,8 @@ flowchart TD
 | CLI | `cli.py` | Диспетчер консольной точки входа (`serve` / `install` / `uninstall` / `--version`) |
 | Установщик | `install.py` | Интерактивная настройка: venv, `.env`, регистрация в VS Code `mcp.json`, проверка связи |
 
+(Ключевые файлы; полная структура — само дерево исходников.)
+
 ---
 
 ## 🔄 Поток данных
@@ -73,22 +75,33 @@ sequenceDiagram
 Инструменты регистрируются в списке `TOOLS` и диспетчеризуются через таблицу:
 
 ```python
+# Все 25 инструментов; ключи совпадают со списком TOOLS (источник истины: server.py).
 _TOOL_HANDLERS: dict[str, Any] = {
     "list_worklogs": _handle_list_worklogs,
     "get_worklog": _handle_get_worklog,
     "create_worklog": _handle_create_worklog,
+    "create_worklogs": _handle_create_worklogs,
     "delete_worklog": _handle_delete_worklog,
     "get_issue": _handle_get_issue,
+    "create_issue": _handle_create_issue,
+    "create_issue_link": _handle_create_issue_link,
+    "list_jira_fields": _handle_list_jira_fields,
+    "add_issue_comment": _handle_add_issue_comment,
+    "list_issue_templates": _handle_list_issue_templates,
+    "create_issue_from_template": _handle_create_issue_from_template,
     "list_favorite_issues": _handle_list_favorites,
     "generate_weekly_report": _handle_generate_report,
     "generate_team_report": _handle_generate_team_report,
-    "list_report_templates": _handle_list_templates,
-    "preview_report_template": _handle_preview_template,
+    "list_report_templates": _handle_list_report_templates,
+    "preview_report_template": _handle_preview_report_template,
     "search_users": _handle_search_users,
     "list_user_tasks": _handle_list_user_tasks,
     "list_issues_by_jql": _handle_list_issues_by_jql,
     "get_current_user": _handle_get_current_user,
     "generate_tasks_report": _handle_generate_tasks_report,
+    "health_check": _handle_health_check,
+    "week_status": _handle_week_status,
+    "report_gaps": _handle_report_gaps,
 }
 ```
 
@@ -140,8 +153,9 @@ _TOOL_HANDLERS: dict[str, Any] = {
 
 ## 🧪 Тестирование
 
-Тесты лежат в `tests/` (15 файлов) и запускаются под `pytest` с
-`asyncio_mode = "auto"`:
+Тесты лежат в `tests/` (34 тестовых файла) и запускаются под `pytest` с
+`asyncio_mode = "auto"`. В таблице — ключевые файлы; полная картина —
+само дерево исходников:
 
 | Файл | Покрывает |
 | --- | --- |

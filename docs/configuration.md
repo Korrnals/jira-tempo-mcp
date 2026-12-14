@@ -21,16 +21,15 @@ If after `load_dotenv()` any of the required variables (`JIRA_BASE_URL`,
 `JIRA_USER`, `JIRA_PAT`) is empty or missing, `load_config()` raises an
 explicit `ConfigError` (a `ValueError` subclass) with per-backend
 instructions. The message **never contains the PAT value** — only the
-variable name and a description:
+variable name and a description. Actual runtime output (the remediation
+text is printed in Russian, by design):
 
 ```text
-JIRA_PAT (Jira Personal Access Token (PAT)) not found in the environment.
-Check the source (in priority order):
-  • VS Code MCP: set envFile in mcp.json → ~/.config/Code/User/.env.local
-    (see docs/mcp-integration.md)
-  • CLI: create a .env at the repo root (cp .env.example .env)
-  • Docker: pass --env-file at container start
-Run `python install.py --non-interactive --register-only` for automatic setup.
+JIRA_PAT (Jira Personal Access Token (PAT)) не найден в окружении. Проверьте источник (в порядке приоритета):
+  • VS Code MCP: укажите envFile в ~/.copilot/mcp-config.json → ~/.config/Code/User/.env.local (см. docs/mcp-integration.ru.md)
+  • CLI: создайте .env в корне репо (cp .env.example .env)
+  • Docker: передайте --env-file при запуске
+Запустите `python install.py --non-interactive --register-only` для автоматической настройки.
 ```
 
 > 💡 **Tip:** `ConfigError` inherits `ValueError`, so existing

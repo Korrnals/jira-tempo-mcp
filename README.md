@@ -267,6 +267,7 @@ Full guide: [docs/mcp-integration.md](docs/mcp-integration.md).
 ```text
 jira-tempo-mcp                  # start the MCP server (default)
 jira-tempo-mcp serve            # start the MCP server
+jira-tempo-mcp doctor           # local environment diagnostics (read-only)
 jira-tempo-mcp install          # interactive installer
 jira-tempo-mcp uninstall        # reverse the installation
 jira-tempo-mcp update           # self-update (pip upgrade / git pull)

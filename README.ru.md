@@ -270,6 +270,7 @@ docker run -i --rm \
 ```text
 jira-tempo-mcp                  # запустить MCP-сервер (по умолчанию)
 jira-tempo-mcp serve            # запустить MCP-сервер
+jira-tempo-mcp doctor           # локальная диагностика окружения (read-only)
 jira-tempo-mcp install          # интерактивный установщик
 jira-tempo-mcp uninstall        # откатить установку
 jira-tempo-mcp update           # самообновление (pip upgrade / git pull)
@@ -486,3 +487,29 @@ preview_report_template(template_name="standup", sample_data="default")
 ##  Лицензия
 
 MIT
+
+---
+
+## 🛠 CI / Релизы — кластерный конвейер `release-pipeline`
+
+Этот проект подключён к общему кластерному конвейеру релизов (the cluster
+release pipeline; K3s `<cluster-context>`, namespace `release-pipeline`).
+GitHub Actions не используется (биллинг аккаунта заблокирован) — конвейер и
+есть штатный путь релизов. Релизный артефакт подписывается трёхслойно:
+SHA256 → SBOM → cosign → GPG.
+
+**Релиз новой версии:**
+1. `VERSION` → релизный коммит (конвенция репо) → тег `vX.Y.Z` → push.
+2. Обновить версию проекта в `projects[]` файла
+   `<cache-dir>/release-pipeline-values.yaml` и применить:
+   ```bash
+   helm upgrade --install release-pipeline \
+     <chart-checkout>/release-pipeline \
+     --kube-context <cluster-context> -n release-pipeline \
+     -f <cache-dir>/release-pipeline-values.yaml
+   ```
+3. Наблюдение: `kubectl --context <cluster-context> -n release-pipeline get jobs`,
+   логи: `kubectl ... logs -f job/release-<proj>-<ver>`.
+
+Подробности (типы проектов, kaniko-контейнеры, teardown): README конвейера
+(приватный кластерный репозиторий).

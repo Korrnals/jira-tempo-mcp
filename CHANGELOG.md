@@ -48,12 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `estimate_hours` equal to the hour count of its «Сложность» bucket
   (S/M/L options, 2–32h here). The live discovery confirmed the real
   `customfield_*` ids on 2026-12-14 and the fields are ACTIVE — and per
-  the owner's public-repo anonymization rule those ids and the
-  org-specific classifier values are NO LONGER shipped: the shipped YAML
+  the owner's public-repo anonymization rule real customfield ids and
+  operator classification VALUES are not shipped: the shipped YAML
   carries placeholder examples only (`customfield_XXXXX`,
   `"Example Service"`), every child's `fields` block is empty, and the
   real values deploy through a user override in `JTM_TEMPLATES_DIR`
-  (never in the repository).
+  (never in the repository). The S–XL hour-bucket options and label
+  format remain the feature contract (shipped as documentation).
 
 ### Changed
 
@@ -109,8 +110,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   template description and docs examples use generic wording, the
   `default` template description reads «Canonical weekly report — …», and
   docs examples use `customfield_XXXXX` / `Example Service` placeholders —
-  the classification values and real field ids are not shipped; the
-  per-bucket hour options (S–XL) remain the feature contract.
+  real customfield ids and operator classification VALUES are not shipped;
+  the S–XL hour-bucket options and label format remain the feature
+  contract (shipped as documentation).
   Operator values live outside the repository. Wave-2 purge: the author
   placeholder in the builtin description reads `[Author]`, remaining
   personal-name, home-path and 5-digit org issue-key mentions are removed

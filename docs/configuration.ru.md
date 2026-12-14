@@ -21,17 +21,14 @@
 `JIRA_USER`, `JIRA_PAT`) пуста или отсутствует, `load_config()` поднимает
 явное исключение `ConfigError` (наследник `ValueError`) с инструкцией для
 каждого бэкенда. Сообщение **никогда не содержит значения PAT** — только имя
-переменной и описание:
+переменной и описание. Фактический рантайм-вывод:
 
 ```text
-JIRA_PAT (Jira Personal Access Token (PAT)) не найден в окружении.
-Проверьте источник (в порядке приоритета):
-  • VS Code MCP: укажите envFile в mcp.json → ~/.config/Code/User/.env.local
-    (см. docs/mcp-integration.ru.md)
+JIRA_PAT (Jira Personal Access Token (PAT)) не найден в окружении. Проверьте источник (в порядке приоритета):
+  • VS Code MCP: укажите envFile в ~/.copilot/mcp-config.json → ~/.config/Code/User/.env.local (см. docs/mcp-integration.ru.md)
   • CLI: создайте .env в корне репо (cp .env.example .env)
   • Docker: передайте --env-file при запуске
-Запустите `python install.py --non-interactive --register-only` для
-автоматической настройки.
+Запустите `python install.py --non-interactive --register-only` для автоматической настройки.
 ```
 
 > 💡 **Совет:** `ConfigError` наследует `ValueError`, поэтому существующие

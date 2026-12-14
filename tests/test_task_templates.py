@@ -330,8 +330,9 @@ class TestTaskTemplateAnonymityGuard:
     Full matrix (wave-3, externalized wave-4): generic patterns sweep a
     shared SURFACE set unconditionally — shipped task-template YAML, builtin
     template modules, BOTH agent-guide copies (``JTM_AGENT.md`` — package-data
-    included), the six template/api doc pages, both READMEs, the CHANGELOG,
-    and the shipped src modules. Operator-specific forbidden literals (the
+    included), the two integration feedback notes, the six template/api doc
+    pages, both READMEs, the CHANGELOG, and the shipped src modules.
+    Operator-specific forbidden literals (the
     surname, the org name) load from a local gitignored JSON file
     (``JTM_GUARD_PATTERNS_FILE`` or ``~/.config/jira-tempo-mcp/guard_patterns.json``);
     without the file the operator sweeps skip, the structural meta-guards and
@@ -394,6 +395,10 @@ class TestTaskTemplateAnonymityGuard:
         paths += sorted((src / "templates" / "builtin").glob("*.py"))
         paths += [src / "integration" / "JTM_AGENT.md"]
         paths += [repo / "copilot-integration" / "JTM_AGENT.md"]
+        # Wave-5: the integration feedback notes are shipped surfaces too —
+        # the generic sweeps (workspace path, issue keys) cover them.
+        paths += [repo / "copilot-integration" / "agent-feedback-JTM-2026-10-30.md"]
+        paths += [repo / "copilot-integration" / "spec-jtm-feedback-2026-10-30.md"]
         for name in (
             "docs/api.md",
             "docs/api.ru.md",
@@ -423,6 +428,12 @@ class TestTaskTemplateAnonymityGuard:
         assert any(n.endswith("templates/builtin/default.py") for n in names)
         assert "src/jira_tempo_mcp/integration/JTM_AGENT.md" in names
         assert "copilot-integration/JTM_AGENT.md" in names
+        assert "copilot-integration/agent-feedback-JTM-2026-10-30.md" in names, (
+            "integration feedback note missing from guard scope"
+        )
+        assert "copilot-integration/spec-jtm-feedback-2026-10-30.md" in names, (
+            "integration spec note missing from guard scope"
+        )
         for doc in (
             "docs/api.md",
             "docs/api.ru.md",
