@@ -248,7 +248,7 @@ REPORT_OUTPUT_DIR=/home/your-username/WORK/Org/Отчеты
 }
 ```
 
-Файл ляжет как `golikhin_2026-10-26_2026-10-30.txt` в этом каталоге `weekly/`.
+Файл ляжет как `jdoe_2026-10-26_2026-10-30.txt` в этом каталоге `weekly/`.
 Пути вне `REPORT_OUTPUT_DIR` (включая `/tmp`) отклоняются
 containment-проверкой — см. [api.ru.md](api.ru.md#-generate_weekly_report).
 

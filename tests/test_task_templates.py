@@ -249,7 +249,7 @@ class TestBuiltinTaskTemplates:
         assert "[argocd]" in tags
         assert "[hybris]" in tags
         assert "[hybris-jenkins]" in tags
-        assert "[IMK-Services]" in tags
+        assert "[integration]" in tags
 
     def test_build_registry_includes_builtins(self) -> None:
         registry = build_task_template_registry()

@@ -90,9 +90,9 @@ tasks:
     description: "Настроить Jenkins-пайплайн сборки Hybris для «{{ summary }}»."
     estimate_hours: 16
     fields: {}
-  - tag: "[IMK-Services]"
-    summary: "Проверить интеграцию IMK-Services"
-    description: "Проверить связность и настройки IMK-Services для «{{ summary }}»."
+  - tag: "[integration]"
+    summary: "Проверить интеграцию внешнего сервиса"
+    description: "Проверить связность и настройки внешнего сервиса для «{{ summary }}»."
     estimate_hours: 8
     fields: {}
   - tag: "[стабилизация]"

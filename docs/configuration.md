@@ -226,7 +226,7 @@ REPORT_OUTPUT_DIR=/home/your-username/WORK/Org/Отчеты
 ```
 
 The file lands as
-`golikhin_2026-10-26_2026-10-30.txt` in that `weekly/` directory. Paths
+`jdoe_2026-10-26_2026-10-30.txt` in that `weekly/` directory. Paths
 outside `REPORT_OUTPUT_DIR` (including `/tmp`) are rejected by the
 containment check — see [api.md](api.md#-generate_weekly_report).
 

@@ -322,7 +322,7 @@ PROJECT-100: Implement login flow
 Status: In Progress
 Project: Web Platform
 Priority: High
-Assignee: Ivan Golikhin
+Assignee: John Doe
 Due date: 2026-06-20
 Issue type: Task
 Components: Backend, API
@@ -694,7 +694,7 @@ Favorite issues (3):
 **Возвращает:**
 
 ```text
-Weekly report generated: /home/user/.mcp/jira-tempo-mcp/reports/golikhin_2026-06-15_2026-06-19.md
+Weekly report generated: /home/user/.mcp/jira-tempo-mcp/reports/jdoe_2026-06-15_2026-06-19.md
 Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```
 
@@ -789,17 +789,17 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```json
 {
   "name": "report_gaps",
-  "arguments": { "username": "golikhin", "since": "2026-09-01" }
+  "arguments": { "username": "jdoe", "since": "2026-09-01" }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Report coverage for golikhin since 2026-09-01 (weeks with worklogs):
+Report coverage for jdoe since 2026-09-01 (weeks with worklogs):
 - 2026-09-07 .. 2026-09-11: 32h — missing (no report file)
-- 2026-09-14 .. 2026-09-18: 40h — covered (golikhin_2026-09-14_2026-09-18.md)
-- 2026-09-21 .. 2026-09-25: 38h 30m — covered (golikhin_2026-09-21_2026-09-25.txt)
+- 2026-09-14 .. 2026-09-18: 40h — covered (jdoe_2026-09-14_2026-09-18.md)
+- 2026-09-21 .. 2026-09-25: 38h 30m — covered (jdoe_2026-09-21_2026-09-25.txt)
 Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
 ```
 
@@ -862,14 +862,14 @@ Report templates (4):
 ```json
 {
   "name": "generate_tasks_report",
-  "arguments": { "users": ["golikhin"], "format": "md" }
+  "arguments": { "users": ["jdoe"], "format": "md" }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_golikhin_2026-06-19.md
+Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_jdoe_2026-06-19.md
 Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```
 
@@ -885,7 +885,7 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
-| `username` | string | да | Имя пользователя Jira (напр. `golikhin`) |
+| `username` | string | да | Имя пользователя Jira (напр. `jdoe`) |
 | `target_date` | string | нет | Любая дата целевой недели (ISO `YYYY-MM-DD`). По умолч. сегодня. |
 | `expected_hours` | integer | нет | Ожидаемая недельная норма в часах. По умолч. `40`. |
 
@@ -903,14 +903,14 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```json
 {
   "name": "week_status",
-  "arguments": { "username": "golikhin", "target_date": "2026-10-28" }
+  "arguments": { "username": "jdoe", "target_date": "2026-10-28" }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Week status for golikhin (2026-10-26 .. 2026-11-01):
+Week status for jdoe (2026-10-26 .. 2026-11-01):
 - Mon 2026-10-26: 8h
 - Tue 2026-10-27: 8h 30m (over 8h)
 - Wed 2026-10-28: 7h
@@ -999,10 +999,10 @@ Sections:
 
 ```text
 Current user:
-  Username: golikhin
-  Display name: Ivan Golikhin
-  Email: i.golikhin@example.com
-  Key: golikhin
+  Username: jdoe
+  Display name: John Doe
+  Email: i.jdoe@example.com
+  Key: jdoe
   Active: True
 ```
 
@@ -1026,15 +1026,15 @@ email. Возвращает список найденных пользовате
 ```json
 {
   "name": "search_users",
-  "arguments": { "query": "golikhin", "max_results": 5 }
+  "arguments": { "query": "jdoe", "max_results": 5 }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Users matching 'golikhin' (1):
-- golikhin (golikhin): Ivan Golikhin <i.golikhin@example.com> [active]
+Users matching 'jdoe' (1):
+- jdoe (jdoe): John Doe <i.jdoe@example.com> [active]
 ```
 
 ---
@@ -1049,7 +1049,7 @@ summary, приоритетом, типом задачи, проектом и п
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
-| `username` | string | да | Имя пользователя Jira (напр. `golikhin`) |
+| `username` | string | да | Имя пользователя Jira (напр. `jdoe`) |
 | `status_filter` | array<string> | нет | Опциональный список статусов для фильтрации |
 | `max_results` | integer | нет | Максимальное количество задач. По умолч. `100`. |
 
@@ -1058,14 +1058,14 @@ summary, приоритетом, типом задачи, проектом и п
 ```json
 {
   "name": "list_user_tasks",
-  "arguments": { "username": "golikhin", "status_filter": ["In Progress", "Open"] }
+  "arguments": { "username": "jdoe", "status_filter": ["In Progress", "Open"] }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Tasks for golikhin (2):
+Tasks for jdoe (2):
 - [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | comments=2
     💬 tech-lead: Looks good, please add tests.
 - [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | comments=0
@@ -1083,7 +1083,7 @@ Tasks for golikhin (2):
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
-| `jql` | string | да | Строка JQL-запроса (напр. `project = DEVOPS AND assignee = golikhin ORDER BY updated DESC`) |
+| `jql` | string | да | Строка JQL-запроса (напр. `project = DEVOPS AND assignee = jdoe ORDER BY updated DESC`) |
 | `fields` | string | нет | Поля через запятую. По умолч. `summary,status,priority,duedate,assignee,issuetype,project,created,updated`. |
 | `max_results` | integer | нет | Максимальное количество результатов. По умолч. `50`. Ограничено `100`. |
 | `include_description` | boolean | нет | Дополнительно вернуть описание каждой задачи. По умолч. `false` — чтобы списки оставались компактными. |
@@ -1094,7 +1094,7 @@ Tasks for golikhin (2):
 {
   "name": "list_issues_by_jql",
   "arguments": {
-    "jql": "project = DEVOPS AND assignee = golikhin ORDER BY updated DESC",
+    "jql": "project = DEVOPS AND assignee = jdoe ORDER BY updated DESC",
     "max_results": 5
   }
 }
@@ -1104,15 +1104,15 @@ Tasks for golikhin (2):
 
 ```text
 Issues matching JQL (2):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=golikhin
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=golikhin
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
 ```
 
 С `include_description: true` после каждой строки идёт отступ с описанием:
 
 ```text
 Issues matching JQL (1):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=golikhin
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
     Description: Split the release workflow into reusable jobs.
 ```
 

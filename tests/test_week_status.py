@@ -58,8 +58,8 @@ class TestWeekStatusText:
             _wl(19, 7 * 3600 + 1800),  # Fri 7h 30m
             _wl(20, 2 * 3600),  # Sat — outside render window
         ]
-        text = week_status_text(worklogs, target=TARGET_DATE, username="golikhin")
-        assert "Week status for golikhin — 2026-06-15 .. 2026-06-21" in text
+        text = week_status_text(worklogs, target=TARGET_DATE, username="jdoe")
+        assert "Week status for jdoe — 2026-06-15 .. 2026-06-21" in text
         assert "Norm: 40h (expected_hours)" in text
         assert "- Mon 15.06: 8h\n" in text  # exactly 8h — no overtime flag
         assert "- Tue 16.06: 9h [overtime >8h]" in text
@@ -126,11 +126,11 @@ class TestWeekStatusHandler:
     async def test_username_override(self) -> None:
         client = _mock_client([])
         await _handle_week_status(
-            {"username": "golikhin", "target_date": "2026-06-17"},
+            {"username": "jdoe", "target_date": "2026-06-17"},
             _make_config(),
             cast(JiraTempoClient, client),
         )
-        client.find_worker_key.assert_awaited_once_with("golikhin")
+        client.find_worker_key.assert_awaited_once_with("jdoe")
 
     async def test_expected_hours_forwarded(self) -> None:
         client = _mock_client([])

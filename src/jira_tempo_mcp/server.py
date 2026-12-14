@@ -765,7 +765,7 @@ TOOLS: list[Tool] = [
             "properties": {
                 "username": {
                     "type": "string",
-                    "description": "Jira username (e.g. 'golikhin').",
+                    "description": "Jira username (e.g. 'jdoe').",
                 },
                 "status_filter": {
                     "type": "array",
@@ -794,7 +794,7 @@ TOOLS: list[Tool] = [
             "properties": {
                 "jql": {
                     "type": "string",
-                    "description": "JQL query string (e.g. 'project = DEVOPS AND assignee = golikhin ORDER BY updated DESC').",
+                    "description": "JQL query string (e.g. 'project = DEVOPS AND assignee = jdoe ORDER BY updated DESC').",
                 },
                 "fields": {
                     "type": "string",

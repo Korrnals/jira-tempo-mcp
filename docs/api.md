@@ -319,7 +319,7 @@ PROJECT-100: Implement login flow
 Status: In Progress
 Project: Web Platform
 Priority: High
-Assignee: Ivan Golikhin
+Assignee: John Doe
 Due date: 2026-06-20
 Issue type: Task
 Components: Backend, API
@@ -689,7 +689,7 @@ directory. Since v0.3.0 the `format` parameter selects output: `txt`
 **Returns:**
 
 ```text
-Weekly report generated: /home/user/.mcp/jira-tempo-mcp/reports/golikhin_2026-06-15_2026-06-19.md
+Weekly report generated: /home/user/.mcp/jira-tempo-mcp/reports/jdoe_2026-06-15_2026-06-19.md
 Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```
 
@@ -771,14 +771,14 @@ parameter selects output: `md` (Markdown, default), `txt`, or `json`.
 ```json
 {
   "name": "generate_tasks_report",
-  "arguments": { "users": ["golikhin"], "format": "md" }
+  "arguments": { "users": ["jdoe"], "format": "md" }
 }
 ```
 
 **Returns:**
 
 ```text
-Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_golikhin_2026-06-19.md
+Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_jdoe_2026-06-19.md
 Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 ```
 
@@ -795,7 +795,7 @@ under-tracked days.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| `username` | string | yes | Jira username (e.g. `golikhin`) |
+| `username` | string | yes | Jira username (e.g. `jdoe`) |
 | `target_date` | string | no | Any date within the target week (ISO `YYYY-MM-DD`). Defaults to today. |
 | `expected_hours` | integer | no | Expected weekly norm, in hours. Defaults to `40`. |
 
@@ -814,14 +814,14 @@ under-tracked days.
 ```json
 {
   "name": "week_status",
-  "arguments": { "username": "golikhin", "target_date": "2026-10-28" }
+  "arguments": { "username": "jdoe", "target_date": "2026-10-28" }
 }
 ```
 
 **Returns:**
 
 ```text
-Week status for golikhin (2026-10-26 .. 2026-11-01):
+Week status for jdoe (2026-10-26 .. 2026-11-01):
 - Mon 2026-10-26: 8h
 - Tue 2026-10-27: 8h 30m (over 8h)
 - Wed 2026-10-28: 7h
@@ -870,17 +870,17 @@ anywhere in the tree count, including the org reports tree layout
 ```json
 {
   "name": "report_gaps",
-  "arguments": { "username": "golikhin", "since": "2026-09-01" }
+  "arguments": { "username": "jdoe", "since": "2026-09-01" }
 }
 ```
 
 **Returns:**
 
 ```text
-Report coverage for golikhin since 2026-09-01 (weeks with worklogs):
+Report coverage for jdoe since 2026-09-01 (weeks with worklogs):
 - 2026-09-07 .. 2026-09-11: 32h — missing (no report file)
-- 2026-09-14 .. 2026-09-18: 40h — covered (golikhin_2026-09-14_2026-09-18.md)
-- 2026-09-21 .. 2026-09-25: 38h 30m — covered (golikhin_2026-09-21_2026-09-25.txt)
+- 2026-09-14 .. 2026-09-18: 40h — covered (jdoe_2026-09-14_2026-09-18.md)
+- 2026-09-21 .. 2026-09-25: 38h 30m — covered (jdoe_2026-09-21_2026-09-25.txt)
 Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
 ```
 
@@ -992,10 +992,10 @@ account the server is running as.
 
 ```text
 Current user:
-  Username: golikhin
-  Display name: Ivan Golikhin
-  Email: i.golikhin@example.com
-  Key: golikhin
+  Username: jdoe
+  Display name: John Doe
+  Email: i.jdoe@example.com
+  Key: jdoe
   Active: True
 ```
 
@@ -1019,15 +1019,15 @@ status.
 ```json
 {
   "name": "search_users",
-  "arguments": { "query": "golikhin", "max_results": 5 }
+  "arguments": { "query": "jdoe", "max_results": 5 }
 }
 ```
 
 **Returns:**
 
 ```text
-Users matching 'golikhin' (1):
-- golikhin (golikhin): Ivan Golikhin <i.golikhin@example.com> [active]
+Users matching 'jdoe' (1):
+- jdoe (jdoe): John Doe <i.jdoe@example.com> [active]
 ```
 
 ---
@@ -1042,7 +1042,7 @@ and the last 2 comments.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| `username` | string | yes | Jira username (e.g. `golikhin`) |
+| `username` | string | yes | Jira username (e.g. `jdoe`) |
 | `status_filter` | array<string> | no | Optional list of status names to filter by |
 | `max_results` | integer | no | Max number of tasks to return. Defaults to `100`. |
 
@@ -1051,14 +1051,14 @@ and the last 2 comments.
 ```json
 {
   "name": "list_user_tasks",
-  "arguments": { "username": "golikhin", "status_filter": ["In Progress", "Open"] }
+  "arguments": { "username": "jdoe", "status_filter": ["In Progress", "Open"] }
 }
 ```
 
 **Returns:**
 
 ```text
-Tasks for golikhin (2):
+Tasks for jdoe (2):
 - [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | comments=2
     💬 tech-lead: Looks good, please add tests.
 - [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | comments=0
@@ -1076,7 +1076,7 @@ results.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| `jql` | string | yes | JQL query string (e.g. `project = DEVOPS AND assignee = golikhin ORDER BY updated DESC`) |
+| `jql` | string | yes | JQL query string (e.g. `project = DEVOPS AND assignee = jdoe ORDER BY updated DESC`) |
 | `fields` | string | no | Comma-separated field names to return. Defaults to `summary,status,priority,duedate,assignee,issuetype,project,created,updated`. |
 | `max_results` | integer | no | Max results. Defaults to `50`. Capped at `100`. |
 | `include_description` | boolean | no | Also return each issue's description. Defaults to `false` to keep list responses compact. |
@@ -1087,7 +1087,7 @@ results.
 {
   "name": "list_issues_by_jql",
   "arguments": {
-    "jql": "project = DEVOPS AND assignee = golikhin ORDER BY updated DESC",
+    "jql": "project = DEVOPS AND assignee = jdoe ORDER BY updated DESC",
     "max_results": 5
   }
 }
@@ -1097,8 +1097,8 @@ results.
 
 ```text
 Issues matching JQL (2):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=golikhin
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=golikhin
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
 ```
 
 With `include_description: true` each line is followed by an indented
@@ -1106,7 +1106,7 @@ description:
 
 ```text
 Issues matching JQL (1):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=golikhin
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
     Description: Split the release workflow into reusable jobs.
 ```
 

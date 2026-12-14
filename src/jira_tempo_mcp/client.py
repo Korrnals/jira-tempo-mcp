@@ -910,7 +910,7 @@ class JiraTempoClient:
         """Get tasks assigned to a user.
 
         Args:
-            username: Jira username (e.g. 'golikhin').
+            username: Jira username (e.g. 'jdoe').
             status_filter: if provided, only return tasks in these statuses.
             max_results: max number of tasks to return.
 

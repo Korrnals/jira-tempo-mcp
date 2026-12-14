@@ -37,7 +37,7 @@ def _make_config() -> Config:
         jira_base_url="https://jira.test.example",
         jira_user="testuser",
         jira_pat="fake-pat-for-testing",
-        report_author_header="golikhin",
+        report_author_header="jdoe",
     )
 
 
@@ -235,7 +235,7 @@ class TestArtefactReplication:
             jira_base_url="https://jira.test.example",
             jira_user="testuser",
             jira_pat="fake-pat-for-testing",
-            report_author_header="golikhin",
+            report_author_header="jdoe",
         )
         return DefaultTemplate().render(
             worklogs,

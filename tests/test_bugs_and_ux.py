@@ -144,7 +144,7 @@ class TestBug1StatusFilter:
 
         mock_client.list_user_tasks.side_effect = _list_user_tasks
         result = await _handle_list_user_tasks(
-            {"username": "golikhin", "status_filter": ["В работе"]},
+            {"username": "jdoe", "status_filter": ["В работе"]},
             config,
             cast(JiraTempoClient, mock_client),
         )
@@ -398,7 +398,7 @@ class TestUX2GetIssueExpanded:
                 "status": {"name": "In Progress"},
                 "project": {"name": "DEVOPS"},
                 "priority": {"name": "High"},
-                "assignee": {"displayName": "Golikhin"},
+                "assignee": {"displayName": "John Doe"},
                 "duedate": "2026-06-30",
                 "issuetype": {"name": "Task"},
                 "components": [{"name": "Backend"}, {"name": "API"}],
@@ -412,7 +412,7 @@ class TestUX2GetIssueExpanded:
         assert "In Progress" in result
         assert "DEVOPS" in result
         assert "High" in result
-        assert "Golikhin" in result
+        assert "John Doe" in result
         assert "2026-06-30" in result
         assert "Task" in result
         assert "Backend" in result
@@ -429,7 +429,7 @@ class TestUX2GetIssueExpanded:
                 "status": {"name": "In Progress"},
                 "project": {"name": "DEVOPS"},
                 "priority": {"name": "High"},
-                "assignee": {"displayName": "Golikhin"},
+                "assignee": {"displayName": "John Doe"},
                 "duedate": "2026-06-30",
                 "issuetype": {"name": "Task"},
                 "components": [{"name": "Backend"}],
@@ -621,7 +621,7 @@ class TestUX3CommentsInTasks:
             }
         ]
         result = await _handle_list_user_tasks(
-            {"username": "golikhin"}, config, cast(JiraTempoClient, mock_client)
+            {"username": "jdoe"}, config, cast(JiraTempoClient, mock_client)
         )
         assert "💬" in result
         assert "Alice" in result
@@ -644,7 +644,7 @@ class TestUX3CommentsInTasks:
             }
         ]
         result = await _handle_list_user_tasks(
-            {"username": "golikhin"}, config, cast(JiraTempoClient, mock_client)
+            {"username": "jdoe"}, config, cast(JiraTempoClient, mock_client)
         )
         assert "..." in result
 
@@ -691,7 +691,7 @@ class TestUX5ListIssuesByJql:
                 "status": "In Progress",
                 "priority": "High",
                 "duedate": "2026-06-30",
-                "assignee": "Golikhin",
+                "assignee": "John Doe",
             },
             {
                 "key": "DEVOPS-2",
@@ -739,7 +739,7 @@ class TestUX5ListIssuesByJql:
                 "status": "In Progress",
                 "priority": "High",
                 "duedate": "2026-06-30",
-                "assignee": "Golikhin",
+                "assignee": "John Doe",
                 "description": "First issue description.",
             }
         ]
@@ -761,7 +761,7 @@ class TestUX5ListIssuesByJql:
                 "status": "In Progress",
                 "priority": "High",
                 "duedate": "2026-06-30",
-                "assignee": "Golikhin",
+                "assignee": "John Doe",
                 "description": "First issue description.",
             }
         ]
@@ -783,15 +783,15 @@ class TestUX6GetCurrentUser:
         config = _make_config()
         mock_client = AsyncMock(spec=JiraTempoClient)
         mock_client.get_myself.return_value = {
-            "name": "golikhin",
-            "displayName": "Голихин Леонид Сергеевич",
+            "name": "jdoe",
+            "displayName": "John Doe Сергеевич",
             "emailAddress": "agent@example.net",
             "key": "JIRAUSER40101",
             "active": True,
         }
         result = await _handle_get_current_user({}, config, cast(JiraTempoClient, mock_client))
-        assert "golikhin" in result
-        assert "Голихин Леонид Сергеевич" in result
+        assert "jdoe" in result
+        assert "John Doe Сергеевич" in result
         assert "agent@example.net" in result
         assert "JIRAUSER40101" in result
         assert "True" in result
