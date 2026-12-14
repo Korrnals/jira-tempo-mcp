@@ -13,21 +13,28 @@ YAML files in two layers, mirroring the report-template pattern:
 Template fields are validated with pydantic; descriptions and titles render
 through a sandboxed Jinja2 environment with the context:
 ``summary``, ``user_description``, ``project_key``, ``today``.
+
+Custom-field blocks (``fields`` on the parent and on every child) are raw
+passthrough: they are validated for wire shape (same contract as the client
+``extra_fields`` parameter) but their VALUES are never jinja2-rendered.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 from jinja2 import Environment
 from jinja2.exceptions import SecurityError as JinjaSecurityError
 from jinja2.sandbox import SandboxedEnvironment
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .utils import validate_extra_fields
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +61,46 @@ class TemplateRenderError(ValueError):
     """
 
 
+class RenderedChild(NamedTuple):
+    """One rendered child subtask — the create_issue argument bundle.
+
+    ``fields`` values are raw template passthrough (validated for wire shape,
+    never jinja2-rendered).
+    """
+
+    summary: str
+    description: str
+    estimate_hours: float | None
+    fields: dict[str, Any]
+
+
+class RenderedTemplate(NamedTuple):
+    """The full render result: parent triple + ordered children."""
+
+    parent_summary: str
+    parent_description: str
+    parent_fields: dict[str, Any]
+    children: list[RenderedChild]
+
+
+def _validate_estimate_hours_value(value: Any) -> float | None:
+    """Shared ``estimate_hours`` validation for parent/child template entries.
+
+    ``None`` passes through (no estimate). Otherwise the value must be a real
+    number (``bool`` rejected explicitly), finite and strictly positive —
+    the server converts it to ``timetracking.originalEstimate`` verbatim.
+    Raises ``ValueError`` (pydantic-friendly) otherwise.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("estimate_hours must be a positive number of hours.")
+    hours = float(value)
+    if not math.isfinite(hours) or hours <= 0:
+        raise ValueError("estimate_hours must be a positive, finite number of hours.")
+    return hours
+
+
 class TaskTemplateChild(BaseModel):
     """One child subtask entry inside a task template."""
 
@@ -69,6 +116,17 @@ class TaskTemplateChild(BaseModel):
         description="Optional child description; jinja2-rendered. "
         "When empty, the rendered summary is duplicated as the description.",
     )
+    estimate_hours: float | None = Field(
+        default=None,
+        description="Optional positive time estimate in hours; lands in the "
+        "child payload as timetracking.originalEstimate.",
+    )
+    fields: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Raw custom-fields passthrough for the child payload "
+        "(Jira field ids -> scalar or flat {'value': ...} dict); values are "
+        "NOT jinja2-rendered.",
+    )
 
     @field_validator("summary", "tag", "description")
     @classmethod
@@ -81,6 +139,26 @@ class TaskTemplateChild(BaseModel):
         if "\n" in v or "\r" in v:
             raise ValueError("tag must be a single line")
         return v
+
+    @field_validator("estimate_hours", mode="before")
+    @classmethod
+    def _estimate_hours_no_coercion(cls, v: Any) -> Any:
+        # pydantic's lax mode coerces bools (True -> 1.0) and numeric strings
+        # ("8" -> 8.0) BEFORE typed validators run; reject them while the raw
+        # value is still visible so a YAML author sees the real error.
+        if v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)):
+            return v
+        raise ValueError("estimate_hours must be a positive number of hours.")
+
+    @field_validator("estimate_hours")
+    @classmethod
+    def _estimate_hours_positive(cls, v: float | None) -> float | None:
+        return _validate_estimate_hours_value(v)
+
+    @field_validator("fields")
+    @classmethod
+    def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return validate_extra_fields(v)
 
 
 class TaskTemplate(BaseModel):
@@ -116,6 +194,18 @@ class TaskTemplate(BaseModel):
         min_length=1,
         description="Ordered child subtasks.",
     )
+    fields: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Raw custom-fields passthrough for the PARENT payload "
+        "(Jira field ids -> scalar or flat {'value': ...} dict); values are "
+        "NOT jinja2-rendered.",
+    )
+    child_link_type: str = Field(
+        default="Blocks",
+        description="Issue-link type created from every child to the parent "
+        "(child = blocking side). Empty string disables linking. The name "
+        "must match a link type configured in Jira (default 'Blocks').",
+    )
 
     @field_validator("name", "title", "parent_issuetype", "child_issuetype")
     @classmethod
@@ -129,15 +219,27 @@ class TaskTemplate(BaseModel):
             raise ValueError("tasks must contain at least one child")
         return v
 
-    def render(self, context: dict[str, Any]) -> tuple[str, str, list[tuple[str, str]]]:
+    @field_validator("fields")
+    @classmethod
+    def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return validate_extra_fields(v)
+
+    def render(self, context: dict[str, Any]) -> RenderedTemplate:
         """Render the template with the given context.
 
-        Returns ``(parent_summary, parent_description, [(child_summary,
-        child_description), ...])`` in template order. Each rendered child
-        description falls back to the rendered child summary when the template
-        provides none (owner decision: descriptions may duplicate the title).
+        Returns a :class:`RenderedTemplate` NamedTuple: ``parent_summary``,
+        ``parent_description``, ``parent_fields`` and ``children`` — an
+        ordered list of :class:`RenderedChild` ``(summary, description,
+        estimate_hours, fields)`` bundles. Each rendered child description
+        falls back to the rendered child summary when the template provides
+        none (owner decision: descriptions may duplicate the title).
 
-        Raises :class:`TemplateRenderError` when any field fails to render.
+        ``parent_fields`` and every child's ``fields`` are RAW passthrough of
+        the validated template values — they are never jinja2-rendered (they
+        target Jira custom-field ids, not free text).
+
+        Raises :class:`TemplateRenderError` when any string field fails to
+        render.
         """
         parent_summary = self._render_field(self.title, "title", context)
         parent_description = (
@@ -145,7 +247,7 @@ class TaskTemplate(BaseModel):
             if self.description
             else parent_summary
         )
-        children: list[tuple[str, str]] = []
+        children: list[RenderedChild] = []
         for idx, child in enumerate(self.tasks):
             child_summary = self._render_field(child.summary, f"tasks[{idx}].summary", context)
             prefix = self._render_field(child.tag, f"tasks[{idx}].tag", context)
@@ -155,8 +257,20 @@ class TaskTemplate(BaseModel):
                 if child.description
                 else full_summary
             )
-            children.append((full_summary, child_description))
-        return parent_summary, parent_description, children
+            children.append(
+                RenderedChild(
+                    summary=full_summary,
+                    description=child_description,
+                    estimate_hours=child.estimate_hours,
+                    fields=dict(child.fields),
+                )
+            )
+        return RenderedTemplate(
+            parent_summary=parent_summary,
+            parent_description=parent_description,
+            parent_fields=dict(self.fields),
+            children=children,
+        )
 
     def _render_field(self, source: str, field: str, context: dict[str, Any]) -> str:
         """Render one jinja2 template string; map failures to TemplateRenderError."""
@@ -304,6 +418,8 @@ def build_task_template_registry(config_dir: str = "") -> dict[str, TaskTemplate
 
 __all__ = [
     "TEMPLATE_ERRORS",
+    "RenderedChild",
+    "RenderedTemplate",
     "TaskTemplate",
     "TaskTemplateChild",
     "TemplateRenderError",
