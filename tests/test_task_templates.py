@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -315,12 +316,39 @@ class TestBuiltinTaskTemplates:
 class TestTaskTemplateAnonymityGuard:
     """Owner rule: NOTHING non-anonymized ships in the public repo.
 
-    The shipped task templates must never carry live-discovered customfield
-    ids (they are operator data) or org-specific names. Real values deploy
-    exclusively via a JTM_TEMPLATES_DIR override, outside the repository.
-    Scope: shipped task-template YAML files, builtin template modules, and
-    BOTH agent-guide copies (``JTM_AGENT.md`` — package-data included).
+    The shipped surfaces must never carry live-discovered customfield ids
+    (they are operator data), org-specific names, or personal identifiers.
+    Real values deploy exclusively via a JTM_TEMPLATES_DIR override /
+    operator config, outside the repository.
+
+    Full matrix (wave-3): one shared PATTERN constant swept over one shared
+    SURFACE set — every pattern runs against every surface. Surfaces:
+    shipped task-template YAML, builtin template modules, BOTH agent-guide
+    copies (``JTM_AGENT.md`` — package-data included), the six template/api
+    doc pages, both READMEs, the CHANGELOG, and the shipped src modules
+    (after the wave-3 scrub the src text carries no ``customfield_<4+d>``
+    literal — verified before src was added to the sweep; the guard test
+    ``test_customfield_pattern_catches_reintroduced_live_id`` pins the
+    detection itself so a regression is loud, not silent).
     """
+
+    GUARD_PATTERNS: dict[str, re.Pattern[str]] = {
+        "personal surname (cyrillic)": re.compile("голихин", re.IGNORECASE),
+        "personal surname (latin)": re.compile("golikhin", re.IGNORECASE),
+        # Patronymic word-endings (-ович/-евич/-овна/-евна/-ична) at a word
+        # boundary. Cyrillic letters are \\w in Python re, so the trailing
+        # \\b keeps common words («основная», «реалистичная») from matching —
+        # only words ENDING in a patronymic suffix trip the guard.
+        "patronymic suffix": re.compile(r"[А-Яа-яЁё]+(?:ович|евич|овна|евна|ична)\b"),
+        # Cyrillic initials only («И.И.»): latin abbreviations ("U.S.") are
+        # legitimate English text and must not trip the guard.
+        "cyrillic initials": re.compile(r"\b[А-ЯЁ]\.[А-ЯЁ]\."),
+        "org name": re.compile("komus", re.IGNORECASE),
+        "live customfield id": re.compile(r"customfield_\d{4,}"),
+        # Project-agnostic live issue key: any <KEY>-<5+ digits>. Short
+        # example keys (DEVOPS-100, PROJECT-1234) stay legal.
+        "5+ digit issue key": re.compile(r"[A-Z][A-Z0-9]+-\d{5,}"),
+    }
 
     def _shipped_yaml_texts(self) -> dict[str, str]:
         from pathlib import Path
@@ -334,7 +362,7 @@ class TestTaskTemplateAnonymityGuard:
         }
 
     def _shipped_texts(self) -> dict[str, str]:
-        """Full guard scope: task-template YAML + builtin modules + agent guides."""
+        """Full guard scope: every shipped text surface, one sweep each."""
         from pathlib import Path
 
         repo = Path(__file__).resolve().parents[1]
@@ -343,6 +371,22 @@ class TestTaskTemplateAnonymityGuard:
         paths += sorted((src / "templates" / "builtin").glob("*.py"))
         paths += [src / "integration" / "JTM_AGENT.md"]
         paths += [repo / "copilot-integration" / "JTM_AGENT.md"]
+        for name in (
+            "docs/api.md",
+            "docs/api.ru.md",
+            "docs/templates.md",
+            "docs/templates.ru.md",
+            "docs/task-templates.md",
+            "docs/task-templates.ru.md",
+            "README.md",
+            "README.ru.md",
+            "CHANGELOG.md",
+        ):
+            paths.append(repo / name)
+        # Shipped src modules (tool schemas, docstrings, error texts): the
+        # wave-3 scrub removed the last live field id from them, so the src
+        # TEXT participates in the same sweep.
+        paths += sorted(p for p in src.glob("*.py") if p.name != "__init__.py")
         return {
             str(p.relative_to(repo)): p.read_text(encoding="utf-8") for p in paths
         }
@@ -351,35 +395,53 @@ class TestTaskTemplateAnonymityGuard:
         # Meta-guard: the sweep below must actually see the shipped templates.
         assert "stand-preparation.yaml" in self._shipped_yaml_texts()
 
-    def test_guard_scope_covers_yaml_builtin_and_agent_guides(self) -> None:
+    def test_guard_scope_covers_every_surface_kind(self) -> None:
         # Meta-guard (extended): the full sweep sees every guarded surface.
         names = set(self._shipped_texts())
         assert any(n.endswith("stand-preparation.yaml") for n in names)
         assert any(n.endswith("templates/builtin/default.py") for n in names)
         assert "src/jira_tempo_mcp/integration/JTM_AGENT.md" in names
         assert "copilot-integration/JTM_AGENT.md" in names
+        for doc in (
+            "docs/api.md",
+            "docs/api.ru.md",
+            "docs/templates.md",
+            "docs/templates.ru.md",
+            "docs/task-templates.md",
+            "docs/task-templates.ru.md",
+            "README.md",
+            "README.ru.md",
+            "CHANGELOG.md",
+        ):
+            assert doc in names, doc
+        assert "src/jira_tempo_mcp/server.py" in names
+        assert "src/jira_tempo_mcp/client.py" in names
+        assert "src/jira_tempo_mcp/utils.py" in names
 
     def test_shipped_yaml_carries_no_customfield_ids(self) -> None:
-        import re
-
         for name, text in self._shipped_yaml_texts().items():
-            assert re.search(r"customfield_\d{4,}", text) is None, name
+            assert self.GUARD_PATTERNS["live customfield id"].search(text) is None, name
 
     def test_shipped_yaml_is_komus_free(self) -> None:
         for name, text in self._shipped_yaml_texts().items():
-            assert "komus" not in text.lower(), name
+            assert self.GUARD_PATTERNS["org name"].search(text) is None, name
 
     def test_shipped_surfaces_carry_no_personal_or_org_markers(self) -> None:
-        import re
-
-        patterns = {
-            "personal surname (cyrillic)": re.compile("голихин", re.IGNORECASE),
-            "personal surname (latin)": re.compile("golikhin", re.IGNORECASE),
-            "5+ digit issue key": re.compile(r"DEVOPS-\d{5,}"),
-        }
         for name, text in self._shipped_texts().items():
-            for label, pattern in patterns.items():
+            for label, pattern in self.GUARD_PATTERNS.items():
                 assert pattern.search(text) is None, f"{name}: {label}"
+
+    def test_customfield_pattern_catches_reintroduced_live_id(self) -> None:
+        # Mutation probe (wave report, position 3): if the live id
+        # customfield_10100 ever re-enters a guarded surface, the sweep above
+        # must go red — pin the detection behaviour itself.
+        assert self.GUARD_PATTERNS["live customfield id"].search(
+            "(e.g. customfield_10100)"
+        )
+        # And the placeholder shipped instead must NOT trip it.
+        assert self.GUARD_PATTERNS["live customfield id"].search(
+            "(e.g. customfield_XXXXX)"
+        ) is None
 
 
 # --- Loader warning on unknown keys (D2) ---------------------------------------
