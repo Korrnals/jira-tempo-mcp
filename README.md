@@ -456,13 +456,14 @@ preview_report_template(template_name="standup", sample_data="default")
 <details>
 <summary><b>Where templates live & engine details</b></summary>
 
-Template directories per OS:
+There is a single default template directory — the same on every OS
+(Linux, macOS, Windows):
 
-| OS | Default path |
-| --- | --- |
-| Linux | `~/.config/jira-tempo-mcp/templates/` |
-| macOS | `~/Library/Application Support/jira-tempo-mcp/templates/` |
-| Windows | `%APPDATA%\jira-tempo-mcp\templates\` |
+```text
+~/.config/jira-tempo-mcp/templates/
+```
+
+Override it via `REPORT_TEMPLATE_DIR`.
 
 Two engines are supported:
 

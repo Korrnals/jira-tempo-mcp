@@ -182,7 +182,7 @@ def parse_duration_to_seconds(time_spent: str) -> int:
     # Full-coverage check FIRST: finditer alone would silently rescan past
     # unmatched text — "0.5h" matched only "5h" and yielded 5 HOURS instead
     # of a loud error (0.5h = 30m is not representable, integers only).
-    if not _DURATION_FULL_RE.match(normalized):
+    if not _DURATION_FULL_RE.fullmatch(normalized):
         raise ValueError(
             f"Could not parse duration: {time_spent!r} — expected whitespace-"
             "separated integer tokens like '1h 30m', '2w', '45m' (no decimals)."

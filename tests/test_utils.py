@@ -50,7 +50,7 @@ class TestParseDuration:
         """Security wave-7: "0.5h" used to silently parse as "5h" (5 HOURS)
         because finditer rescan skipped the unmatched ".5". Fractional hours
         must be a loud error, never a silent 10x timesheet corruption."""
-        for bad in ("0.5h", "1.5h", ".5h", "1.5h 30m"):
+        for bad in ("0.5h", "1.5h", ".5h", "1.5h 30m", "1h 0.5h", "2h 1.5h", "1h30mx"):
             with pytest.raises(ValueError, match="no decimals"):
                 parse_duration_to_seconds(bad)
 

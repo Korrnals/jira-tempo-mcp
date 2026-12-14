@@ -1858,15 +1858,19 @@ async def _handle_create_issue_from_template(
 
     lines.append(f"Created children ({len(created)}/{len(rendered.children)}):")
     for child_key, child_id, child_summary, estimate, link_error in created:
+        # key/id come straight from the (potentially hostile) Jira response —
+        # same report-line forgery class as summaries; neutralize CR/LF too.
+        safe_key = _single_line(child_key)
+        safe_id = _single_line(child_id)
         if not child_key:
             lines.append(
                 f"  + ? «{_single_line(child_summary)}» (created, key missing "
-                f"(id={child_id or 'unknown'}) — not linked)"
+                f"(id={safe_id or 'unknown'}) — not linked)"
             )
         elif estimate is not None:
-            lines.append(f"  + {child_key} ({format_estimate_hours(float(estimate))}, created)")
+            lines.append(f"  + {safe_key} ({format_estimate_hours(float(estimate))}, created)")
         else:
-            lines.append(f"  + {child_key} (created)")
+            lines.append(f"  + {safe_key} (created)")
         if link_error is not None:
             lines.append(f"  ! link failed: {_single_line(link_error)}")
     if failed:

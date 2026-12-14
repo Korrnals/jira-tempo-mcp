@@ -459,13 +459,14 @@ preview_report_template(template_name="standup", sample_data="default")
 <details>
 <summary><b>Где хранятся шаблоны и детали движков</b></summary>
 
-Директории шаблонов по ОС:
+Директория шаблонов одна — одинаковый путь по умолчанию на всех ОС
+(Linux, macOS, Windows):
 
-| ОС | Путь по умолчанию |
-| --- | --- |
-| Linux | `~/.config/jira-tempo-mcp/templates/` |
-| macOS | `~/Library/Application Support/jira-tempo-mcp/templates/` |
-| Windows | `%APPDATA%\jira-tempo-mcp\templates\` |
+```text
+~/.config/jira-tempo-mcp/templates/
+```
+
+Переопределяется переменной `REPORT_TEMPLATE_DIR`.
 
 Поддерживаются два движка:
 
