@@ -14,7 +14,12 @@ from typing import Any
 import httpx
 
 from .config import Config
-from .utils import format_estimate_hours, validate_estimate_hours, validate_extra_fields
+from .utils import (
+    IDENTITY_FIELD_KEYS,
+    format_estimate_hours,
+    validate_estimate_hours,
+    validate_extra_fields,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,13 +30,6 @@ def _retry_backoff_seconds(attempt: int) -> float:
     Sequence for attempts 0,1,2,...: 0.5, 1.0, 2.0, 4.0 — capped at 30s.
     """
     return float(min(0.5 * (2**attempt), 30.0))
-
-
-# extra_fields keys that would overwrite the create payload's identity
-# fields. They are owned by the dedicated create_issue parameters — an
-# override through extra_fields is almost always a caller bug. CONTENT keys
-# (summary/description/timetracking) stay overridable by design.
-_IDENTITY_FIELD_KEYS = ("project", "issuetype", "parent")
 
 
 class JiraTempoError(Exception):
@@ -433,7 +431,7 @@ class JiraTempoClient:
                 validated_extra = validate_extra_fields(extra_fields)
             except ValueError as exc:
                 raise JiraTempoError(str(exc)) from exc
-            for identity_key in _IDENTITY_FIELD_KEYS:
+            for identity_key in IDENTITY_FIELD_KEYS:
                 if identity_key in validated_extra:
                     raise JiraTempoError(
                         f"extra_fields[{identity_key!r}] overrides an identity field — "
@@ -907,7 +905,7 @@ class JiraTempoClient:
 
         Returns list of task dicts with: key, summary, status, statusCategory,
         duedate, priority, issuetype, project, projectKey, created, updated,
-        comments (last 3), comment_count.
+        comments (last 2), comment_count.
         """
         # JQL assignee accepts the Jira username directly (not the Jira key /
         # Tempo worker key). Quoting handles usernames with spaces.
@@ -993,9 +991,10 @@ class JiraTempoClient:
             if not isinstance(comment_list, list):
                 comment_list = []
 
-            # Extract last 3 comments (most recent last in Jira API).
+            # Extract last 2 comments (most recent last in Jira API); the
+            # report renderers and docs describe the task cards as "last 2".
             recent_comments: list[dict[str, Any]] = []
-            for c in comment_list[-3:]:
+            for c in comment_list[-2:]:
                 if not isinstance(c, dict):
                     continue
                 author_obj = c.get("author", {})

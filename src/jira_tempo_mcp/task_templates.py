@@ -34,7 +34,7 @@ from jinja2.exceptions import SecurityError as JinjaSecurityError
 from jinja2.sandbox import SandboxedEnvironment
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .utils import validate_estimate_hours, validate_extra_fields
+from .utils import IDENTITY_FIELD_KEYS, validate_estimate_hours, validate_extra_fields
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +46,11 @@ _BUILTIN_SUBDIR = "tasks"
 # ValueError, so it is covered here too — one tuple keeps call sites simple.
 TEMPLATE_ERRORS = (ValueError, yaml.YAMLError)
 
-# Identity fields are owned by the template settings and the tool parameters
+# Identity fields (project/issuetype/parent — see utils.IDENTITY_FIELD_KEYS)
+# are owned by the template settings and the tool parameters
 # (project_key, parent_issuetype/child_issuetype, parent_key) — a `fields:`
 # block carries custom fields only. Rejecting them at load time turns a
 # silent mid-creation Jira 400 into a clear parse error.
-_TEMPLATE_IDENTITY_FIELD_KEYS = ("project", "issuetype", "parent")
 
 # Sandboxed Jinja2 environment shared by all render calls. autoescape=False
 # because issue descriptions are plain text (Jira wiki markup), not HTML;
@@ -162,7 +162,7 @@ class TaskTemplateChild(BaseModel):
     @classmethod
     def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
         validated = validate_extra_fields(v)
-        for key in _TEMPLATE_IDENTITY_FIELD_KEYS:
+        for key in IDENTITY_FIELD_KEYS:
             if key in validated:
                 raise ValueError(
                     f"fields[{key!r}] overrides an identity field owned by the "
@@ -236,7 +236,7 @@ class TaskTemplate(BaseModel):
     @classmethod
     def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
         validated = validate_extra_fields(v)
-        for key in _TEMPLATE_IDENTITY_FIELD_KEYS:
+        for key in IDENTITY_FIELD_KEYS:
             if key in validated:
                 raise ValueError(
                     f"fields[{key!r}] overrides an identity field owned by the "

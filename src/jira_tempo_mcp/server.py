@@ -53,6 +53,7 @@ from .tasks_report import generate_tasks_report
 from .team_report import generate_team_report
 from .templates.loader import build_registry, resolve_template
 from .utils import (
+    IDENTITY_FIELD_KEYS,
     extract_issue_key,
     extract_started,
     format_estimate_hours,
@@ -1557,7 +1558,7 @@ async def _handle_create_issue(
         # re-validates (defense in depth), but a rejection must not be
         # classified as an API error and invite a retry of the same call.
         validate_extra_fields(extra_fields)
-        for identity_key in ("project", "issuetype", "parent"):
+        for identity_key in IDENTITY_FIELD_KEYS:
             if identity_key in extra_fields:
                 raise ValueError(
                     f"'extra_fields[{identity_key!r}]' overrides an identity field — "
@@ -1719,6 +1720,18 @@ async def _handle_create_issue_from_template(
     extra_fields_arg = arguments.get("extra_fields")
     if extra_fields_arg is not None and not isinstance(extra_fields_arg, dict):
         raise ValueError("'extra_fields' must be an object (Jira field id -> value).")
+    if isinstance(extra_fields_arg, dict):
+        # Pre-HTTP shape/identity validation as "Invalid input" — same
+        # contract as _handle_create_issue. Without it an invalid mapping
+        # surfaced as the first child's failure classified "API error",
+        # inviting a retry of a call that can never succeed.
+        validate_extra_fields(extra_fields_arg)
+        for identity_key in IDENTITY_FIELD_KEYS:
+            if identity_key in extra_fields_arg:
+                raise ValueError(
+                    f"'extra_fields[{identity_key!r}]' overrides an identity field — "
+                    "use the tool parameters / template settings instead."
+                )
 
     template = _select_task_template(template_name.strip(), config)
     context = render_context(
@@ -2057,8 +2070,8 @@ def _make_sample_worklog(
 
     ``day`` is the day-of-month within June 2026 (15..19 = Mon..Fri).
     ``key`` is the issue key, or ``None`` for a worklog with no linked
-    issue (exercises the no-task path where ``extract_issue_key`` returns
-    ``None`` and templates skip the worklog).
+    issue (exercises the no-task path where ``extract_issue_key_or_none``
+    returns ``None`` and templates skip the worklog).
     """
     wl: dict[str, Any] = {
         "issueKey": key,
@@ -2097,8 +2110,9 @@ def _sample_worklogs(profile: str) -> list[dict[str, Any]]:
         _make_sample_worklog("DEVOPS-103", 2700, 18, "Fix flaky integration test suite."),
         _make_sample_worklog("OPS-200", 1800, 15, "On-call rotation handover."),
         # No-task worklog (standup): issueKey=None exercises the no-task
-        # fallback path — extract_issue_key returns None and templates skip
-        # this worklog rather than crashing or inventing a section.
+        # fallback path — extract_issue_key_or_none returns None and
+        # templates skip this worklog rather than crashing or inventing a
+        # section.
         _make_sample_worklog(None, 1800, 16, "Daily standup."),
     ]
 

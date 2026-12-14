@@ -39,7 +39,7 @@ from .templates._shared import (
     dedupe_worklogs_by_id,
     drop_lines_matching_title,
     extract_comment,
-    extract_issue_key,
+    extract_issue_key_or_none,
     group_worklogs_by_comment_raw,
     md_escape_cell,
     month_ru,
@@ -189,7 +189,7 @@ async def _resolve_issue_titles_async(
     keys: set[str] = set()
     for worklogs in worklogs_by_user.values():
         for wl in worklogs:
-            key = extract_issue_key(wl)
+            key = extract_issue_key_or_none(wl)
             if key:
                 keys.add(key)
     for key in config.section_map:
@@ -236,7 +236,7 @@ def _render_team_md(
         user_total = 0
         flat: list[dict[str, Any]] = []
         for wl in user_worklogs:
-            key = extract_issue_key(wl)
+            key = extract_issue_key_or_none(wl)
             if not key:
                 continue
             secs = wl.get("timeSpentSeconds")
@@ -316,7 +316,7 @@ def _render_team_md(
         )
         lines.append("|------|--------|------:|-------------|")
         for wl in sorted_worklogs:
-            key = extract_issue_key(wl) or ""
+            key = extract_issue_key_or_none(wl) or ""
             title = issue_titles.get(key, config.section_map.get(key, key))
             secs = wl.get("timeSpentSeconds", 0)
             if not isinstance(secs, int):
@@ -367,7 +367,7 @@ def _render_team_json(
 
         grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for wl in user_worklogs:
-            key = extract_issue_key(wl)
+            key = extract_issue_key_or_none(wl)
             if not key:
                 continue
             grouped[key].append(wl)
@@ -610,7 +610,7 @@ async def generate_team_report(
             secs = wl.get("timeSpentSeconds")
             if isinstance(secs, int):
                 total += secs
-                key = extract_issue_key(wl)
+                key = extract_issue_key_or_none(wl)
                 if key:
                     cross_issue[key] += secs
         per_user_totals[username] = total

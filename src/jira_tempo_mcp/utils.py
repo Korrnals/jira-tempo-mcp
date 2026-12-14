@@ -21,6 +21,15 @@ _DURATION_RE = re.compile(r"(\d+)\s*([wdhm])")
 # ("customfield_XXXXX\n"), fullmatch never does.
 _EXTRA_FIELD_KEY_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_.]*")
 
+# extra_fields keys that would overwrite an issue-create payload's identity
+# fields. They are owned by the dedicated parameters (project_key /
+# issuetype / parent_key) or by the task-template settings — an override
+# through extra_fields is almost always a caller bug. CONTENT keys
+# (summary/description/timetracking) stay overridable by design. Single
+# source shared by the client, the server handlers and the task-template
+# loaders so all three surfaces reject exactly the same key set.
+IDENTITY_FIELD_KEYS = ("project", "issuetype", "parent")
+
 
 def _is_scalar(value: Any) -> bool:
     """True for JSON-safe scalar values (str/int/float/bool, finite floats)."""
@@ -252,7 +261,9 @@ def extract_issue_key(worklog: dict[str, Any]) -> str:
     if key:
         return str(key)
     issue = worklog.get("issue")
-    return str(issue.get("key", "?")) if isinstance(issue, dict) else "?"
+    # ``or "?"`` (not .get(key, "?")): a nested ``{"key": None}`` must fall
+    # through to the placeholder too, not render the literal "None".
+    return str(issue.get("key") or "?") if isinstance(issue, dict) else "?"
 
 
 def extract_started(worklog: dict[str, Any]) -> str:

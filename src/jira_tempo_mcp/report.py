@@ -37,7 +37,7 @@ from .templates._shared import (
     extract_comment as _extract_comment,  # noqa: F401 — re-exported for tests
 )
 from .templates._shared import (
-    extract_issue_key as _extract_issue_key,  # noqa: F401
+    extract_issue_key_or_none as _extract_issue_key,  # noqa: F401
 )
 from .templates._shared import (
     extract_seconds as _extract_seconds,  # noqa: F401

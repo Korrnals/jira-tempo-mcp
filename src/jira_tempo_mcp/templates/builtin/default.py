@@ -14,7 +14,7 @@ from ...config import Config
 from ...utils import format_seconds_to_human
 from .._shared import (
     drop_lines_matching_title_counted,
-    extract_issue_key,
+    extract_issue_key_or_none,
     extract_seconds,
     format_date,
     group_worklogs_by_comment_raw,
@@ -78,7 +78,7 @@ class DefaultTemplate:
         grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
         total_seconds = 0
         for wl in worklogs:
-            key = extract_issue_key(wl)
+            key = extract_issue_key_or_none(wl)
             if not key:
                 continue
             grouped[key].append(wl)

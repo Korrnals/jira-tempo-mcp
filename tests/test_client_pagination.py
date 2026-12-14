@@ -305,6 +305,42 @@ async def test_list_user_tasks_cap_stops_pagination() -> None:
 
 
 @pytest.mark.asyncio
+async def test_list_user_tasks_keeps_only_last_two_comments() -> None:
+    """An issue with 3+ comments yields exactly the LAST 2 in the task dict.
+
+    The task cards (render and docs) promise "last 2 comments" — the client
+    is the single place that slices, so the render can never show more than
+    the contract.
+    """
+    comments = [
+        {
+            "author": {"displayName": f"User{i}"},
+            "body": f"Comment {i}",
+            "created": "2026-06-20T10:00:00.000+0300",
+        }
+        for i in range(3)
+    ]
+    issue = _issue("USR-0")
+    issue["fields"]["comment"] = {"comments": comments}  # type: ignore[dict-item]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"issues": [issue], "startAt": 0, "maxResults": 100, "total": 1},
+        )
+
+    client = _client_with_transport(handler)
+    try:
+        result = await client.list_user_tasks("alice")
+    finally:
+        await client.aclose()
+    assert len(result) == 1
+    bodies = [c["body"] for c in result[0]["comments"]]
+    assert bodies == ["Comment 1", "Comment 2"]  # the last 2, oldest dropped
+    assert result[0]["comment_count"] == 3  # total count is NOT sliced
+
+
+@pytest.mark.asyncio
 async def test_list_user_tasks_empty() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"issues": [], "startAt": 0, "maxResults": 100, "total": 0})

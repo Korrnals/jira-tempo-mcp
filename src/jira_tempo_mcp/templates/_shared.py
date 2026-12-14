@@ -74,8 +74,14 @@ def extract_comment(worklog: dict[str, Any]) -> str:
     return ""
 
 
-def extract_issue_key(worklog: dict[str, Any]) -> str | None:
-    """Extract issue key from a Tempo worklog object."""
+def extract_issue_key_or_none(worklog: dict[str, Any]) -> str | None:
+    """Extract issue key from a Tempo worklog object.
+
+    Returns ``None`` when no key field is present — the filtering contract
+    (callers skip key-less worklogs). The display version in
+    :mod:`jira_tempo_mcp.utils` returns ``"?"`` instead: same fallback chain
+    (``issueKey`` → ``issue.key``), different absence contract.
+    """
     key = worklog.get("issueKey")
     if key:
         return str(key)
@@ -473,7 +479,7 @@ __all__ = [
     "drop_lines_matching_title",
     "drop_lines_matching_title_counted",
     "extract_comment",
-    "extract_issue_key",
+    "extract_issue_key_or_none",
     "extract_seconds",
     "extract_worker",
     "extract_worklog_id",

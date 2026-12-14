@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
-from .templates._shared import extract_issue_key, extract_seconds
+from .templates._shared import extract_issue_key_or_none, extract_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +43,13 @@ def resolve_report_base_dir(config: Config, *, team: bool = False) -> Path:
 def sort_worklogs_by_issue(worklogs: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """Sort worklogs by issue key asc, then by seconds desc within issue.
 
-    Uses the canonical :func:`extract_issue_key` and :func:`extract_seconds`
+    Uses the canonical :func:`extract_issue_key_or_none` and :func:`extract_seconds`
     helpers from :mod:`templates._shared` so the order is identical in every
     report kind. Worklogs without an issue key sort first (empty string).
     """
-    return sorted(worklogs, key=lambda wl: (extract_issue_key(wl) or "", -extract_seconds(wl)))
+    return sorted(
+        worklogs, key=lambda wl: (extract_issue_key_or_none(wl) or "", -extract_seconds(wl))
+    )
 
 
 def write_report_file(path: Path, text: str) -> None:

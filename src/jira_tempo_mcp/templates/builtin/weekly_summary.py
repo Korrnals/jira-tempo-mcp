@@ -11,7 +11,7 @@ from typing import Any
 
 from ...config import Config
 from ...utils import format_seconds_to_human
-from .._shared import extract_issue_key, extract_seconds, format_date, week_range
+from .._shared import extract_issue_key_or_none, extract_seconds, format_date, week_range
 
 
 class WeeklySummaryTemplate:
@@ -43,7 +43,7 @@ class WeeklySummaryTemplate:
         per_issue: dict[str, int] = defaultdict(int)
         total_seconds = 0
         for wl in worklogs:
-            key = extract_issue_key(wl)
+            key = extract_issue_key_or_none(wl)
             if not key:
                 continue
             secs = extract_seconds(wl)

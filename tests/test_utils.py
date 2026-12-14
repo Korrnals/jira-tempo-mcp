@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from jira_tempo_mcp.utils import (
+    IDENTITY_FIELD_KEYS,
+    extract_issue_key,
     format_estimate_hours,
     format_seconds_to_human,
     parse_duration_to_seconds,
@@ -160,3 +162,46 @@ class TestFormatEstimateHours:
 
     def test_large_value(self) -> None:
         assert format_estimate_hours(128.0) == "128h"
+
+
+# --- extract_issue_key ("?" display contract) ----------------------------------
+
+
+class TestExtractIssueKey:
+    """Tests for extract_issue_key — the DISPLAY contract ("?" placeholder).
+
+    The filtering contract (``None``) lives in
+    ``templates._shared.extract_issue_key_or_none``.
+    """
+
+    def test_top_level_issue_key_wins(self) -> None:
+        assert extract_issue_key({"issueKey": "PROJECT-100"}) == "PROJECT-100"
+
+    def test_nested_issue_key_fallback(self) -> None:
+        assert extract_issue_key({"issue": {"key": "PROJECT-100"}}) == "PROJECT-100"
+
+    def test_absent_issue_and_key_yields_placeholder(self) -> None:
+        assert extract_issue_key({"foo": "bar"}) == "?"
+
+    def test_null_nested_key_yields_placeholder_not_none_literal(self) -> None:
+        # {"key": None} must fall through to "?" — .get(key, "?") cannot tell
+        # absence from an explicit null and rendered the literal "None".
+        assert extract_issue_key({"issue": {"key": None}}) == "?"
+
+    def test_empty_string_key_yields_placeholder(self) -> None:
+        assert extract_issue_key({"issueKey": ""}) == "?"
+
+
+# --- IDENTITY_FIELD_KEYS (single-source contract pin) --------------------------
+
+
+class TestIdentityFieldKeys:
+    """Pin the identity-key tuple: client, server handlers and the
+    task-template loader must all reject exactly this set."""
+
+    def test_composition(self) -> None:
+        assert IDENTITY_FIELD_KEYS == ("project", "issuetype", "parent")
+
+    def test_immutable_ordinary_tuple(self) -> None:
+        # A plain tuple (not a list): shared constants must not be mutable.
+        assert isinstance(IDENTITY_FIELD_KEYS, tuple)

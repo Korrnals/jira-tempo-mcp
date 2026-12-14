@@ -1678,7 +1678,11 @@ tasks:
         assert "! link failed" not in result
 
     async def test_identity_key_in_extra_fields_rejected_no_http(self) -> None:
-        """B3 through the template path: extra_fields {"project": ...} -> error, 0 HTTP."""
+        """B3 through the template path: extra_fields {"project": ...} -> error, 0 HTTP.
+
+        Wave-6: the handler pre-validates (ValueError -> "Invalid input"
+        channel) instead of delegating to the client's JiraTempoError — same
+        pre-HTTP guarantee, correct error classification."""
         calls: list[str] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -1687,7 +1691,7 @@ tasks:
 
         client = _client_with_transport(handler)
         try:
-            with pytest.raises(JiraTempoError, match="use the dedicated parameter"):
+            with pytest.raises(ValueError, match="overrides an identity field"):
                 await _handle_create_issue_from_template(
                     {
                         "template": "stand-preparation",
@@ -1834,6 +1838,49 @@ class TestDuplicateKeysAndDeterminism:
                         "project_key": "DEVOPS",
                         "summary": "S",
                         "extra_fields": {"project": {"key": "OTHER"}},
+                    },
+                    config,
+                    cast(JiraTempoClient, mock_client),
+                )
+            )
+        mock_client.create_issue.assert_not_called()
+
+    def test_template_extra_fields_identity_rejected_in_attach_mode_before_creation(self):
+        """Attach mode (parent_key given): the identity-key rejection must
+        still happen pre-HTTP — no child may be created against the existing
+        parent before the invalid mapping is rejected."""
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        config = _make_config()
+        with pytest.raises(ValueError, match="overrides an identity field"):
+            asyncio.run(
+                _handle_create_issue_from_template(
+                    {
+                        "template": "stand-preparation",
+                        "project_key": "DEVOPS",
+                        "summary": "S",
+                        "parent_key": "DEVOPS-900",
+                        "extra_fields": {"issuetype": {"name": "Bug"}},
+                    },
+                    config,
+                    cast(JiraTempoClient, mock_client),
+                )
+            )
+        mock_client.create_issue.assert_not_called()
+
+    def test_template_extra_fields_bad_shape_rejected_before_any_http(self):
+        """A structurally invalid extra_fields mapping (list value) fails
+        pre-HTTP with the validate_extra_fields message, not as a child
+        API error."""
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        config = _make_config()
+        with pytest.raises(ValueError, match="must be a scalar or a flat dict"):
+            asyncio.run(
+                _handle_create_issue_from_template(
+                    {
+                        "template": "stand-preparation",
+                        "project_key": "DEVOPS",
+                        "summary": "S",
+                        "extra_fields": {"customfield_10100": ["not", "scalars"]},
                     },
                     config,
                     cast(JiraTempoClient, mock_client),
