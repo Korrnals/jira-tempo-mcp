@@ -967,16 +967,15 @@ worklog'ах (по умолчанию) или на **реальных** worklog'
 }
 ```
 
-**Возвращает:** отрендеренный текст шаблона (пример mock):
+**Возвращает:** отрендеренный текст шаблона. Ниже — фактический mock-рендер
+для `sample_data="minimal"` (снят с рантайма); `[Your Name]` — настроенный
+автор (`REPORT_AUTHOR_NAME`, при отсутствии — `JIRA_USER`):
 
 ```text
-Weekly report: 2026-06-15 — 2026-06-19
-Worker: preview-user
-Total: 1h
+[Your Name] Отчет работы за неделю (15.06.2026 - 19.06.2026):
 
-Sections:
-  DEVOPS-101 (Refactor Helm release workflow): 1h
-    2026-06-15 — 1h — Kicked off the refactor.
+1. [DEVOPS-101] - "Refactor Helm release workflow"
+	+ Kicked off the refactor. — 1h
 ```
 
 ---
@@ -1166,12 +1165,13 @@ jira-tempo-mcp health check:
 | --- | --- |
 | `Invalid issue key '...'` | ключ не соответствует `^[A-Z][A-Z0-9]+-\d+$` |
 | `Invalid date for ...` | дата не в ISO `YYYY-MM-DD` |
-| `Could not parse duration: '...'` | в `time_spent` нет валидных токенов `w/d/h/m` |
+| `Could not parse duration: '...'` | в `time_spent` нет валидных токенов `w/d/h/m`, либо есть текст вне токенов «целое+единица» (`0.5h`, мусор в хвосте — дробные часы непредставимы) |
 | `Jira/Tempo API error: 401 ...` | невалидный или истёкший PAT |
 | `output_dir '...' resolves outside the allowed root` | попытка path traversal |
 | `Could not identify your Tempo worker key` | несоответствие `JIRA_USER` или связь с Tempo |
 | `unknown parameter '<name>'. Valid parameters: ...` | генератор получил ключ, которого нет в его схеме (строгая валидация) |
-| `Invalid input: ...` | клиентская/предполётная валидация отклонила аргументы (границы `estimate_hours`, форма и identity-ключи `extra_fields`, строгие булевы, `link_type`/`parent_key`) — исправьте аргументы, не повторяйте вызов |
+| `time_spent '...' parses to 0s — must be positive` | нулевая/отрицательная длительность создала бы пустой worklog |
+| `Invalid input: ...` | клиентская/предполётная валидация отклонила аргументы (границы `estimate_hours`, форма и identity-ключи `extra_fields`, строгие булевы включая явный null, `link_type`/`parent_key`) — исправьте аргументы, не повторяйте вызов |
 
 ---
 

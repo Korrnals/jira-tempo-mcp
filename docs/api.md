@@ -961,16 +961,15 @@ report and as the mandatory pre-check before any manual report fallback.
 }
 ```
 
-**Returns:** the rendered template text (mock example):
+**Returns:** the rendered template text. Below is the actual mock render for
+`sample_data="minimal"` (captured from the runtime); `[Your Name]` is the
+configured author (`REPORT_AUTHOR_NAME`, falling back to `JIRA_USER`):
 
 ```text
-Weekly report: 2026-06-15 — 2026-06-19
-Worker: preview-user
-Total: 1h
+[Your Name] Отчет работы за неделю (15.06.2026 - 19.06.2026):
 
-Sections:
-  DEVOPS-101 (Refactor Helm release workflow): 1h
-    2026-06-15 — 1h — Kicked off the refactor.
+1. [DEVOPS-101] - "Refactor Helm release workflow"
+	+ Kicked off the refactor. — 1h
 ```
 
 ---
@@ -1161,12 +1160,13 @@ exception trace). Common error patterns:
 | --- | --- |
 | `Invalid issue key '...'` | key does not match `^[A-Z][A-Z0-9]+-\d+$` |
 | `Invalid date for ...` | date is not ISO `YYYY-MM-DD` |
-| `Could not parse duration: '...'` | `time_spent` has no valid `w/d/h/m` tokens |
+| `Could not parse duration: '...'` | `time_spent` has no valid `w/d/h/m` tokens, or contains anything outside integer+unit tokens (`0.5h`, trailing garbage — fractional hours are not representable) |
 | `Jira/Tempo API error: 401 ...` | invalid or expired PAT |
 | `output_dir '...' resolves outside the allowed root` | path traversal attempt |
 | `Could not identify your Tempo worker key` | `JIRA_USER` mismatch or Tempo connectivity |
 | `unknown parameter '<name>'. Valid parameters: ...` | a generator tool received a key that is not in its schema (strict validation) |
-| `Invalid input: ...` | client-side / pre-flight validation rejected the arguments (`estimate_hours` bounds, `extra_fields` shape/identity keys, strict booleans, `link_type`/`parent_key`) — fix the arguments, do not retry |
+| `time_spent '...' parses to 0s — must be positive` | a zero/negative duration would create an empty worklog |
+| `Invalid input: ...` | client-side / pre-flight validation rejected the arguments (`estimate_hours` bounds, `extra_fields` shape/identity keys, strict booleans including explicit nulls, `link_type`/`parent_key`) — fix the arguments, do not retry |
 
 ---
 

@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Fractional durations fail loudly** — `parse_duration_to_seconds` now
+  covers the whole string: `"0.5h"` / `"1.5h"` used to silently parse as
+  **5 hours** (the rescan matched only the trailing `5h`); mixed
+  garbage (`"1h 0.5h"`, `"1h; 45m"`) also raises instead of parsing a
+  prefix.
+- **Single `create_worklog` rejects a zero/negative duration** —
+  `"0h"` would have created an empty worklog entry; the same
+  `seconds > 0` guard the batch path already had now covers the single
+  path too (loud `ValueError` before any HTTP call).
+- **Creation-report lines are newline-neutral** — child keys/ids echoed
+  from the Jira response and the failure/link-failure reasons are
+  flattened to a single line, so a hostile or multi-line message cannot
+  forge extra report lines.
 - **`list_user_tasks`** — task cards carry the **last 2** comments (was 3);
   the docs already promised "last 2", the code now matches
   (`comment_count` still reports the full number).

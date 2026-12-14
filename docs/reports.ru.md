@@ -94,25 +94,32 @@ Jira.
 
 ## 📝 Пример отчёта
 
+Ниже — фактический рендер формата `txt`, зафиксированный в golden-тесте
+(`tests/test_golden_render.py`). Шапка
+(`[<Author>] Отчет работы за неделю (<DD.MM.YYYY> - <DD.MM.YYYY>):`) и окно
+пн–пт фиксированы; нумерованные секции группируют worklog'и по задачам.
+Секции, замапленные через `REPORT_SECTION_MAP`, рендерятся как `<имя> [KEY]`,
+неизвестные задачи Jira — как `[KEY] - "Summary"`, безключевые секции
+сохраняют только имя.
+
 ```text
-Weekly report: 16.06.2026 – 20.06.2026
-Author: your-username
+[Тестовый Автор] Отчет работы за неделю (15.06.2026 - 19.06.2026):
 
-Разработка
-- PROJECT-100: Implement login flow — 3h 30m
-- PROJECT-100: Fix login redirect bug — 1h
+1. Section A [PROJECT-100]
+	+ Настройка окружения
+	+ обновил чарт — 3h
 
-Ревью кода
-- PROJECT-101: Review PR #42 — 2h
+2. Section C [PROJECT-102]
+	+ Section C — 1h 30m
 
-Инфраструктура
-- PROJECT-102: Rotate CI secrets — 1h 15m
+3. Планёрки и синки.
 
-Совещания команды
-- (без ключа задачи)
+4. Jira work.
 
-Jira triage
-- (без ключа задачи)
+5. [PROJECT-200] - "Task Alpha"
+	+ Task Alpha — 1h
+	+ Дебаг интеграции
+	+ ещё строка — 30m
 ```
 
 ---

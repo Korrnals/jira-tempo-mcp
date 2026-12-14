@@ -94,25 +94,31 @@ Jira issue.
 
 ## 📝 Example report
 
+The actual render of the `txt` format, captured from the golden test
+(`tests/test_golden_render.py`), is shown below. The header line
+(`[<Author>] Отчет работы за неделю (<DD.MM.YYYY> - <DD.MM.YYYY>):`) and the
+Mon–Fri window are fixed; numbered sections group worklogs by issue. Sections
+mapped via `REPORT_SECTION_MAP` render as `<name> [KEY]`, unmapped Jira issues
+as `[KEY] - "Summary"`, mapped key-less sections keep their name only.
+
 ```text
-Weekly report: 16.06.2026 – 20.06.2026
-Author: your-username
+[Тестовый Автор] Отчет работы за неделю (15.06.2026 - 19.06.2026):
 
-Development
-- PROJECT-100: Implement login flow — 3h 30m
-- PROJECT-100: Fix login redirect bug — 1h
+1. Section A [PROJECT-100]
+	+ Настройка окружения
+	+ обновил чарт — 3h
 
-Code review
-- PROJECT-101: Review PR #42 — 2h
+2. Section C [PROJECT-102]
+	+ Section C — 1h 30m
 
-Infrastructure
-- PROJECT-102: Rotate CI secrets — 1h 15m
+3. Планёрки и синки.
 
-Team meetings
-- (no issue key)
+4. Jira work.
 
-Jira triage
-- (no issue key)
+5. [PROJECT-200] - "Task Alpha"
+	+ Task Alpha — 1h
+	+ Дебаг интеграции
+	+ ещё строка — 30m
 ```
 
 ---
