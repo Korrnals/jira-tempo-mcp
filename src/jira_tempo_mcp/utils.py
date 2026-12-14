@@ -5,13 +5,70 @@ Separated from client.py so they can be unit-tested without HTTP mocks.
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime
+from typing import Any
 
 import pytz
 
 _UNITS: dict[str, int] = {"w": 5 * 8 * 3600, "d": 8 * 3600, "h": 3600, "m": 60}
 _DURATION_RE = re.compile(r"(\d+)\s*([wdhm])")
+
+# Custom-fields payload validation (shared by client.extra_fields and the
+# task-template ``fields`` blocks — same wire contract, one validator).
+_EXTRA_FIELD_KEY_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_.]*$")
+
+
+def _is_scalar(value: Any) -> bool:
+    """True for JSON-safe scalar values (str/int/float/bool, finite floats)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return False
+    return isinstance(value, (str, int, float, bool))
+
+
+def validate_extra_fields(extra_fields: dict[str, Any]) -> dict[str, Any]:
+    """Validate a raw custom-fields mapping for Jira issue-create payloads.
+
+    Keys must match ``^[a-zA-Z][a-zA-Z0-9_.]*$`` (the Jira field-id/name
+    shape, e.g. ``customfield_10100``). Values must be scalars or FLAT dicts
+    of scalars (``{"value": ...}`` / ``{"name": ...}`` — the shapes Jira REST
+    v2 expects for select-type custom fields). Lists, ``None``, nested dicts
+    and non-finite floats are rejected: Jira would answer 400 with a body
+    that is painful to map back to the offending key, so the rejection
+    happens client-side with an actionable message instead.
+
+    Returns the validated mapping unchanged (same objects, no copies) so the
+    caller can merge it straight into the payload. Raises ``ValueError``
+    naming the first offending key/value.
+    """
+    if not isinstance(extra_fields, dict):
+        raise ValueError(f"extra_fields must be a dict, got {type(extra_fields).__name__}.")
+    for key, value in extra_fields.items():
+        if not isinstance(key, str) or not _EXTRA_FIELD_KEY_RE.match(key):
+            raise ValueError(
+                f"extra_fields key {key!r} is invalid: keys must match "
+                "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. customfield_10100)."
+            )
+        if isinstance(value, dict):
+            if not value:
+                raise ValueError(f"extra_fields[{key!r}] must be a non-empty flat dict.")
+            for inner_key, inner_value in value.items():
+                if not isinstance(inner_key, str) or not inner_key:
+                    raise ValueError(
+                        f"extra_fields[{key!r}] has a non-string inner key {inner_key!r}."
+                    )
+                if not _is_scalar(inner_value):
+                    raise ValueError(
+                        f"extra_fields[{key!r}][{inner_key!r}] must be a scalar; "
+                        f"got {type(inner_value).__name__}."
+                    )
+        elif not _is_scalar(value):
+            raise ValueError(
+                f"extra_fields[{key!r}] must be a scalar or a flat dict of "
+                f"scalars (e.g. {{\"value\": ...}}); got {type(value).__name__}."
+            )
+    return extra_fields
 
 
 def parse_duration_to_seconds(time_spent: str) -> int:

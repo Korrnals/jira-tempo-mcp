@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import re
 from typing import Any
 
 import httpx
 
 from .config import Config
+from .utils import validate_extra_fields
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +26,37 @@ def _retry_backoff_seconds(attempt: int) -> float:
     Sequence for attempts 0,1,2,...: 0.5, 1.0, 2.0, 4.0 — capped at 30s.
     """
     return float(min(0.5 * (2 ** attempt), 30.0))
+
+
+def _validate_estimate_hours(estimate_hours: float) -> float:
+    """Validate an hours estimate for issue time tracking.
+
+    Must be a real number (``bool`` rejected explicitly — it subclasses
+    ``int``), finite, and strictly positive. Returns the value as ``float``.
+    Raises :class:`JiraTempoError` otherwise (client-side validation).
+    """
+    if isinstance(estimate_hours, bool) or not isinstance(estimate_hours, (int, float)):
+        raise JiraTempoError("estimate_hours must be a positive number of hours.")
+    hours = float(estimate_hours)
+    if not math.isfinite(hours) or hours <= 0:
+        raise JiraTempoError("estimate_hours must be a positive, finite number of hours.")
+    return hours
+
+
+def _format_estimate_hours(hours: float) -> str:
+    """Format hours as a Jira ``originalEstimate`` string.
+
+    Whole hours render as ``"4h"``; fractional hours render as total minutes
+    (``1.5`` -> ``"90m"``) — a single Jira time-unit ([w|d|h|m]) with no
+    mixed-unit forms. Deliberately NOT ``utils.format_seconds_to_human``:
+    that one renders human-friendly combined units for REPORT display, this
+    renders a single-unit value for the API payload (different semantics).
+    """
+    if hours <= 0:
+        raise JiraTempoError("estimate_hours must be a positive number of hours.")
+    if hours.is_integer():
+        return f"{int(hours)}h"
+    return f"{round(hours * 60)}m"
 
 
 class JiraTempoError(Exception):
@@ -336,11 +369,27 @@ class JiraTempoClient:
 
     # --- Jira issue ---
 
-    async def get_issue(self, issue_key: str) -> dict[str, Any]:
-        """Get issue metadata (key, summary, status, project, priority, assignee, duedate, issuetype, components, description)."""
+    async def get_issue(
+        self, issue_key: str, *, include_custom_fields: bool = False
+    ) -> dict[str, Any]:
+        """Get issue metadata (key, summary, status, project, priority, assignee, duedate, issuetype, components, description).
+
+        include_custom_fields: when True the ``fields`` filter is OMITTED so
+        Jira returns every field of the issue, including ``customfield_*``.
+        The response payload is much larger — the flag is opt-in and defaults
+        to False, which keeps the compact 9-field contract of previous
+        releases.
+        """
         url = f"{self._config.jira_api_base}/issue/{issue_key}"
-        fields = "summary,status,project,issuetype,priority,assignee,duedate,components,description"
-        data = await self._request("GET", url, self._jira_headers(), params={"fields": fields})
+        params: dict[str, Any] | None = None
+        if not include_custom_fields:
+            params = {
+                "fields": (
+                    "summary,status,project,issuetype,priority,assignee,duedate,"
+                    "components,description"
+                )
+            }
+        data = await self._request("GET", url, self._jira_headers(), params=params)
         if not isinstance(data, dict):
             raise JiraTempoError(f"Unexpected response for issue {issue_key}")
         return data
@@ -352,6 +401,9 @@ class JiraTempoClient:
         description: str = "",
         issuetype: str = "Task",
         parent_key: str | None = None,
+        *,
+        estimate_hours: float | None = None,
+        extra_fields: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Create a Jira issue via POST /rest/api/2/issue.
 
@@ -364,12 +416,22 @@ class JiraTempoClient:
             the ``parent`` field is included in the payload — Jira REST v2
             documents ``"parent": {"key": "PROJ-123"}`` and this covers both
             team-managed subtasks and company-managed epic/parent links.
+        estimate_hours: optional positive number of hours — lands in the
+            payload as ``timetracking.originalEstimate`` (``4`` -> ``"4h"``,
+            ``1.5`` -> ``"90m"``). No worklog is created; this is the Jira
+            estimate only.
+        extra_fields: optional raw custom-fields mapping merged into the
+            payload ``fields`` LAST (over the base keys — last-wins). Keys
+            must be Jira field ids (``customfield_10100``) matching
+            ``^[a-zA-Z][a-zA-Z0-9_.]*$``; values must be scalars or flat
+            dicts of scalars (``{"value": ...}`` / ``{"name": ...}``).
 
         Returns a normalized dict: ``key``, ``id``, ``self`` (the fields Jira
         returns from the create endpoint).
 
-        Raises :class:`JiraTempoError` for empty project/summary/issuetype
-        (client-side validation) and on API errors.
+        Raises :class:`JiraTempoError` for empty project/summary/issuetype,
+        a non-positive estimate, an invalid extra_fields shape (client-side
+        validation), and on API errors.
         """
         if not isinstance(project_key, str) or not project_key.strip():
             raise JiraTempoError("project_key must be a non-empty string.")
@@ -390,6 +452,16 @@ class JiraTempoClient:
             if not isinstance(parent_key, str) or not parent_key.strip():
                 raise JiraTempoError("parent_key must be a non-empty string when provided.")
             fields["parent"] = {"key": parent_key.strip().upper()}
+        if estimate_hours is not None:
+            hours = _validate_estimate_hours(estimate_hours)
+            fields["timetracking"] = {"originalEstimate": _format_estimate_hours(hours)}
+        if extra_fields:
+            try:
+                validated_extra = validate_extra_fields(extra_fields)
+            except ValueError as exc:
+                raise JiraTempoError(str(exc)) from exc
+            # Raw merge LAST: extra fields override the base keys (last-wins).
+            fields = {**fields, **validated_extra}
         data = await self._request("POST", url, self._jira_headers(), json={"fields": fields})
         if not isinstance(data, dict):
             raise JiraTempoError("Unexpected response shape from issue creation")
@@ -398,6 +470,79 @@ class JiraTempoClient:
             "id": data.get("id", ""),
             "self": data.get("self", ""),
         }
+
+    async def create_issue_link(
+        self, link_type: str, inward_issue_key: str, outward_issue_key: str
+    ) -> dict[str, Any]:
+        """Create a typed link between two issues via POST /rest/api/2/issueLink.
+
+        link_type: link type name exactly as configured in Jira (e.g.
+            ``Blocks``).
+        inward_issue_key: the INWARD side of the link. For ``Blocks`` this is
+            the BLOCKED issue (Jira renders it as "is blocked by ...").
+        outward_issue_key: the OUTWARD side of the link. For ``Blocks`` this
+            is the BLOCKING issue (Jira renders it as "blocks ...").
+
+        Both keys are stripped and uppercased (same normalization as
+        ``parent_key`` in :meth:`create_issue`). Jira answers 201 with an
+        EMPTY body on success, so the normalized result is
+        ``{"id": "", "self": ""}`` unless the installation echoes the created
+        link object.
+
+        Raises :class:`JiraTempoError` for empty/whitespace arguments
+        (client-side validation) and on API errors.
+        """
+        if not isinstance(link_type, str) or not link_type.strip():
+            raise JiraTempoError("link_type must be a non-empty string.")
+        if not isinstance(inward_issue_key, str) or not inward_issue_key.strip():
+            raise JiraTempoError("inward_issue_key must be a non-empty string.")
+        if not isinstance(outward_issue_key, str) or not outward_issue_key.strip():
+            raise JiraTempoError("outward_issue_key must be a non-empty string.")
+        url = f"{self._config.jira_api_base}/issueLink"
+        payload = {
+            "type": {"name": link_type.strip()},
+            "inwardIssue": {"key": inward_issue_key.strip().upper()},
+            "outwardIssue": {"key": outward_issue_key.strip().upper()},
+        }
+        data = await self._request("POST", url, self._jira_headers(), json=payload)
+        if not isinstance(data, dict):
+            # 201 with an empty body — the link exists but carries no id/self.
+            return {"id": "", "self": ""}
+        return {
+            "id": data.get("id", ""),
+            "self": data.get("self", ""),
+        }
+
+    async def list_jira_fields(self, custom_only: bool = True) -> list[dict[str, Any]]:
+        """List Jira field definitions via GET /rest/api/2/field.
+
+        Returns one ``{"id", "name", "custom"}`` dict per field, in the order
+        Jira returns them. With ``custom_only=True`` (the default) only
+        custom fields (``customfield_*``) are listed — that is the discovery
+        surface for :meth:`create_issue` ``extra_fields`` keys.
+
+        Raises :class:`JiraTempoError` on API errors and on an unexpected
+        response shape.
+        """
+        url = f"{self._config.jira_api_base}/field"
+        data = await self._request("GET", url, self._jira_headers())
+        if not isinstance(data, list):
+            raise JiraTempoError("Unexpected response shape from /rest/api/2/field")
+        out: list[dict[str, Any]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            custom = bool(item.get("custom", False))
+            if custom_only and not custom:
+                continue
+            out.append(
+                {
+                    "id": str(item.get("id", "")),
+                    "name": str(item.get("name", "")),
+                    "custom": custom,
+                }
+            )
+        return out
 
     async def add_issue_comment(self, issue_key: str, comment: str) -> dict[str, Any]:
         """Add a comment to a Jira issue via POST /rest/api/2/issue/{key}/comment.
