@@ -328,7 +328,7 @@ class TestWorkers404NoiseDowngrade:
             if url.startswith(f"{config.tempo_api_base}/workers"):
                 return httpx.Response(404, text='{"errors": [{"message": "Not found"}]}')
             if url.endswith("/rest/api/2/myself"):
-                return httpx.Response(200, json={"key": "JIRAUSER40101", "name": "testuser"})
+                return httpx.Response(200, json={"key": "JIRAUSER2", "name": "testuser"})
             return httpx.Response(404, text="unexpected")
 
         client = JiraTempoClient(config)
@@ -351,7 +351,7 @@ class TestWorkers404NoiseDowngrade:
         finally:
             await client.aclose()
 
-        assert key == "JIRAUSER40101"  # Jira /myself fallback resolved the key
+        assert key == "JIRAUSER2"  # Jira /myself fallback resolved the key
         assert any("/workers" in url for url in requests_log)
         warnings = [
             r for r in caplog.records
@@ -378,7 +378,7 @@ class TestWorkers404NoiseDowngrade:
         finally:
             await client.aclose()
 
-        assert key == "JIRAUSER40101"
+        assert key == "JIRAUSER2"
         # /workers was skipped entirely (cache) — nothing warns a second time.
         assert not any("/workers" in url for url in requests_log[first_call_requests:])
         assert [r for r in caplog.records if r.levelno == 30] == []
@@ -662,7 +662,7 @@ class TestUX4GetWorklogFormatted:
             "issue": {"key": "DEVOPS-100", "summary": "Test", "status": {"name": "In Progress"}},
             "comment": "Work done",
             "started": "2026-06-19 00:00:00",
-            "worker": "JIRAUSER40101",
+            "worker": "JIRAUSER2",
         }
         result = await _handle_get_worklog(
             {"worklog_id": "12345"}, config, cast(JiraTempoClient, mock_client)
@@ -672,7 +672,7 @@ class TestUX4GetWorklogFormatted:
         assert "1h" in result
         assert "Issue: DEVOPS-100" in result
         assert "Comment: Work done" in result
-        assert "Worker: JIRAUSER40101" in result
+        assert "Worker: JIRAUSER2" in result
         # No raw dict repr.
         assert "{'" not in result
 
@@ -786,14 +786,14 @@ class TestUX6GetCurrentUser:
             "name": "jdoe",
             "displayName": "John Doe",
             "emailAddress": "agent@example.net",
-            "key": "JIRAUSER40101",
+            "key": "JIRAUSER2",
             "active": True,
         }
         result = await _handle_get_current_user({}, config, cast(JiraTempoClient, mock_client))
         assert "jdoe" in result
         assert "John Doe" in result
         assert "agent@example.net" in result
-        assert "JIRAUSER40101" in result
+        assert "JIRAUSER2" in result
         assert "True" in result
 
 
@@ -904,7 +904,7 @@ class TestUX10CreateWorklogReturnsFull:
             "issue": {"key": "DEVOPS-100", "summary": "Test"},
             "comment": "Done",
             "started": "2026-06-23",
-            "worker": "JIRAUSER40101",
+            "worker": "JIRAUSER2",
         }
 
         result = await _handle_create_worklog(

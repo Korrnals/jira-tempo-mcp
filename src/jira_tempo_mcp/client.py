@@ -721,7 +721,7 @@ class JiraTempoClient:
         2. Tempo 4 API: GET /workers?username=... — returns list of workers.
         3. Fallback for the PAT owner (``username`` is None or equals
            ``config.jira_user``): Jira REST API GET /myself — returns the
-           ``key`` field (e.g. ``JIRAUSER40101``).
+           ``key`` field (e.g. ``JIRAUSER2``).
         4. Fallback for any other user: Jira REST API GET /user/search
            — returns a list of matching users with ``key`` fields.
 
@@ -788,7 +788,7 @@ class JiraTempoClient:
                 raise WorkerKeyResolutionError(
                     f"Could not resolve Tempo worker key for {target!r}: "
                     f"Tempo /workers endpoint unavailable and Jira /myself failed: {exc}. "
-                    f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+                    f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
                 ) from exc
             key = myself.get("key") if isinstance(myself, dict) else None
             if key:
@@ -796,12 +796,12 @@ class JiraTempoClient:
             raise WorkerKeyResolutionError(
                 f"Could not resolve Tempo worker key for {target!r}: "
                 f"Tempo /workers endpoint unavailable and Jira /myself returned no key. "
-                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
             )
 
         # 4. Non-default user: Jira REST API user search — returns a list
         #    of matching users, each with a ``key`` field (e.g.
-        #    ``JIRAUSER40101``) which Tempo accepts as a worker key.
+        #    ``JIRAUSER2``) which Tempo accepts as a worker key.
         #    Paginated for consistency with search_users(): /user/search can
         #    return a bare list with no envelope, so without paging a large
         #    user directory could silently truncate before the exact match.
@@ -818,7 +818,7 @@ class JiraTempoClient:
             raise WorkerKeyResolutionError(
                 f"Could not resolve Tempo worker key for {target!r}: "
                 f"Tempo /workers endpoint unavailable and Jira user search failed: {exc}. "
-                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+                f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
             ) from exc
 
         if isinstance(results, list):
@@ -841,7 +841,7 @@ class JiraTempoClient:
         raise WorkerKeyResolutionError(
             f"Could not resolve Tempo worker key for {target!r}: "
             f"Tempo /workers endpoint unavailable and Jira user search returned no match. "
-            f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER12345)."
+            f"Set TEMPO_WORKER_KEY env var to the worker key (e.g. JIRAUSER2)."
         )
 
     # --- favorites (optional convenience) ---
