@@ -6,19 +6,22 @@ description: >-
   {{ today }}.
 parent_issuetype: Task
 child_issuetype: Sub-task
-# --- Parent custom fields (IDs confirmed live 2026-12-14) ---------------------
-# Классификатор=customfield_23207  ИТ-сервис=customfield_10205
-# Основание=customfield_11301      Детализация=customfield_17211
-# Сложность=customfield_17609 (per-child; see buckets below)
-fields:
-  customfield_23207: {"value": "Создание и развитие решений автоматизации"}
-  customfield_10205: {"value": "Сайт komus.ru (ИМК, komus.com)"}
-  customfield_11301: {"value": "Создание и развитие стендов"}
-  customfield_17211: {"value": "Подготовка стенда"}
-# --- Child custom field «Сложность» = customfield_17609 -----------------------
-# Every child carries: fields: {"customfield_17609": {"value": "<bucket>"}}.
+child_link_type: "Blocks"
+# --- Parent custom fields -----------------------------------------------------
+# This shipped file is ANONYMIZED: no real customfield ids or org values here.
+# Operator values live in a JTM_TEMPLATES_DIR override (a user YAML with the
+# same `name` replaces this template — see docs/task-templates.md).
+# Example shape (replace customfield_XXXXX with ids discovered via
+# list_jira_fields):
+#   customfield_XXXXX: {"value": "Example Service"}
+#   customfield_XXXXX: {"value": "Example Landscape"}
+fields: {}
+# --- Child custom field (complexity bucket) ------------------------------------
+# Every child may carry its bucket value as a raw custom field. Pattern
+# (replace customfield_XXXXX with the field id found via list_jira_fields):
+#   fields: {"customfield_XXXXX": {"value": "M (16 часов)"}}
 #
-# --- «Сложность» buckets (Jira options; estimate = bucket hours) -------------
+# --- Bucket cheat-sheet (estimate = bucket hours) -----------------------------
 #   S (2 часа)=2h   S (8 часов)=8h    S (16 часов)=16h
 #   M (8 часов)=8h  M (16 часов)=16h  M (32 часа)=32h
 #   L (16 часов)=16h L (32 часа)=32h  L (48 часов)=48h  L (64 часа)=64h
@@ -31,74 +34,74 @@ tasks:
     summary: "Подготовить IaC-манифесты для нового стенда"
     description: "Создать и проверить Terraform-манифесты для ландшафта «{{ summary }}»."
     estimate_hours: 32
-    fields: {"customfield_17609": {"value": "L (32 часа)"}}
+    fields: {}
   - tag: "[terraform]"
     summary: "Проверить план применения IaC и внести правки"
     description: "Прогнать terraform plan для «{{ summary }}», разобрать расхождения и внести правки."
     estimate_hours: 16
-    fields: {"customfield_17609": {"value": "M (16 часов)"}}
+    fields: {}
   - tag: "[ansible]"
     summary: "Обновить роли Ansible под новый ландшафт"
     description: "Актуализировать переменные и роли Ansible для стенда «{{ summary }}»."
     estimate_hours: 16
-    fields: {"customfield_17609": {"value": "M (16 часов)"}}
+    fields: {}
   - tag: "[ansible]"
     summary: "Отработать прогон Ansible на стенде"
     description: "Выполнить playbook-прогон на «{{ summary }}» и убедиться в идемпотентности."
     estimate_hours: 8
-    fields: {"customfield_17609": {"value": "M (8 часов)"}}
+    fields: {}
   - tag: "[jenkins]"
     summary: "Настроить job для сборки стенда"
     description: "Создать и настроить Jenkins job для сборки «{{ summary }}»."
     estimate_hours: 16
-    fields: {"customfield_17609": {"value": "M (16 часов)"}}
+    fields: {}
   - tag: "[bitbucket]"
     summary: "Завести репозиторий и права доступа"
     description: "Создать репозиторий в Bitbucket и выдать права команде по «{{ summary }}»."
     estimate_hours: 2
-    fields: {"customfield_17609": {"value": "S (2 часа)"}}
+    fields: {}
   - tag: "[helpdesk]"
     summary: "Оформить заявки на доступы"
     description: "Создать заявки в HelpDesk на доступы, необходимые для «{{ summary }}»."
     estimate_hours: 2
-    fields: {"customfield_17609": {"value": "S (2 часа)"}}
+    fields: {}
   - tag: "[kubernetes]"
     summary: "Создать namespace и базовые ресурсы"
     description: "Развернуть namespace и базовые манифесты для «{{ summary }}»."
     estimate_hours: 8
-    fields: {"customfield_17609": {"value": "S (8 часов)"}}
+    fields: {}
   - tag: "[kubernetes]"
     summary: "Настроить лимиты и квоты namespace"
     description: "Задать ResourceQuota и LimitRange для namespace стенда «{{ summary }}»."
     estimate_hours: 2
-    fields: {"customfield_17609": {"value": "S (2 часа)"}}
+    fields: {}
   - tag: "[argocd]"
     summary: "Завести приложение ArgoCD"
     description: "Создать Application в ArgoCD для «{{ summary }}» и проверить синхронизацию."
     estimate_hours: 8
-    fields: {"customfield_17609": {"value": "M (8 часов)"}}
+    fields: {}
   - tag: "[hybris]"
     summary: "Подготовить окружение Hybris"
     description: "Настроить окружение Hybris под «{{ summary }}» (конфиги, деплой-параметры)."
     estimate_hours: 32
-    fields: {"customfield_17609": {"value": "L (32 часа)"}}
+    fields: {}
   - tag: "[hybris-jenkins]"
     summary: "Настроить пайплайн сборки Hybris"
     description: "Настроить Jenkins-пайплайн сборки Hybris для «{{ summary }}»."
     estimate_hours: 16
-    fields: {"customfield_17609": {"value": "M (16 часов)"}}
+    fields: {}
   - tag: "[IMK-Services]"
     summary: "Проверить интеграцию IMK-Services"
     description: "Проверить связность и настройки IMK-Services для «{{ summary }}»."
     estimate_hours: 8
-    fields: {"customfield_17609": {"value": "S (8 часов)"}}
+    fields: {}
   - tag: "[стабилизация]"
     summary: "Стабилизировать стенд после развёртывания"
     description: "Проверить работоспособность «{{ summary }}», собрать замечания и стабилизировать."
     estimate_hours: 32
-    fields: {"customfield_17609": {"value": "L (32 часа)"}}
+    fields: {}
   - tag: "[тестирование]"
     summary: "Прогнать smoke-тесты на стенде"
     description: "Выполнить smoke-проверки «{{ summary }}» и зафиксировать результаты."
     estimate_hours: 8
-    fields: {"customfield_17609": {"value": "S (8 часов)"}}
+    fields: {}
