@@ -97,7 +97,7 @@ implementation kwargs and is **not** part of the stable contract.
 | `format_date(d)` | callable | Date formatted as `DD.MM.YYYY`, e.g. `format_date(monday)` → `"08.06.2026"`. |
 
 > **Note:** Only `format_seconds` and `format_date` are injected as callables.
-> The shared helpers `format_date_short`, `week_range`, `extract_issue_key`,
+> The shared helpers `format_date_short`, `week_range`, `extract_issue_key_or_none`,
 > `extract_seconds` are **not** available inside `.j2` templates — use Jinja
 > filters or Python templates if you need them.
 
@@ -182,7 +182,7 @@ The same context as Jinja2 is passed as keyword arguments (`monday`,
 from collections import defaultdict
 
 from jira_tempo_mcp.templates._shared import (
-    extract_issue_key,
+    extract_issue_key_or_none,
     extract_seconds,
     format_date,
 )
@@ -197,7 +197,7 @@ class MyReport:
         friday = kwargs.get("friday")
         per_issue: dict[str, int] = defaultdict(int)
         for wl in worklogs:
-            key = extract_issue_key(wl)
+            key = extract_issue_key_or_none(wl)
             if key:
                 per_issue[key] += extract_seconds(wl)
 

@@ -96,7 +96,7 @@ REPORT_TEMPLATE_PATH  →  REPORT_TEMPLATE / параметр template  →  "de
 
 > **Важно:** как вызываемые объекты внедряются только `format_seconds` и
 > `format_date`. Разделяемые хелперы `format_date_short`, `week_range`,
-> `extract_issue_key`, `extract_seconds` **не** доступны внутри `.j2` —
+> `extract_issue_key_or_none`, `extract_seconds` **не** доступны внутри `.j2` —
 > используйте фильтры Jinja2 или шаблоны Python, если они нужны.
 
 Любые дополнительные kwargs от движка тоже доступны, но это детали
@@ -180,7 +180,7 @@ class ReportTemplate(Protocol):
 from collections import defaultdict
 
 from jira_tempo_mcp.templates._shared import (
-    extract_issue_key,
+    extract_issue_key_or_none,
     extract_seconds,
     format_date,
 )
@@ -195,7 +195,7 @@ class MyReport:
         friday = kwargs.get("friday")
         per_issue: dict[str, int] = defaultdict(int)
         for wl in worklogs:
-            key = extract_issue_key(wl)
+            key = extract_issue_key_or_none(wl)
             if key:
                 per_issue[key] += extract_seconds(wl)
 

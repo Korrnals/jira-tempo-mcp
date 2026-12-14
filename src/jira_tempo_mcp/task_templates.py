@@ -46,6 +46,22 @@ _BUILTIN_SUBDIR = "tasks"
 # ValueError, so it is covered here too — one tuple keeps call sites simple.
 TEMPLATE_ERRORS = (ValueError, yaml.YAMLError)
 
+
+def _validated_template_fields(v: dict[str, Any]) -> dict[str, Any]:
+    """Shared wire-shape + identity validation for both fields models.
+
+    One body for TaskTemplateChild and TaskTemplate (wave-7): a contract
+    change (identity set, message) edits one place, not two copies."""
+    validated = validate_extra_fields(v)
+    for key in IDENTITY_FIELD_KEYS:
+        if key in validated:
+            raise ValueError(
+                f"fields[{key!r}] overrides an identity field owned by the "
+                "template settings / tool parameters — template fields "
+                "carry custom fields only."
+            )
+    return validated
+
 # Identity fields (project/issuetype/parent — see utils.IDENTITY_FIELD_KEYS)
 # are owned by the template settings and the tool parameters
 # (project_key, parent_issuetype/child_issuetype, parent_key) — a `fields:`
@@ -161,15 +177,7 @@ class TaskTemplateChild(BaseModel):
     @field_validator("fields")
     @classmethod
     def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
-        validated = validate_extra_fields(v)
-        for key in IDENTITY_FIELD_KEYS:
-            if key in validated:
-                raise ValueError(
-                    f"fields[{key!r}] overrides an identity field owned by the "
-                    "template settings / tool parameters — template fields "
-                    "carry custom fields only."
-                )
-        return validated
+        return _validated_template_fields(v)
 
 
 class TaskTemplate(BaseModel):
@@ -235,15 +243,7 @@ class TaskTemplate(BaseModel):
     @field_validator("fields")
     @classmethod
     def _fields_wire_shape(cls, v: dict[str, Any]) -> dict[str, Any]:
-        validated = validate_extra_fields(v)
-        for key in IDENTITY_FIELD_KEYS:
-            if key in validated:
-                raise ValueError(
-                    f"fields[{key!r}] overrides an identity field owned by the "
-                    "template settings / tool parameters — template fields "
-                    "carry custom fields only."
-                )
-        return validated
+        return _validated_template_fields(v)
 
     def render(self, context: dict[str, Any]) -> RenderedTemplate:
         """Render the template with the given context.

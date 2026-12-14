@@ -67,7 +67,7 @@ def _make_task(
         "projectKey": "DEVOPS",
         "created": "2026-06-01T10:00:00.000+0300",
         "updated": "2026-06-20T10:00:00.000+0300",
-        "comments": comment_list[-3:],
+        "comments": comment_list[-2:],
         "comment_count": comments,
     }
 

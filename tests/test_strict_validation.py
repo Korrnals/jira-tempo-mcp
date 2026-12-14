@@ -17,11 +17,14 @@ from jira_tempo_mcp.client import JiraTempoClient
 from jira_tempo_mcp.config import Config
 from jira_tempo_mcp.server import (
     TOOLS,
+    _handle_create_issue_from_template,
     _handle_generate_report,
     _handle_generate_tasks_report,
     _handle_generate_team_report,
+    _handle_get_issue,
     _handle_health_check,
     _handle_list_issues_by_jql,
+    _handle_list_jira_fields,
     _handle_preview_report_template,
 )
 
@@ -211,6 +214,50 @@ class TestStrictBooleansEverywhere:
         ],
     )
     async def test_stringy_bool_rejected(self, handler: Any, arguments: dict[str, Any]) -> None:
+        client = _make_mock_client()
+        with pytest.raises(ValueError, match="must be a boolean"):
+            await handler(arguments, _make_config(), cast(JiraTempoClient, client))
+        assert client.mock_calls == []
+
+    @pytest.mark.parametrize(
+        ("handler", "arguments"),
+        [
+            (_handle_generate_report, {"include_dropped": None}),
+            (_handle_generate_team_report, {"include_dropped": None}),
+            (_handle_preview_report_template, {"template_name": "default", "live": None}),
+            (
+                _handle_list_issues_by_jql,
+                {"jql": "project = DEVOPS", "include_description": None},
+            ),
+            (_handle_generate_tasks_report, {"users": ["jdoe"], "active_only": None}),
+            (_handle_health_check, {"probe_apis": None}),
+            (
+                _handle_create_issue_from_template,
+                {
+                    "template": "x",
+                    "project_key": "DEVOPS",
+                    "summary": "s",
+                    "link_children": None,
+                },
+            ),
+            (_handle_get_issue, {"issue_key": "DEVOPS-1", "include_custom_fields": None}),
+            (_handle_list_jira_fields, {"custom_only": None}),
+        ],
+        ids=[
+            "weekly:include_dropped",
+            "team:include_dropped",
+            "preview:live",
+            "jql:include_description",
+            "tasks_report:active_only",
+            "health:probe_apis",
+            "template:link_children",
+            "get_issue:include_custom_fields",
+            "fields:custom_only",
+        ],
+    )
+    async def test_null_bool_rejected(self, handler: Any, arguments: dict[str, Any]) -> None:
+        """The same strict contract covers an explicit JSON null — a null is
+        not a boolean and must not fall through to the falsy default."""
         client = _make_mock_client()
         with pytest.raises(ValueError, match="must be a boolean"):
             await handler(arguments, _make_config(), cast(JiraTempoClient, client))
