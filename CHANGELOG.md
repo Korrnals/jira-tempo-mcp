@@ -71,11 +71,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `stand-preparation` template sets `child_link_type: "Blocks"` explicitly,
   so the built-in flow is unchanged. Custom templates that relied on the
   old default must add the key explicitly.
-- **Attach-mode honesty** — in `parent_key` mode, when parent-side fields
-  are present (template `fields` / `extra_fields`), the report adds
-  «(attach mode: parent-side fields applied to children only — the parent
-  already exists and is not updated)»: there is no parent update tool, so
-  those fields reach the children only.
+- **Attach-mode honesty** — in `parent_key` mode the template parent fields
+  (template `fields` / `extra_fields`) are merged onto EVERY child
+  (merge order parent → child's own fields → `extra_fields`, last-wins):
+  there is no parent update tool, so those fields reach the children only.
+  When such fields are present the report adds «(attach mode: parent-side
+  fields applied to children only — the parent already exists and is not
+  updated)». This is a behaviour change for attach mode: previously the
+  parent `fields` block was NOT applied to children at all.
 - **Child created without a Jira key** — the handler no longer attempts a
   link with an empty outward handle; the child renders as
   `+ ? (created, key missing (id=…) — not linked)` so it stays locatable by

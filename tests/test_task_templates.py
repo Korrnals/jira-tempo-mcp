@@ -1157,6 +1157,107 @@ tasks:
             "the parent already exists and is not updated)" in result
         )
 
+    async def test_attach_mode_merges_parent_fields_into_children(
+        self, tmp_path: Any
+    ) -> None:
+        """Attach mode: template parent `fields` are merged onto every child.
+
+        The parent is never created in attach mode, so its fields would be
+        lost — they reach the children instead.
+        """
+        yaml_parent_fields = """
+name: pf-demo
+title: "P {{ summary }}"
+child_link_type: ""
+fields:
+  customfield_30001: "project-zone"
+tasks:
+  - summary: "Child 1"
+  - summary: "Child 2"
+"""
+        (tmp_path / "pf-demo.yaml").write_text(yaml_parent_fields, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+        captured: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            payload = _json.loads(request.content.decode("utf-8"))
+            captured.append(payload["fields"])
+            return httpx.Response(201, json={"id": "9", "key": "DEVOPS-800", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            await _handle_create_issue_from_template(
+                {
+                    "template": "pf-demo",
+                    "project_key": "DEVOPS",
+                    "summary": "S",
+                    "parent_key": "DEVOPS-55",
+                },
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        # No parent create call happens in attach mode: every captured
+        # payload is a child, and each carries the parent-side field.
+        assert len(captured) == 2
+        for fields in captured:
+            assert fields["customfield_30001"] == "project-zone"
+
+    async def test_attach_mode_merge_conflict_child_and_extra_win(
+        self, tmp_path: Any
+    ) -> None:
+        """Attach mode merge order parent -> child fields -> extra (last-wins)."""
+        yaml_conflict = """
+name: conflict-demo
+title: "P {{ summary }}"
+child_link_type: ""
+fields:
+  customfield_30001: "parent-value"
+  customfield_30002: "parent-only"
+tasks:
+  - summary: "Child 1"
+    fields:
+      customfield_30001: "child-value"
+      customfield_30003: "child-only"
+"""
+        (tmp_path / "conflict-demo.yaml").write_text(yaml_conflict, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+        child_payloads: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            payload = _json.loads(request.content.decode("utf-8"))
+            child_payloads.append(payload["fields"])
+            return httpx.Response(201, json={"id": "9", "key": "DEVOPS-800", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            await _handle_create_issue_from_template(
+                {
+                    "template": "conflict-demo",
+                    "project_key": "DEVOPS",
+                    "summary": "S",
+                    "parent_key": "DEVOPS-55",
+                    "extra_fields": {"customfield_30001": {"value": "extra-value"}},
+                },
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        assert len(child_payloads) == 1
+        fields = child_payloads[0]
+        # extra_fields beat the child's own field, which beat the parent's.
+        assert fields["customfield_30001"] == {"value": "extra-value"}
+        # Parent-side field with no conflict passes through to the child.
+        assert fields["customfield_30002"] == "parent-only"
+        # The child's own extra field (no conflict) stays.
+        assert fields["customfield_30003"] == "child-only"
+
     async def test_attach_mode_without_fields_has_no_attach_note(self, tmp_path: Any) -> None:
         """C1 inverse: attach mode with NO parent-side fields -> no note noise."""
         yaml_plain = """

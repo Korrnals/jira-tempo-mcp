@@ -535,8 +535,9 @@ On the first child failure, creation **stops** and the report lists what
 was created so far — earlier children are NOT rolled back. A parent
 failure aborts the whole call before any child is attempted. With
 `parent_key` the children attach to an EXISTING parent and no parent issue
-is created; parent-side fields (template `fields` and `extra_fields`) then
-apply to the CHILDREN only — the parent already exists and is not updated
+is created; parent-side fields (template `fields` and `extra_fields`) are
+then merged onto EVERY child (child fields and `extra_fields` win on
+conflict) — the parent already exists and is not updated
 (the report states this explicitly whenever such fields are present). A
 child created without a Jira key is reported as
 `+ ? (created, key missing (id=…) — not linked)` and is not linked.
@@ -557,7 +558,7 @@ their values are never jinja2-rendered. Children carry the template's
 | `description` | string | no | Optional extra context — available to template descriptions as `{{ user_description }}`. |
 | `parent_key` | string | no | Existing parent issue key (e.g. `DEVOPS-100`). When set, children attach to it and the parent is NOT created. |
 | `link_children` | boolean | no | Link each created child to the parent with the template's `child_link_type` (no-op when the template's `child_link_type` is empty — the schema default). Defaults to `true`. A failed link is reported as `! link failed` and never stops child creation. |
-| `extra_fields` | object | no | Raw custom-fields merged OVER the template's own fields for the parent AND every child (last-wins). In attach mode (`parent_key` set) they apply to the CHILDREN only. Same key/value contract as [`create_issue`](#-create_issue) `extra_fields` (identity keys rejected). |
+| `extra_fields` | object | no | Raw custom-fields merged OVER the template's own fields for the parent AND every child (last-wins). In attach mode (`parent_key` set) they are merged onto every child together with the template parent fields. Same key/value contract as [`create_issue`](#-create_issue) `extra_fields` (identity keys rejected). |
 
 **Example call:**
 

@@ -372,7 +372,8 @@ TOOLS: list[Tool] = [
             "far (no rollback). Use list_issue_templates to discover names. "
             "With parent_key the children attach to an EXISTING parent issue "
             "and no parent is created — parent-side fields (template.fields "
-            "and extra_fields) then apply to the CHILDREN only, because the "
+            "and extra_fields) are then merged onto EVERY child (the child's "
+            "own fields and extra_fields win on conflict), because the "
             "parent already exists and there is no update tool. A child is "
             "linked to the parent only when the template sets a non-empty "
             "child_link_type (the shipped stand-preparation template uses "
@@ -1696,9 +1697,9 @@ async def _handle_create_issue_from_template(
         # Attach mode: the parent already exists and is NOT created — every
         # child anchors to the given key. Parent-side fields (template
         # `fields` and extra_fields) cannot reach the parent (no update
-        # tool): they apply to the CHILDREN only, and the report says so
-        # whenever such fields are present, so nobody assumes the parent
-        # got them.
+        # tool): they are MERGED onto every child (child fields and
+        # extra_fields win on conflict), and the report says so whenever
+        # such fields are present, so nobody assumes the parent got them.
         parent_key = existing_parent_key
         lines = [f"Attaching children to existing parent {parent_key}."]
         if rendered.parent_fields or merged_extra:
@@ -1745,7 +1746,11 @@ async def _handle_create_issue_from_template(
     created: list[tuple[str, str, float | None, str | None]] = []
     failed: dict[str, str] = {}
     for child in rendered.children:
-        merged_child_fields = {**child.fields, **merged_extra}
+        # Merge order parent → child → extra (last-wins): in attach mode the
+        # template parent fields reach the children too (the parent itself is
+        # never created/updated); the child's own fields and extra_fields
+        # override them on key conflict.
+        merged_child_fields = {**parent_fields, **child.fields, **merged_extra}
         try:
             child_created = await client.create_issue(
                 project_key.strip().upper(),

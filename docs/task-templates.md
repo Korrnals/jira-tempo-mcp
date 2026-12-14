@@ -159,8 +159,9 @@ template:
   attach to the EXISTING parent and no parent issue is created; the report
   starts with `Attaching children to existing parent DEVOPS-100.` There is
   no parent update tool: parent-side fields (template `fields` and
-  `extra_fields`) apply to the CHILDREN only in this mode, and the report
-  says so explicitly whenever such fields are present
+  `extra_fields`) are merged onto EVERY child in this mode (child fields
+  and `extra_fields` win on conflict), and the report says so explicitly
+  whenever such fields are present
   (`(attach mode: parent-side fields applied to children only — …)`).
 - **`link_children`** (default `true`) — create the `child_link_type` link
   from every created child to the parent. A failed link is reported as
@@ -169,19 +170,22 @@ template:
   default) does the same.
 - **`extra_fields`** — raw custom fields merged OVER the template's own
   `fields` for the parent AND every child (last-wins). Same key/value
-  contract as in the table above. In attach mode they apply to the children
-  only (see `parent_key`).
+  contract as in the table above. In attach mode they are merged onto every
+  child together with the template parent fields (see `parent_key`).
 
 ### Field inheritance (parent vs children)
 
 Children created from a template receive ONLY the custom fields the
 template explicitly assigns to them — in the shipped `stand-preparation`
 template that is just the per-child «Сложность» bucket mapping (deployed by
-the operator's override; the shipped file is anonymized). The parent's
-`fields` block is NOT copied onto children. To classify the children with
-the same project fields as the parent, pass them in `extra_fields`: the
-mapping applies to the parent and to every child (last-wins over the
-template's own fields); in attach mode it applies to the children only.
+the operator's override; the shipped file is anonymized). In the default
+create mode the parent's `fields` block is NOT copied onto children. In
+attach mode (`parent_key` set) the template parent fields are merged onto
+every child (child fields and `extra_fields` win on conflict) — the parent
+already exists and is never updated. To classify the children with
+the same project fields as the parent in create mode, pass them in
+`extra_fields`: the mapping applies to the parent and to every child
+(last-wins over the template's own fields).
 Note that inherited select values read back from `get_issue` are flattened
 to plain text — pass them back wrapped in `{"value": "<text>"}`.
 
