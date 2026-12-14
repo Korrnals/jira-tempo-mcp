@@ -198,7 +198,7 @@ create_worklogs:
 
 1. Call `list_user_tasks(status="В работе")` and pick a **project task, not a service tracker**. Recurring tracker/overhead tickets (e.g. the permanent Q4 tracker issues) are always "In Progress" and always freshly updated — they win any "most recent" heuristic and must be excluded explicitly.
 2. Prefer the project task with the most recent meaningful activity. If two or more candidates are equally plausible — or only trackers remain — ask the owner which issue to book the time on.
-3. Confirm before writing: state the resolved issue, the duration, and the composed comment («Затрекать 3h на DEVOPS-11023 с комментарием … — подтверждаешь?»). Call `create_worklog` only after an explicit yes.
+3. Confirm before writing: state the resolved issue, the duration, and the composed comment («Затрекать 3h на DEVOPS-101 с комментарием … — подтверждаешь?»). Call `create_worklog` only after an explicit yes.
 
 #### Template: time-tracking comment
 

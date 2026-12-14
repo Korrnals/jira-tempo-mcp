@@ -76,7 +76,7 @@
 ### Срез B — код и тулзы сервера
 
 **B1 (P1). Description builtin-шаблона `default`.**
-- `src/jira_tempo_mcp/templates/builtin/default.py:31`: description дополняется указанием канонической формы: «Canonical weekly report — header [Голихин Л.С.] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections». Правило: любое изменение рендера builtin-шаблона обязано сопровождаться обновлением description (зафиксировать в доке шаблонов).
+- `src/jira_tempo_mcp/templates/builtin/default.py:31`: description дополняется указанием канонической формы: «Canonical weekly report — header [Author] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections». Правило: любое изменение рендера builtin-шаблона обязано сопровождаться обновлением description (зафиксировать в доке шаблонов).
 - Acceptance: `list_report_templates` возвращает новое описание (цитата в отчёте).
 
 **B2 (P1). Тулза `week_status` (P1 фидбека).**
@@ -103,7 +103,7 @@
 
 ### Срез C — док-синк и внешние документы
 
-**C1 (P1). README Org** (`/var/home/abyss/WORK/Org/Отчеты/2026/README-weekly-report.md`, вне репо).
+**C1 (P1). README Org** (`/home/<user>/WORK/Org/Отчеты/2026/README-weekly-report.md`, вне репо).
 - В начало — блок: «Автоматизация: отчёт формирует JTM-агент через MCP-генератор `default`; README описывает ФОРМАТ (контракт), а не процесс».
 - Имя файла → `jdoe_<ГГГГ-ММ-ДД>_<ГГГГ-ММ-ДД>.txt`, папка → `Отчеты/<ГГГГ>/<месяц>/weekly/` (факт каталога и фактического вывода генератора).
 - §6 «Автоматизация (на будущее)» → «реализовано (MCP-агент)»; убрать «до реализации скрипта — выполнять вручную».

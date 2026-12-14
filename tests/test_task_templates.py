@@ -306,6 +306,8 @@ class TestTaskTemplateAnonymityGuard:
     The shipped task templates must never carry live-discovered customfield
     ids (they are operator data) or org-specific names. Real values deploy
     exclusively via a JTM_TEMPLATES_DIR override, outside the repository.
+    Scope: shipped task-template YAML files, builtin template modules, and
+    BOTH agent-guide copies (``JTM_AGENT.md`` — package-data included).
     """
 
     def _shipped_yaml_texts(self) -> dict[str, str]:
@@ -319,9 +321,31 @@ class TestTaskTemplateAnonymityGuard:
             p.name: p.read_text(encoding="utf-8") for p in sorted(tasks_dir.glob("*.yaml"))
         }
 
+    def _shipped_texts(self) -> dict[str, str]:
+        """Full guard scope: task-template YAML + builtin modules + agent guides."""
+        from pathlib import Path
+
+        repo = Path(__file__).resolve().parents[1]
+        src = repo / "src" / "jira_tempo_mcp"
+        paths: list[Path] = sorted((src / "templates" / "tasks").glob("*.yaml"))
+        paths += sorted((src / "templates" / "builtin").glob("*.py"))
+        paths += [src / "integration" / "JTM_AGENT.md"]
+        paths += [repo / "copilot-integration" / "JTM_AGENT.md"]
+        return {
+            str(p.relative_to(repo)): p.read_text(encoding="utf-8") for p in paths
+        }
+
     def test_guard_finds_shipped_yaml_files(self) -> None:
         # Meta-guard: the sweep below must actually see the shipped templates.
         assert "stand-preparation.yaml" in self._shipped_yaml_texts()
+
+    def test_guard_scope_covers_yaml_builtin_and_agent_guides(self) -> None:
+        # Meta-guard (extended): the full sweep sees every guarded surface.
+        names = set(self._shipped_texts())
+        assert any(n.endswith("stand-preparation.yaml") for n in names)
+        assert any(n.endswith("templates/builtin/default.py") for n in names)
+        assert "src/jira_tempo_mcp/integration/JTM_AGENT.md" in names
+        assert "copilot-integration/JTM_AGENT.md" in names
 
     def test_shipped_yaml_carries_no_customfield_ids(self) -> None:
         import re
@@ -332,6 +356,18 @@ class TestTaskTemplateAnonymityGuard:
     def test_shipped_yaml_is_komus_free(self) -> None:
         for name, text in self._shipped_yaml_texts().items():
             assert "komus" not in text.lower(), name
+
+    def test_shipped_surfaces_carry_no_personal_or_org_markers(self) -> None:
+        import re
+
+        patterns = {
+            "personal surname (cyrillic)": re.compile("голихин", re.IGNORECASE),
+            "personal surname (latin)": re.compile("golikhin", re.IGNORECASE),
+            "5+ digit issue key": re.compile(r"DEVOPS-\d{5,}"),
+        }
+        for name, text in self._shipped_texts().items():
+            for label, pattern in patterns.items():
+                assert pattern.search(text) is None, f"{name}: {label}"
 
 
 # --- Loader warning on unknown keys (D2) ---------------------------------------

@@ -38,7 +38,7 @@ class DefaultTemplate:
 
     name: str = "default"
     description: str = (
-        "Canonical weekly report — [Голихин Л.С.] Отчет работы "
+        "Canonical weekly report — [Author] Отчет работы "
         "за неделю, Mon–Fri, issue-grouped with stable sections"
     )
     kind: str = "builtin"

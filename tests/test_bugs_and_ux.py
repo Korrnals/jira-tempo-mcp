@@ -784,14 +784,14 @@ class TestUX6GetCurrentUser:
         mock_client = AsyncMock(spec=JiraTempoClient)
         mock_client.get_myself.return_value = {
             "name": "jdoe",
-            "displayName": "John Doe Сергеевич",
+            "displayName": "John Doe",
             "emailAddress": "agent@example.net",
             "key": "JIRAUSER40101",
             "active": True,
         }
         result = await _handle_get_current_user({}, config, cast(JiraTempoClient, mock_client))
         assert "jdoe" in result
-        assert "John Doe Сергеевич" in result
+        assert "John Doe" in result
         assert "agent@example.net" in result
         assert "JIRAUSER40101" in result
         assert "True" in result

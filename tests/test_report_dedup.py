@@ -1,6 +1,6 @@
 """Regression tests for duplicate worklog aggregation in reports (v0.6.1 fix).
 
-Owner-reported defect: a weekly report rendered two blocks for DEVOPS-11025 —
+Owner-reported defect: a weekly report rendered two blocks for DEVOPS-10025 —
 «PROXY-BOT: Создать agent registry / agent-gateway» with 6h and, again, with
 3h. Two real Tempo worklogs (same issue, same header comment, hours differ)
 were rendered as separate blocks because the grouping key was the full
@@ -70,9 +70,9 @@ class TestHeaderAggregation:
         """(a) 6h + 3h with an identical header render as one 9h block."""
         header = "PROXY-BOT: Создать agent registry  / agent-gateway"
         worklogs = [
-            _wl("DEVOPS-11025", 21600, f"{header}\n+ разработка платформы"),
+            _wl("DEVOPS-10025", 21600, f"{header}\n+ разработка платформы"),
             _wl(
-                "DEVOPS-11025",
+                "DEVOPS-10025",
                 10800,
                 f"{header}\n+ разрабокта платформы",  # typo variant, as in artefact
             ),
@@ -82,7 +82,7 @@ class TestHeaderAggregation:
             _make_config(),
             monday=MONDAY,
             friday=FRIDAY,
-            issue_titles={"DEVOPS-11025": header},
+            issue_titles={"DEVOPS-10025": header},
         )
         # The header echoes the block title — it is NOT rendered as a '+' item
         # (title-echo leak fix): the title line lives in the section header only.
@@ -210,7 +210,7 @@ class TestFetchLevelDedup:
         assert "+ row — 2h" not in report
 
 
-# --- Artefact replication: DEVOPS-11025 real-world shape ----------------------
+# --- Artefact replication: DEVOPS-10025 real-world shape ----------------------
 
 
 class TestArtefactReplication:
@@ -221,12 +221,12 @@ class TestArtefactReplication:
     def _render(self) -> str:
         worklogs = [
             _wl(
-                "DEVOPS-11025",
+                "DEVOPS-10025",
                 21600,
                 f"{self.ARTEFACT_HEADER}\n+ разработка платформы",
             ),
             _wl(
-                "DEVOPS-11025",
+                "DEVOPS-10025",
                 10800,
                 f"{self.ARTEFACT_HEADER}\n+ разрабокта платформы",
             ),
@@ -242,7 +242,7 @@ class TestArtefactReplication:
             cfg,
             monday=MONDAY,
             friday=FRIDAY,
-            issue_titles={"DEVOPS-11025": self.ARTEFACT_HEADER},
+            issue_titles={"DEVOPS-10025": self.ARTEFACT_HEADER},
         )
 
     def test_header_rendered_once(self) -> None:

@@ -88,7 +88,7 @@ class TestDefaultTemplateCanonicalDescription:
         config = _make_config()
         result = await _handle_list_report_templates({}, config, cast(JiraTempoClient, _make_mock_client()))
         assert (
-            "Canonical weekly report — [Голихин Л.С.] Отчет работы "
+            "Canonical weekly report — [Author] Отчет работы "
             "за неделю, Mon–Fri, issue-grouped with stable sections" in result
         )
 
@@ -97,8 +97,12 @@ class TestDefaultTemplateCanonicalDescription:
 
         assert DefaultTemplate.description.startswith("Canonical weekly report")
         assert "Mon–Fri" in DefaultTemplate.description
-        # Anonymity guard (owner rule): the shipped description names no org.
-        assert "komus" not in DefaultTemplate.description.lower()
+        # Anonymity guard (owner rule): the shipped description names no org
+        # and no person.
+        lowered = DefaultTemplate.description.lower()
+        assert "komus" not in lowered
+        assert "голихин" not in lowered
+        assert "golikhin" not in lowered
 
 
 # --- preview_report_template ---

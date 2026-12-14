@@ -352,7 +352,7 @@ so carrier detection never reads the real `~/.vscode`. Suite: 632 OK
   Previously extra keys (e.g. `date_from` on `generate_weekly_report`) were
   silently ignored, masking misconfigured calls.
 - `default` template description now states the canonical output contract
-  («Canonical weekly report — [Голихин Л.С.] Отчет работы за
+  («Canonical weekly report — [Author] Отчет работы за
   неделю, Mon–Fri, issue-grouped with stable sections») and the rule that
   any change to a builtin template's render must update its description.
 

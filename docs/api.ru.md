@@ -828,7 +828,7 @@ Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
 
 ```text
 Report templates (4):
-- default (builtin, Jinja2): Canonical weekly report — header [Голихин Л.С.] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
+- default (builtin, Jinja2): Canonical weekly report — header [Author] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
 - team_report (builtin, Jinja2): Team report: per-user sections with issue breakdown
 - weekly_summary (builtin, Jinja2): Compact weekly summary: total hours, top 5 issues
 - my_custom (custom, Jinja2): My custom Jinja2 template
