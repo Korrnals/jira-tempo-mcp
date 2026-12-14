@@ -55,6 +55,7 @@ description: "Parent for {{ summary }}{%- if user_description %} — {{ user_des
 project_key: null
 parent_issuetype: Task
 child_issuetype: Sub-task
+child_link_type: "Blocks"
 tasks:
   - tag: "[alpha]"
     summary: "First child for {{ summary }}"
@@ -142,12 +143,17 @@ class TestTaskTemplateNewFields:
     """estimate_hours, fields, child_link_type — schema + validation contract."""
 
     def test_legacy_template_without_new_keys_loads_with_defaults(self) -> None:
-        """A template written before the new keys keeps loading (backward compat)."""
+        """A template written before the new keys keeps loading (backward compat).
+
+        Default child_link_type is EMPTY — the default does NOT link; linking
+        is an explicit template decision (the shipped stand-preparation sets
+        `child_link_type: "Blocks"`).
+        """
         tpl = parse_task_template(
             {"name": "demo", "title": "t", "tasks": [{"summary": "s"}]},
             source="<test>",
         )
-        assert tpl.child_link_type == "Blocks"  # default: link children
+        assert tpl.child_link_type == ""  # default: do NOT link children
         assert tpl.fields == {}
         assert tpl.tasks[0].estimate_hours is None
         assert tpl.tasks[0].fields == {}
@@ -159,7 +165,9 @@ class TestTaskTemplateNewFields:
         )
         assert tpl.tasks[0].estimate_hours == 8
 
-    @pytest.mark.parametrize("bad", [0, -4, "8", True, [8], {"h": 8}])
+    @pytest.mark.parametrize(
+        "bad", [0, -4, "8", True, [8], {"h": 8}, float("nan"), float("inf")]
+    )
     def test_child_estimate_hours_invalid_rejected(self, bad: object) -> None:
         with pytest.raises(ValueError, match="estimate_hours"):
             parse_task_template(
@@ -187,13 +195,14 @@ class TestTaskTemplateNewFields:
         assert tpl.fields == {"customfield_10100": {"value": "X"}}
         assert tpl.tasks[0].fields == {"customfield_10101": "raw"}
 
-    def test_invalid_field_key_rejected(self) -> None:
+    @pytest.mark.parametrize("bad_key", ["bad key!", "1starts_digit", "customfield_10100\n"])
+    def test_invalid_field_key_rejected(self, bad_key: str) -> None:
         with pytest.raises(ValueError, match="extra_fields key"):
             parse_task_template(
                 {
                     "name": "demo",
                     "title": "t",
-                    "fields": {"bad key!": "x"},
+                    "fields": {bad_key: "x"},
                     "tasks": [{"summary": "s"}],
                 },
                 source="<test>",
@@ -201,7 +210,7 @@ class TestTaskTemplateNewFields:
 
     @pytest.mark.parametrize(
         "value",
-        [[1, 2], None, {"inner": {"nested": 1}}, {"inner": [1]}, {"inner": None}],
+        [[1, 2], None, {}, {"inner": {"nested": 1}}, {"inner": [1]}, {"inner": None}],
     )
     def test_invalid_field_value_rejected(self, value: object) -> None:
         with pytest.raises(ValueError, match="extra_fields"):
@@ -248,11 +257,14 @@ class TestBuiltinTaskTemplates:
 
     def test_stand_preparation_estimates_match_complexity_buckets(self) -> None:
         """Owner amendment: every child estimate equals the hours of its
-        «Сложность» bucket (the bucket value is recorded as a YAML comment
-        until the customfield id is discovered — Jira returned 401).
+        «Сложность» bucket.
 
-        Checks BOTH the parsed model (estimates come only from bucket hours)
-        and the file text (comment bucket hours == following estimate).
+        The guard checks the parsed model: estimates come ONLY from the
+        bucket hour counts of the ratified cheat-sheet. The shipped YAML is
+        anonymized — per-child custom fields are empty placeholders, the
+        operator's real bucket mapping deploys via a JTM_TEMPLATES_DIR
+        override (not shipped) — so the file-level check pins the
+        cheat-sheet comment and the explicit link type instead of field ids.
         """
         import re
         from pathlib import Path
@@ -263,20 +275,126 @@ class TestBuiltinTaskTemplates:
         assert len(tpl.tasks) == 15
         for child in tpl.tasks:
             assert child.estimate_hours in bucket_hours, child.summary
-            # The «Сложность» custom field must carry a real bucket option whose
-            # hour count equals the estimate (owner rule: no off-bucket values).
-            value = child.fields.get("customfield_17609", {}).get("value", "")
-            m = re.fullmatch(r"[A-Z]+ \((\d+) час\w*\)", value)
-            assert m is not None, child.summary
-            assert int(m.group(1)) == int(child.estimate_hours), child.summary
+            # Shipped children carry NO custom fields (anonymized); the
+            # operator's «Сложность» mapping is a user override.
+            assert child.fields == {}, child.summary
+        # The shipped template links explicitly (the schema default is empty).
+        assert tpl.child_link_type == "Blocks"
 
-        # The file text carries the confirmed field id once per child.
+        # The file text keeps the ratified bucket cheat-sheet (hours are part
+        # of the option vocabulary) and the estimate rule.
         yaml_path = (
             Path(__file__).resolve().parents[1]
             / "src" / "jira_tempo_mcp" / "templates" / "tasks" / "stand-preparation.yaml"
         )
         text = yaml_path.read_text(encoding="utf-8")
-        assert len(re.findall(r"^    fields: \{\"customfield_17609\"", text, re.M)) == 15
+        for bucket_line in (
+            "S (2 часа)=2h",
+            "M (16 часов)=16h",
+            "XL (128 часов)=128h",
+        ):
+            assert bucket_line in text
+        assert 'child_link_type: "Blocks"' in text
+        # Every child still sets an explicit (empty) fields block — the slot
+        # where an operator override puts the bucket mapping.
+        assert len(re.findall(r"^    fields: \{\}$", text, re.M)) == 15
+
+
+class TestTaskTemplateAnonymityGuard:
+    """Owner rule: NOTHING non-anonymized ships in the public repo.
+
+    The shipped task templates must never carry live-discovered customfield
+    ids (they are operator data) or org-specific names. Real values deploy
+    exclusively via a JTM_TEMPLATES_DIR override, outside the repository.
+    """
+
+    def _shipped_yaml_texts(self) -> dict[str, str]:
+        from pathlib import Path
+
+        tasks_dir = (
+            Path(__file__).resolve().parents[1]
+            / "src" / "jira_tempo_mcp" / "templates" / "tasks"
+        )
+        return {
+            p.name: p.read_text(encoding="utf-8") for p in sorted(tasks_dir.glob("*.yaml"))
+        }
+
+    def test_guard_finds_shipped_yaml_files(self) -> None:
+        # Meta-guard: the sweep below must actually see the shipped templates.
+        assert "stand-preparation.yaml" in self._shipped_yaml_texts()
+
+    def test_shipped_yaml_carries_no_customfield_ids(self) -> None:
+        import re
+
+        for name, text in self._shipped_yaml_texts().items():
+            assert re.search(r"customfield_\d{4,}", text) is None, name
+
+    def test_shipped_yaml_is_komus_free(self) -> None:
+        for name, text in self._shipped_yaml_texts().items():
+            assert "komus" not in text.lower(), name
+
+
+# --- Loader warning on unknown keys (D2) ---------------------------------------
+
+
+class TestTaskTemplateUnknownKeyWarning:
+    def test_unknown_top_level_key_warns_but_loads(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A typo'd key (`estimates_hours`) loads with a logged warning."""
+        with caplog.at_level(logging.WARNING, logger="jira_tempo_mcp.task_templates"):
+            tpl = parse_task_template(
+                {
+                    "name": "demo",
+                    "title": "t",
+                    "estimates_hours": 8,  # unknown -> warning, load continues
+                    "tasks": [{"summary": "s"}],
+                },
+                source="<test>",
+            )
+        assert tpl.name == "demo"
+        assert any(
+            "estimates_hours" in rec.message and "unknown top-level" in rec.message
+            for rec in caplog.records
+        )
+
+    def test_unknown_child_key_warns_but_loads(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(logging.WARNING, logger="jira_tempo_mcp.task_templates"):
+            tpl = parse_task_template(
+                {
+                    "name": "demo",
+                    "title": "t",
+                    "tasks": [{"summary": "s", "estimate_hour": 8}],
+                },
+                source="<test>",
+            )
+        assert len(tpl.tasks) == 1
+        assert any(
+            "estimate_hour" in rec.message and "tasks[0]" in rec.message
+            for rec in caplog.records
+        )
+
+    def test_legacy_project_key_does_not_warn(self, caplog: pytest.LogCaptureFixture) -> None:
+        """The removed `project_key` is a known legacy key — no warning noise."""
+        with caplog.at_level(logging.WARNING, logger="jira_tempo_mcp.task_templates"):
+            parse_task_template(
+                {"name": "demo", "title": "t", "project_key": "DEVOPS", "tasks": [{"summary": "s"}]},
+                source="<test>",
+            )
+        assert not [rec for rec in caplog.records if "unknown" in rec.message]
+
+    def test_clean_template_does_not_warn(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(logging.WARNING, logger="jira_tempo_mcp.task_templates"):
+            parse_task_template(
+                {
+                    "name": "demo",
+                    "title": "t",
+                    "child_link_type": "Blocks",
+                    "tasks": [{"summary": "s", "estimate_hours": 8}],
+                },
+                source="<test>",
+            )
+        assert not [rec for rec in caplog.records if "unknown" in rec.message]
 
 
 # --- Jinja2 rendering ---------------------------------------------------------
@@ -631,7 +749,11 @@ class TestCreateIssueFromTemplateTool:
         assert "(32h, created)" in result  # terraform / hybris / стабилизация buckets
 
     async def test_child_failure_stops_and_reports_partial(self, tmp_path: Any) -> None:
-        """Child 3 fails -> 2 created, failed flag, no rollback, no 4th child call."""
+        """Child 3 fails -> 2 created, failed flag, no rollback, no 4th child call.
+
+        The template carries no child_link_type — the schema DEFAULT is empty,
+        so zero link calls happen (linking is an explicit template decision).
+        """
         simple_yaml = """
 name: fail-demo
 title: "P {{ summary }}"
@@ -676,7 +798,7 @@ tasks:
         # Mock keys off the call counter: parent = call 1 -> DEVOPS-1,
         # so the two created children are DEVOPS-2 and DEVOPS-3.
         assert len(issue_calls) == 4
-        assert len(link_calls) == 2  # links after child 1 and child 2 only
+        assert link_calls == []  # default child_link_type is empty: no linking
         assert "Created children (2/4):" in result
         assert "DEVOPS-2 (created)" in result
         assert "DEVOPS-3 (created)" in result
@@ -997,3 +1119,180 @@ tasks:
                 )
         finally:
             await client.aclose()
+
+    async def test_attach_mode_with_extra_fields_reports_children_only(
+        self, tmp_path: Any
+    ) -> None:
+        """C1: attach mode + parent-side fields -> the report says children-only."""
+        (tmp_path / "demo-template.yaml").write_text(_VALID_TEMPLATE_YAML, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            if request.url.path.endswith("/issueLink"):
+                return httpx.Response(201, json={"id": "1", "self": "link"})
+            payload = _json.loads(request.content.decode("utf-8"))
+            key = f"DEVOPS-{700 + len(payload['fields'])}"
+            return httpx.Response(201, json={"id": "9", "key": key, "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            result = await _handle_create_issue_from_template(
+                {
+                    "template": "demo-template",
+                    "project_key": "DEVOPS",
+                    "summary": "S",
+                    "parent_key": "DEVOPS-55",
+                    "extra_fields": {"customfield_12345": {"value": "Example"}},
+                },
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        assert result.startswith("Attaching children to existing parent DEVOPS-55.")
+        assert (
+            "(attach mode: parent-side fields applied to children only — "
+            "the parent already exists and is not updated)" in result
+        )
+
+    async def test_attach_mode_without_fields_has_no_attach_note(self, tmp_path: Any) -> None:
+        """C1 inverse: attach mode with NO parent-side fields -> no note noise."""
+        yaml_plain = """
+name: plain-demo
+title: "P {{ summary }}"
+child_link_type: ""
+tasks:
+  - summary: "Child 1"
+"""
+        (tmp_path / "plain-demo.yaml").write_text(yaml_plain, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(201, json={"id": "9", "key": "DEVOPS-800", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            result = await _handle_create_issue_from_template(
+                {
+                    "template": "plain-demo",
+                    "project_key": "DEVOPS",
+                    "summary": "S",
+                    "parent_key": "DEVOPS-55",
+                },
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        assert "attach mode" not in result
+
+    async def test_child_created_without_key_is_reported_not_linked(self, tmp_path: Any) -> None:
+        """C2: child 201 without a key -> NO link call, evidence id in report."""
+        yaml_one_child = """
+name: nokey-demo
+title: "P {{ summary }}"
+child_link_type: "Blocks"
+tasks:
+  - summary: "Child 1"
+    estimate_hours: 4
+"""
+        (tmp_path / "nokey-demo.yaml").write_text(yaml_one_child, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+        issue_calls: list[int] = []
+        link_calls: list[Any] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+
+            if request.url.path.endswith("/issueLink"):
+                link_calls.append(request.url.path)
+                return httpx.Response(201, json={"id": "1", "self": "link"})
+            issue_calls.append(1)
+            # Parent returns a key; the child returns ONLY an id (defect case).
+            if len(issue_calls) == 1:
+                return httpx.Response(201, json={"id": "900", "key": "DEVOPS-9", "self": "u"})
+            return httpx.Response(201, json={"id": "901", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            result = await _handle_create_issue_from_template(
+                {"template": "nokey-demo", "project_key": "DEVOPS", "summary": "S"},
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        # The parent succeeded; the child was created but has no key.
+        assert len(issue_calls) == 2
+        assert link_calls == []  # nothing to link — no outward handle
+        assert "+ ? (created, key missing (id=901) — not linked)" in result
+        assert "! link failed" not in result
+
+    async def test_identity_key_in_extra_fields_rejected_no_http(self) -> None:
+        """B3 through the template path: extra_fields {"project": ...} -> error, 0 HTTP."""
+        calls: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request.url.path)
+            return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            with pytest.raises(JiraTempoError, match="use the dedicated parameter"):
+                await _handle_create_issue_from_template(
+                    {
+                        "template": "stand-preparation",
+                        "project_key": "DEVOPS",
+                        "summary": "S",
+                        "extra_fields": {"project": {"key": "OTHER"}},
+                    },
+                    _make_config(),
+                    client,
+                )
+        finally:
+            await client.aclose()
+        assert calls == []  # rejected before any HTTP call
+
+    async def test_bad_parent_key_rejected_no_http(self) -> None:
+        """E2: parent_key 'bad key!' in template mode -> ValueError, 0 HTTP."""
+        calls: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request.url.path)
+            return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            with pytest.raises(ValueError, match="Invalid issue key"):
+                await _handle_create_issue_from_template(
+                    {
+                        "template": "stand-preparation",
+                        "project_key": "DEVOPS",
+                        "summary": "S",
+                        "parent_key": "bad key!",
+                    },
+                    _make_config(),
+                    client,
+                )
+        finally:
+            await client.aclose()
+        assert calls == []
+
+    async def test_link_children_non_bool_rejected(self, tmp_path: Any) -> None:
+        """B4: link_children='false' (a string) -> ValueError, no tool call noise."""
+        (tmp_path / "demo-template.yaml").write_text(_VALID_TEMPLATE_YAML, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="'link_children' must be a boolean"):
+            await _handle_create_issue_from_template(
+                {
+                    "template": "demo-template",
+                    "project_key": "DEVOPS",
+                    "summary": "S",
+                    "link_children": "false",
+                },
+                config,
+                cast(JiraTempoClient, mock_client),
+            )
+        mock_client.create_issue.assert_not_called()

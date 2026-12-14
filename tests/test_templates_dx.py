@@ -88,15 +88,17 @@ class TestDefaultTemplateCanonicalDescription:
         config = _make_config()
         result = await _handle_list_report_templates({}, config, cast(JiraTempoClient, _make_mock_client()))
         assert (
-            "Canonical Komus/Golikhin weekly report — [Голихин Л.С.] Отчет работы "
+            "Canonical weekly report — [Голихин Л.С.] Отчет работы "
             "за неделю, Mon–Fri, issue-grouped with stable sections" in result
         )
 
     async def test_default_template_description_attribute(self) -> None:
         from jira_tempo_mcp.templates.builtin.default import DefaultTemplate
 
-        assert DefaultTemplate.description.startswith("Canonical Komus/Golikhin weekly report")
+        assert DefaultTemplate.description.startswith("Canonical weekly report")
         assert "Mon–Fri" in DefaultTemplate.description
+        # Anonymity guard (owner rule): the shipped description names no org.
+        assert "komus" not in DefaultTemplate.description.lower()
 
 
 # --- preview_report_template ---
