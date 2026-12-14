@@ -283,7 +283,7 @@ call. `REPORT_TEMPLATE_PATH` always wins if set.
 
 | Name | Description |
 | --- | --- |
-| `default` | Canonical Komus/Golikhin weekly report — header `[Голихин Л.С.] Отчет работы за неделю`, Mon–Fri, issue-grouped with stable sections. |
+| `default` | Canonical weekly report — header `[Голихин Л.С.] Отчет работы за неделю`, Mon–Fri, issue-grouped with stable sections. |
 | `weekly_summary` | Compact summary: total hours, top 5 issues, no per-issue detail. |
 | `team_report` | Team report: per-user sections + aggregate summary. |
 

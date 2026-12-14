@@ -294,8 +294,10 @@ Deleted worklog 12345.
 Получить метаданные задачи Jira: summary, описание, статус, проект,
 приоритет, исполнителя, срок, тип задачи и компоненты (9 полей). С
 `include_custom_fields=true` запрос убирает фильтр полей (Jira отдаёт все
-поля), а ответ дополняется секцией `Custom fields:` с непустыми значениями
-`customfield_*` — поверхность discovery для ключей `extra_fields`.
+поля), а ответ дополняется строкой `Estimate:` (значение
+`timetracking.originalEstimate`, когда есть) и секцией `Custom fields:` с
+непустыми значениями `customfield_*` — поверхность discovery для ключей
+`extra_fields`.
 
 **Параметры:**
 
@@ -325,14 +327,17 @@ Due date: 2026-06-20
 Issue type: Task
 Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
+Estimate: 32h
 Custom fields:
   customfield_10100: L (32 часа)
-  customfield_10101: Сайт komus.ru (ИМК, komus.com)
+  customfield_10101: Example Service (portal, example.com)
 ```
 
-Пустые значения кастомных полей (`None`, `""`, `[]`, `{}`) пропускаются.
-Dict-значения разворачиваются в их `value` или `name` (формы Jira для
-select-полей); остальное рендерится компактным JSON.
+Строка `Estimate:` появляется только при `include_custom_fields=true` и
+только когда у задачи есть оценка трудозатрат. Пустые значения кастомных
+полей (`None`, `""`, `[]`, `{}`) пропускаются. Dict-значения
+разворачиваются в их `value` или `name` (формы Jira для select-полей);
+остальное рендерится компактным JSON.
 
 ---
 
@@ -352,8 +357,8 @@ select-полей); остальное рендерится компактным
 | `description` | string | нет | Описание задачи. По умолчанию пустое. |
 | `issuetype` | string | нет | Тип задачи (напр. `Task`, `Sub-task`). По умолчанию `Task`. |
 | `parent_key` | string | нет | Ключ родительской задачи (напр. `DEVOPS-100`) для подзадач или связи с эпиком. Если задан, в payload добавляется поле `parent`. |
-| `estimate_hours` | number | нет | Положительная оценка в часах для `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Отвергается на клиенте, если не > 0 или не конечное число. |
-| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые в payload `fields` последними (last-wins поверх базовых ключей). Ключи — id полей Jira по маске `^[a-zA-Z][a-zA-Z0-9_.]*$` (напр. `customfield_10100`); значения — скаляры или плоские dict из скаляров (`{"value": ...}` / `{"name": ...}`). id открываются через [`list_jira_fields`](#-list_jira_fields). |
+| `estimate_hours` | number | нет | Положительная оценка в часах для `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Отвергается на клиенте, если это не настоящее число (bool отвергается), не конечное, не > 0 или меньше одной минуты (`hours × 60 ≥ 1`). |
+| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые в payload `fields` последними (last-wins поверх базовых ключей). Ключи — id полей Jira по маске `^[a-zA-Z][a-zA-Z0-9_.]*$` (напр. `customfield_10100`); значения — скаляры или плоские dict из скаляров (`{"value": ...}` / `{"name": ...}`). Identity-ключи `project` / `issuetype` / `parent` отвергаются — используйте отведённые им параметры (контентные ключи вроде `summary` остаются переопределяемыми). id открываются через [`list_jira_fields`](#-list_jira_fields). |
 
 **Пример вызова:**
 
@@ -440,25 +445,27 @@ Jira отвечает 201 с пустым телом, поэтому id ссыл
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
 | `custom_only` | boolean | нет | Только кастомные поля (`customfield_*`). По умолчанию `true`. С `false` выводятся и системные, с пометкой `[system]`. |
+| `search` | string | нет | Необязательный регистронезависимый подстрочный фильтр по id или имени поля (напр. `Сложность` или `customfield_101`). Применяется ДО сортировки и лимита в 400 строк — цель за лимитом всё равно находится. |
 
 **Пример вызова:**
 
 ```json
 {
   "name": "list_jira_fields",
-  "arguments": { "custom_only": true }
+  "arguments": { "custom_only": true, "search": "Сложность" }
 }
 ```
 
 **Возвращает:**
 
 ```text
-Jira fields (2):
+Jira fields (1):
 - customfield_10100 — Сложность
-- customfield_10101 — Классификатор
 ```
 
-Вывод ограничен 400 строками с явной пометкой об усечении.
+Без `search` вывод покрывает все подходящие поля (без фильтра:
+`Jira fields (2):` с обеими строками выше) и ограничен 400 строками
+с явной пометкой об усечении.
 
 ---
 
@@ -526,13 +533,18 @@ Task templates (1):
 
 Создать родительскую задачу Jira и её дочерние подзадачи из шаблона задач.
 Родитель создаётся первым; дочерние создаются **последовательно** в порядке
-из шаблона, каждая связывается с родителем ссылкой типа `child_link_type`
-из шаблона (по умолчанию `Blocks`: ребёнок блокирует родителя). При первой
-ошибке дочерней задачи создание **останавливается**, и отчёт перечисляет
-созданное на текущий момент — ранее созданные задачи НЕ откатываются.
-Ошибка родителя прерывает весь вызов до первой дочерней задачи. С
-`parent_key` дети привязываются к СУЩЕСТВУЮЩЕМУ родителю, родительская
-задача НЕ создаётся.
+из шаблона; каждая связывается с родителем, только если в шаблоне задан
+непустой `child_link_type` (по умолчанию в схеме пусто — без связей;
+поставляемый `stand-preparation` задаёт `Blocks`: ребёнок блокирует
+родителя). При первой ошибке дочерней задачи создание **останавливается**,
+и отчёт перечисляет созданное на текущий момент — ранее созданные задачи
+НЕ откатываются. Ошибка родителя прерывает весь вызов до первой дочерней
+задачи. С `parent_key` дети привязываются к СУЩЕСТВУЮЩЕМУ родителю,
+родительская задача НЕ создаётся; родительские поля (`fields` шаблона и
+`extra_fields`) тогда применяются ТОЛЬКО к детям — родитель уже существует
+и не обновляется (отчёт явно говорит об этом, когда такие поля есть).
+Созданный без ключа Jira ребёнок печатается как
+`+ ? (created, key missing (id=…) — not linked)` и не связывается.
 
 Заголовки, описания и теги рендерятся через jinja2 с аргументами вызова
 (подробнее — [task-templates.ru.md](task-templates.ru.md)). Блоки `fields`
@@ -549,8 +561,8 @@ Task templates (1):
 | `summary` | string | да | Описание задачи от вызывающего — рендерится в заголовок родителя (`{{ summary }}`) и доступно описаниям дочерних задач. |
 | `description` | string | нет | Необязательный дополнительный контекст — доступен описаниям шаблона как `{{ user_description }}`. |
 | `parent_key` | string | нет | Ключ существующей родительской задачи (напр. `DEVOPS-100`). Если задан — дети привязываются к ней, родитель НЕ создаётся. |
-| `link_children` | boolean | нет | Связывать каждую созданную дочернюю задачу с родителем ссылкой `child_link_type` из шаблона (по умолчанию `Blocks`). По умолчанию `true`. Неудачная ссылка печатается как `! link failed` и никогда не останавливает создание детей. |
-| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые ПОВЕРХ полей шаблона и для родителя, и для каждого ребёнка (last-wins). Контракт ключей/значений как у `extra_fields` в [`create_issue`](#-create_issue). |
+| `link_children` | boolean | нет | Связывать каждую созданную дочернюю задачу с родителем ссылкой `child_link_type` из шаблона (no-op, если `child_link_type` шаблона пуст — таков дефолт схемы). По умолчанию `true`. Неудачная ссылка печатается как `! link failed` и никогда не останавливает создание детей. |
+| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые ПОВЕРХ полей шаблона и для родителя, и для каждого ребёнка (last-wins). В режиме привязки (задан `parent_key`) применяются ТОЛЬКО к детям. Контракт ключей/значений как у `extra_fields` в [`create_issue`](#-create_issue) (identity-ключи отвергаются). |
 
 **Пример вызова:**
 
@@ -577,14 +589,22 @@ Created children (15/15):
 All children created successfully.
 ```
 
-Привязка к существующему родителю:
+Привязка к существующему родителю (когда есть родительские поля, печатается
+пометка attach-режима):
 
 ```text
 Attaching children to existing parent DEVOPS-100.
+(attach mode: parent-side fields applied to children only — the parent already exists and is not updated)
 Created children (15/15):
   + DEVOPS-201 (32h, created)
   ...
 All children created successfully.
+```
+
+Ребёнок создан, но возвращён без ключа (защитный отчёт, без связи):
+
+```text
+  + ? (created, key missing (id=10042) — not linked)
 ```
 
 При ошибке дочерней задачи:
@@ -745,7 +765,7 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 
 Файлы отчётов ищутся в **корне `REPORT_OUTPUT_DIR`** (fallback
 `~/.mcp/jira-tempo-mcp/reports/`), сканирование **рекурсивное** — файл
-считается где бы он ни лежал в дереве, включая раскладку по конвенции Komus
+считается где бы он ни лежал в дереве, включая раскладку по конвенции дерева отчётов организации
 (`<корень>/<год>/<месяц>/weekly/`). См.
 [configuration.ru.md](configuration.ru.md#-сканирование-полноты-отчётов-report_gaps).
 
@@ -807,7 +827,7 @@ Coverage: 2 covered, 1 missing of 3 weeks with worklogs.
 
 ```text
 Report templates (4):
-- default (builtin, Jinja2): Canonical Komus/Golikhin weekly report — header [Голихин Л.С.] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
+- default (builtin, Jinja2): Canonical weekly report — header [Голихин Л.С.] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
 - team_report (builtin, Jinja2): Team report: per-user sections with issue breakdown
 - weekly_summary (builtin, Jinja2): Compact weekly summary: total hours, top 5 issues
 - my_custom (custom, Jinja2): My custom Jinja2 template

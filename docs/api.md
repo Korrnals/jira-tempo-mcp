@@ -291,9 +291,10 @@ Deleted worklog 12345.
 Get Jira issue metadata: summary, description, status, project, priority,
 assignee, due date, issue type, and components (9 fields). With
 `include_custom_fields=true` the request drops the fields filter (Jira
-returns every field) and the response gains a `Custom fields:` section with
-the issue's non-empty `customfield_*` values — the discovery surface for
-`extra_fields` keys.
+returns every field) and the response gains an `Estimate:` line (the
+issue's `timetracking.originalEstimate`, when present) plus a
+`Custom fields:` section with the issue's non-empty `customfield_*` values
+— the discovery surface for `extra_fields` keys.
 
 **Parameters:**
 
@@ -323,14 +324,17 @@ Due date: 2026-06-20
 Issue type: Task
 Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
+Estimate: 32h
 Custom fields:
   customfield_10100: L (32 часа)
-  customfield_10101: Сайт komus.ru (ИМК, komus.com)
+  customfield_10101: Example Service (portal, example.com)
 ```
 
-Empty custom-field values (`None`, `""`, `[]`, `{}`) are omitted. Dict
-values unwrap to their `value` or `name` entry (the shapes Jira uses for
-select-type custom fields); anything else renders as compact JSON.
+The `Estimate:` line renders only with `include_custom_fields=true` and only
+when the issue carries a time-tracking estimate. Empty custom-field values
+(`None`, `""`, `[]`, `{}`) are omitted. Dict values unwrap to their `value`
+or `name` entry (the shapes Jira uses for select-type custom fields);
+anything else renders as compact JSON.
 
 ---
 
@@ -349,8 +353,8 @@ and raw custom-field values. Maps to `POST /rest/api/2/issue`.
 | `description` | string | no | Issue description. Defaults to empty. |
 | `issuetype` | string | no | Issue type name (e.g. `Task`, `Sub-task`). Defaults to `Task`. |
 | `parent_key` | string | no | Parent issue key (e.g. `DEVOPS-100`) for subtasks or epic links. When set, the `parent` field is included in the create payload. |
-| `estimate_hours` | number | no | Positive time estimate in hours for the issue's `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Rejected client-side unless > 0 and finite. |
-| `extra_fields` | object | no | Raw custom-fields merged into the payload `fields` last (last-wins over the base keys). Keys are Jira field ids matching `^[a-zA-Z][a-zA-Z0-9_.]*$` (e.g. `customfield_10100`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). Discover ids with [`list_jira_fields`](#-list_jira_fields). |
+| `estimate_hours` | number | no | Positive time estimate in hours for the issue's `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Rejected client-side unless it is a real number (no bools), finite, > 0 and at least one minute (`hours × 60 ≥ 1`). |
+| `extra_fields` | object | no | Raw custom-fields merged into the payload `fields` last (last-wins over the base keys). Keys are Jira field ids matching `^[a-zA-Z][a-zA-Z0-9_.]*$` (e.g. `customfield_10100`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). The identity keys `project` / `issuetype` / `parent` are rejected — use the dedicated parameters (content keys such as `summary` stay overridable). Discover ids with [`list_jira_fields`](#-list_jira_fields). |
 
 **Example call:**
 
@@ -436,25 +440,27 @@ discovery surface for `extra_fields` keys before creating issues.
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `custom_only` | boolean | no | Only custom fields (`customfield_*`). Defaults to `true`. With `false`, system fields appear too, marked `[system]`. |
+| `search` | string | no | Optional case-insensitive substring filter on the field id or name (e.g. `Сложность` or `customfield_101`). Applied BEFORE the sort and the 400-line cap, so a target past the cap is still found. |
 
 **Example call:**
 
 ```json
 {
   "name": "list_jira_fields",
-  "arguments": { "custom_only": true }
+  "arguments": { "custom_only": true, "search": "Сложность" }
 }
 ```
 
 **Returns:**
 
 ```text
-Jira fields (2):
+Jira fields (1):
 - customfield_10100 — Сложность
-- customfield_10101 — Классификатор
 ```
 
-Output is capped at 400 lines with an explicit truncation notice.
+Without `search` the output covers every matching field (unfiltered:
+`Jira fields (2):` with both entries above) and is capped at
+400 lines with an explicit truncation notice.
 
 ---
 
@@ -522,12 +528,18 @@ See [task-templates.md](task-templates.md) for the template file format.
 
 Create a parent Jira issue plus its child subtasks from a task template.
 The parent is created first; children are created **sequentially** in
-template order, each linked to the parent with the template's
-`child_link_type` (default `Blocks`: child blocks parent). On the first
-child failure, creation **stops** and the report lists what was created so
-far — earlier children are NOT rolled back. A parent failure aborts the
-whole call before any child is attempted. With `parent_key` the children
-attach to an EXISTING parent and no parent issue is created.
+template order, each linked to the parent when the template's
+`child_link_type` is non-empty (the schema default is empty — no links; the
+shipped `stand-preparation` template sets `Blocks`: child blocks parent).
+On the first child failure, creation **stops** and the report lists what
+was created so far — earlier children are NOT rolled back. A parent
+failure aborts the whole call before any child is attempted. With
+`parent_key` the children attach to an EXISTING parent and no parent issue
+is created; parent-side fields (template `fields` and `extra_fields`) then
+apply to the CHILDREN only — the parent already exists and is not updated
+(the report states this explicitly whenever such fields are present). A
+child created without a Jira key is reported as
+`+ ? (created, key missing (id=…) — not linked)` and is not linked.
 
 Template titles, descriptions, and tags are jinja2-rendered with the
 call arguments (see [task-templates.md](task-templates.md)). Template
@@ -544,8 +556,8 @@ their values are never jinja2-rendered. Children carry the template's
 | `summary` | string | yes | The user's task description — rendered into the parent title (`{{ summary }}`) and available to child descriptions. |
 | `description` | string | no | Optional extra context — available to template descriptions as `{{ user_description }}`. |
 | `parent_key` | string | no | Existing parent issue key (e.g. `DEVOPS-100`). When set, children attach to it and the parent is NOT created. |
-| `link_children` | boolean | no | Link each created child to the parent with the template's `child_link_type` (default `Blocks`). Defaults to `true`. A failed link is reported as `! link failed` and never stops child creation. |
-| `extra_fields` | object | no | Raw custom-fields merged OVER the template's own fields for the parent AND every child (last-wins). Same key/value contract as [`create_issue`](#-create_issue) `extra_fields`. |
+| `link_children` | boolean | no | Link each created child to the parent with the template's `child_link_type` (no-op when the template's `child_link_type` is empty — the schema default). Defaults to `true`. A failed link is reported as `! link failed` and never stops child creation. |
+| `extra_fields` | object | no | Raw custom-fields merged OVER the template's own fields for the parent AND every child (last-wins). In attach mode (`parent_key` set) they apply to the CHILDREN only. Same key/value contract as [`create_issue`](#-create_issue) `extra_fields` (identity keys rejected). |
 
 **Example call:**
 
@@ -572,14 +584,22 @@ Created children (15/15):
 All children created successfully.
 ```
 
-Attaching to an existing parent:
+Attaching to an existing parent (with parent-side fields present, the
+attach note renders):
 
 ```text
 Attaching children to existing parent DEVOPS-100.
+(attach mode: parent-side fields applied to children only — the parent already exists and is not updated)
 Created children (15/15):
   + DEVOPS-201 (32h, created)
   ...
 All children created successfully.
+```
+
+A child created but returned without a key (defensive reporting, not linked):
+
+```text
+  + ? (created, key missing (id=10042) — not linked)
 ```
 
 On a child failure:
@@ -825,7 +845,7 @@ so you can see at a glance which weeks still need a report to be generated.
 
 Report files are looked up in the **root of `REPORT_OUTPUT_DIR`**
 (fallback `~/.mcp/jira-tempo-mcp/reports/`), scanned **recursively** — files
-anywhere in the tree count, including the Komus convention layout
+anywhere in the tree count, including the org reports tree layout
 (`<root>/<year>/<month>/weekly/`). See
 [configuration.md](configuration.md#-report-coverage-scanning-report_gaps).
 
@@ -887,7 +907,7 @@ and description. Custom templates are discovered from `REPORT_TEMPLATE_DIR`.
 
 ```text
 Report templates (4):
-- default (builtin, Jinja2): Canonical Komus/Golikhin weekly report — header [Голихин Л.С.] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
+- default (builtin, Jinja2): Canonical weekly report — header [Голихин Л.С.] Отчет работы за неделю, Mon–Fri, issue-grouped with stable sections
 - team_report (builtin, Jinja2): Team report: per-user sections with issue breakdown
 - weekly_summary (builtin, Jinja2): Compact weekly summary: total hours, top 5 issues
 - my_custom (custom, Jinja2): My custom Jinja2 template

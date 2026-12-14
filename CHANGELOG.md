@@ -27,17 +27,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_issue` parameter** — `include_custom_fields` (default `false`):
   drops the fields filter and appends a `Custom fields:` section with the
   issue's non-empty `customfield_*` values.
+- **`list_jira_fields` parameter** — `search` (optional string):
+  case-insensitive substring filter on the field id or name, applied
+  BEFORE the name sort and the 400-line output cap — a target sitting past
+  the cap is still found on instances with hundreds of fields.
+- **`get_issue` output** — with `include_custom_fields=true` the response
+  now also carries an `Estimate:` line rendered from the issue's
+  `timetracking.originalEstimate` (when present) — the read surface for
+  the parent estimate in the task-split flow.
+- **Task-template loader warning** — unknown top-level keys and unknown
+  keys inside `tasks` no longer vanish silently: the loader logs a warning
+  naming them (e.g. a typo'd `estimates_hours`) and keeps loading; legacy
+  files with the removed `project_key` stay warning-free.
 - **Task-template schema** — `estimate_hours` and `fields` on every child,
-  `fields` and `child_link_type` (default `Blocks`, empty string disables
-  linking) on the parent. All optional with defaults: legacy templates
-  keep loading unchanged. `render()` now returns a `RenderedTemplate`
-  NamedTuple whose `fields` values are raw passthrough (never
-  jinja2-rendered).
+  `fields` and `child_link_type` on the parent. All optional with
+  defaults: legacy templates keep loading unchanged. `render()` now
+  returns a `RenderedTemplate` NamedTuple whose `fields` values are raw
+  passthrough (never jinja2-rendered).
 - **Built-in `stand-preparation` template** — every child carries an
   `estimate_hours` equal to the hour count of its «Сложность» bucket
-  (S/M/L options, 2–32h here). Custom-field values stay TODO-commented
-  until the `customfield_*` ids are confirmed against the live Jira
-  (discovery returned HTTP 401 — stale PAT).
+  (S/M/L options, 2–32h here). The live discovery confirmed the real
+  `customfield_*` ids on 2026-12-14 and the fields are ACTIVE — and per
+  the owner's public-repo anonymization rule those ids and the
+  org-specific classifier values are NO LONGER shipped: the shipped YAML
+  carries placeholder examples only (`customfield_XXXXX`,
+  `"Example Service"`), every child's `fields` block is empty, and the
+  real values deploy through a user override in `JTM_TEMPLATES_DIR`
+  (never in the repository).
 
 ### Changed
 
@@ -46,10 +62,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with «Attaching children to existing parent …»), `link_children`
   (default `true`) and `extra_fields` (merged over the template's fields
   for the parent AND every child, last-wins). Each created child is linked
-  to the parent with the template's `child_link_type` (default `Blocks`:
-  child blocks parent); a failed link is reported as `! link failed: …`
-  and never stops child creation. Child report lines now carry the
-  estimate: `+ DEVOPS-117 (4h, created)`.
+  to the parent with the template's `child_link_type`; a failed link is
+  reported as `! link failed: …` and never stops child creation. Child
+  report lines now carry the estimate: `+ DEVOPS-117 (4h, created)`.
+- **`child_link_type` default changed `Blocks` → `""` (no linking)** —
+  BEHAVIOURAL note for custom templates: a template without an explicit
+  `child_link_type` no longer links its children; the shipped
+  `stand-preparation` template sets `child_link_type: "Blocks"` explicitly,
+  so the built-in flow is unchanged. Custom templates that relied on the
+  old default must add the key explicitly.
+- **Attach-mode honesty** — in `parent_key` mode, when parent-side fields
+  are present (template `fields` / `extra_fields`), the report adds
+  «(attach mode: parent-side fields applied to children only — the parent
+  already exists and is not updated)»: there is no parent update tool, so
+  those fields reach the children only.
+- **Child created without a Jira key** — the handler no longer attempts a
+  link with an empty outward handle; the child renders as
+  `+ ? (created, key missing (id=…) — not linked)` so it stays locatable by
+  its Jira id.
+- **`estimate_hours` validation unified** — one shared validator (moved to
+  `utils`) for the client and the server: real numbers only (bools
+  rejected), finite, > 0, and at least one minute (`hours × 60 ≥ 1`; a
+  huge `10**400` yields an actionable «too large» error instead of an
+  `OverflowError` leak). Server-side rejections surface as
+  `Invalid input: …` instead of the catch-all API-error text.
+- **`extra_fields` identity keys rejected** — `project`, `issuetype`,
+  `parent` in `extra_fields` fail with an explicit «use the dedicated
+  parameter» error before any HTTP call; content keys (`summary`,
+  `description`, `timetracking`) stay overridable (last-wins).
+- **Strict boolean arguments** — `link_children`, `custom_only`,
+  `include_custom_fields` accept real booleans only: stringy `"false"` /
+  `"true"` values raise `Invalid input` instead of being coerced by truthiness.
+- **Shipped-layer anonymization (owner rule)** — the repository no longer
+  carries org-specific strings in shipped paths: the builtin report
+  template description and docs examples use generic wording, the
+  `default` template description reads «Canonical weekly report — …», and
+  docs examples use `customfield_XXXXX` / `Example Service` placeholders.
+  Operator values live outside the repository.
 
 ## [0.9.0] — 2026-12-11
 
@@ -300,7 +349,7 @@ so carrier detection never reads the real `~/.vscode`. Suite: 632 OK
   Previously extra keys (e.g. `date_from` on `generate_weekly_report`) were
   silently ignored, masking misconfigured calls.
 - `default` template description now states the canonical output contract
-  («Canonical Komus/Golikhin weekly report — [Голихин Л.С.] Отчет работы за
+  («Canonical weekly report — [Голихин Л.С.] Отчет работы за
   неделю, Mon–Fri, issue-grouped with stable sections») and the rule that
   any change to a builtin template's render must update its description.
 

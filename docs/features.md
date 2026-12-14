@@ -67,12 +67,15 @@ builds on.
 A **task template** expands into a parent issue and an ordered list of child
 subtasks — a repeatable checklist in one call. The package ships a built-in
 `stand-preparation` template (15 child tasks with «Сложность»-bucket
-estimates); your own YAML files override built-ins or add new ones via the
-`JTM_TEMPLATES_DIR` environment variable. Template text fields render
-through a sandboxed Jinja2 context (`summary`, `user_description`,
-`project_key`, `today`); template `fields` blocks (custom-field values) and
-`estimate_hours` pass through raw, and every child links to the parent with
-the template's `child_link_type` (default `Blocks`).
+estimates; the shipped YAML is anonymized — real custom-field values deploy
+via an operator override); your own YAML files override built-ins or add
+new ones via the `JTM_TEMPLATES_DIR` environment variable. Template text
+fields render through a sandboxed Jinja2 context (`summary`,
+`user_description`, `project_key`, `today`); template `fields` blocks
+(custom-field values) and `estimate_hours` pass through raw, and children
+link to the parent only when the template sets a non-empty
+`child_link_type` (the shipped template uses `Blocks`; the schema default
+is empty — no links).
 
 Full format, validation rules, and an example: [task-templates.md](task-templates.md).
 

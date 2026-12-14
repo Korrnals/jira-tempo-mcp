@@ -54,7 +54,7 @@ The MCP server exposes **25 tools**. The report matrix above uses the generator 
 | Worklog reads | `list_worklogs`, `get_worklog` | Scenario 4 (manual fallback). `list_worklogs` aggregates server-side: `group_by="issue"\|"day"` + `include_totals=true` returns per-issue/per-day totals — no manual arithmetic |
 | Worklog writes | `create_worklog`, `create_worklogs`, `delete_worklog` | Scenario 5 (`create_worklog` single entry; `create_worklogs` batch; `delete_worklog` stays out of scope) |
 | Catalog audit | `report_gaps` | Friday completeness ritual (Scenarios 4–5): tracked weeks vs the report catalog in `REPORT_OUTPUT_DIR`, `covered`/`missing` per week. Optional `username`, `since` (default: start of the year; scan depth ≤26 weeks) |
-| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`). `get_issue(include_custom_fields=true)` adds the `Custom fields:` section; `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) |
+| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`). `get_issue(include_custom_fields=true)` adds the `Custom fields:` section (and an `Estimate:` line when the issue carries a time-tracking estimate); `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) — pass `search` to find a field by name/id substring instead of paging hundreds of rows |
 | Issue writes | `create_issue`, `create_issue_link`, `add_issue_comment`, `list_issue_templates`, `create_issue_from_template` | Scenarios 6–7. `create_issue` accepts `estimate_hours` (time-tracking estimate) and `extra_fields` (raw custom-field values); `create_issue_link` connects two existing issues (default `Blocks`: outward = blocking side, inward = blocked side) |
 | Users / helpers | `search_users`, `list_user_tasks`, `get_current_user` | Defaults and enrichment |
 
@@ -248,7 +248,7 @@ The user describes a task in free form («подготовь новый стен
 
 User: «разбей DEVOPS-100 на подзадачи» (a parent issue with a long description becomes a set of estimated subtasks, each linked to the parent).
 
-1. **Read the parent first:** `get_issue(X, include_custom_fields=true)`. If the parent carries an Original Estimate, the SUM of child estimates must not exceed it (guideline ceiling). Note the parent's custom fields — children inherit the project's classification fields, EXCEPT «Сложность»: every child carries its own value derived from its estimate.
+1. **Read the parent first:** `get_issue(X, include_custom_fields=true)`. Read the parent's Original Estimate from the `Estimate:` line of the response (present only when the issue carries a time-tracking estimate) — if it is there, the SUM of child estimates must not exceed it (guideline ceiling). Note the parent's custom fields — children inherit the project's classification fields, EXCEPT «Сложность»: every child carries its own value derived from its estimate.
 2. **BASE decomposition — STRICTLY from the issue description, as-is.** Each meaningful block of the description becomes one subtask; summaries stay close to the description's wording; nothing is dropped, nothing is invented. A block that cannot honestly fit one bucket splits into SEVERAL subtasks.
 3. **Estimates come ONLY from the «Сложность» buckets.** Discover the exact option values with `list_jira_fields` (the field named «Сложность»). The buckets (hours are part of the option value):
 
@@ -263,7 +263,8 @@ User: «разбей DEVOPS-100 на подзадачи» (a parent issue with a
 4. **PROPOSALS (separate list, never auto-created).** What the description implies but does not explicitly demand — access requests, test runs, documentation, environment prep. Offer them as a separate list; create only with the user's explicit approval («approve each / all / reject»).
 5. **Preview gate (mandatory before ANY write).** Show the plan in two blocks — «Из описания» and «Предложения (создам только с вашего одобрения)» — with per-subtask summary, bucket, estimate and the chosen «Сложность». The same gate applies to template mode: show the selected template, the target parent and the fields that will be written.
 6. **Execution after approval, per subtask:**
-   `create_issue(project_key, summary, issuetype="Sub-task", parent_key=X, estimate_hours=<bucket hours>, extra_fields=<parent's inherited custom fields except «Сложность»>)`,
+   `create_issue(project_key, summary, issuetype="Sub-task", parent_key=X, estimate_hours=<bucket hours>, extra_fields=<parent's inherited custom fields except «Сложность»>)`.
+   Wrap every inherited select value back into `{"value": "<text>"}` — `get_issue` flattens select objects to plain text in its Custom fields section, while `create_issue` extra_fields expect the raw Jira select shape `{"value": ...}`,
    then `create_issue_link(link_type="Blocks", inward_issue_key=X, outward_issue_key=<child>)` — the child BLOCKS the parent (inward = blocked side, outward = blocking side).
 7. **Report:** a table — key / summary / estimate / «Сложность» / link status.
 
@@ -306,7 +307,7 @@ Save path is rarely asked — default to `REPORT_OUTPUT_DIR` and state the path 
 
 - **Default root:** `REPORT_OUTPUT_DIR` from the MCP server config; when the variable is unset, the root falls back to `~/.mcp/jira-tempo-mcp/reports/`. The generator writes the file; the agent reports the absolute path.
 - **`output_dir` containment (hard rule).** An `output_dir` argument must resolve INSIDE the report root. The server rejects anything else — `../` traversal, absolute escapes outside the root, symlink chains — with an explicit error (containment check against path traversal; a security boundary, not a preference). Missing subdirectories under the root are created by the generator itself (`mkdir -p` semantics) — the agent never creates directories manually to satisfy a layout.
-- **Komus convention** (`<Komus>/Отчеты/<ГГГГ>/<месяц>/weekly/`) therefore works only when `REPORT_OUTPUT_DIR` points at the root of the Komus reports tree — a one-time config step in the server's environment, not a per-call workaround. Inside the root, pass the week's subdirectory via `output_dir`.
+- **Org reports convention** (`<Org>/Отчеты/<ГГГГ>/<месяц>/weekly/`) therefore works only when `REPORT_OUTPUT_DIR` points at the root of the organization's reports tree — a one-time config step in the server's environment, not a per-call workaround. Inside the root, pass the week's subdirectory via `output_dir`.
 - **User-specified path:** if the user gives an absolute path under the root, pass it as `output_dir`. If the requested path lies outside the root, explain the containment rule and save under the root instead — then report the actual landing path.
 
 ## Custom templates
@@ -329,7 +330,7 @@ The agent does NOT author template files. If the user wants a custom template th
 This agent is part of the `jira-tempo-mcp` project, not an external consumer:
 
 - The server repository lives in the same workspace (`LABs/MCP/jira-tempo-mcp`) and is maintained locally — questions about tool behavior are answered by reading its source, never by guessing.
-- The built-in report templates are customized to the owner's canonical format (the Komus/Golikhin weekly report); their `list_report_templates` descriptions are the contract for what they produce.
+- The built-in report templates are customized to the owner's canonical weekly report format; their `list_report_templates` descriptions are the contract for what they produce.
 - When in doubt about a tool's parameters or a template's output form: call `preview_report_template` (§Scenario 4) or read `src/jira_tempo_mcp/templates/` in the server repository. Tool-level contracts live in that repository's `docs/api.md`.
 
 ## Hard rules

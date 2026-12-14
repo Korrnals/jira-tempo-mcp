@@ -52,7 +52,7 @@ JIRA_PAT (Jira Personal Access Token (PAT)) не найден в окружен�
 
 | Переменная | Обяз. | По умолч. | Описание |
 | --- | --- | --- | --- |
-| `REPORT_OUTPUT_DIR` | нет | `~/.mcp/jira-tempo-mcp/reports/` | Корень разрешённого дерева отчётов. Штатная конвенция развёртывания (Komus): указывает на **корень дерева отчётов** (напр. `~/WORK/Komus/Отчеты`) — вызовы отчётов передают `output_dir` как `<корень>/<год>/<месяц>/weekly/`; вложенные подкаталоги создаются молчаливо. Если переменная не задана, fallback-корень — `~/.mcp/jira-tempo-mcp/reports/`. `output_dir`, разрешающийся вне корня, отклоняется (containment-проверка). |
+| `REPORT_OUTPUT_DIR` | нет | `~/.mcp/jira-tempo-mcp/reports/` | Корень разрешённого дерева отчётов. Штатная конвенция развёртывания (Org): указывает на **корень дерева отчётов** (напр. `~/WORK/Org/Отчеты`) — вызовы отчётов передают `output_dir` как `<корень>/<год>/<месяц>/weekly/`; вложенные подкаталоги создаются молчаливо. Если переменная не задана, fallback-корень — `~/.mcp/jira-tempo-mcp/reports/`. `output_dir`, разрешающийся вне корня, отклоняется (containment-проверка). |
 | `REPORT_AUTHOR_NAME` | нет | `JIRA_USER` | Имя автора в заголовке отчёта |
 | `REPORT_SECTION_MAP` | нет | пусто | JSON-словарь: ключ задачи → заголовок секции |
 | `REPORT_SECTION_MAP_FILE` | нет | пусто | Путь к JSON-файлу с маппингом секций |
@@ -78,7 +78,7 @@ JIRA_PAT (Jira Personal Access Token (PAT)) не найден в окружен�
 бы он ни лежал в дереве. Если переменная не задана, fallback-корень —
 `~/.mcp/jira-tempo-mcp/reports/`.
 
-Это работает в связке с [конвенцией Komus](#дерево-отчётов-komus-штатное-развёртывание):
+Это работает в связке с [конвенцией Org](#дерево-отчётов-org-штатное-развёртывание):
 файлы, сохранённые как
 `<корень>/<год>/<месяц>/weekly/<префикс>_<monday>_<friday>.<ext>`,
 находятся автоматически, поэтому `report_gaps` отвечает на вопрос «за какие
@@ -228,14 +228,14 @@ REPORT_NON_ISSUE_SECTIONS='["Совещания команды", "Jira triage"]'
 REPORT_FILENAME_PREFIX=your-username
 ```
 
-### Дерево отчётов Komus (штатное развёртывание)
+### Дерево отчётов Org (штатное развёртывание)
 
 Укажите `REPORT_OUTPUT_DIR` на корень дерева отчётов; вызов генератора
 передаёт подкаталог недели внутри этого корня:
 
 ```bash
 # .env.local / process env
-REPORT_OUTPUT_DIR=/home/your-username/WORK/Komus/Отчеты
+REPORT_OUTPUT_DIR=/home/your-username/WORK/Org/Отчеты
 ```
 
 ```json
@@ -243,7 +243,7 @@ REPORT_OUTPUT_DIR=/home/your-username/WORK/Komus/Отчеты
   "name": "generate_weekly_report",
   "arguments": {
     "target_date": "2026-10-30",
-    "output_dir": "/home/your-username/WORK/Komus/Отчеты/2026/октябрь/weekly"
+    "output_dir": "/home/your-username/WORK/Org/Отчеты/2026/октябрь/weekly"
   }
 }
 ```

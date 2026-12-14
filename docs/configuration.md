@@ -28,7 +28,7 @@ startup through `config.py` (pydantic-validated, secrets masked in repr).
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `REPORT_OUTPUT_DIR` | no | `~/.mcp/jira-tempo-mcp/reports/` | Root of the allowed report tree. Standard deployment convention (Komus): point it at the **root of the reports tree** (e.g. `~/WORK/Komus/Отчеты`) — report calls then pass `output_dir` as `<root>/<year>/<month>/weekly/`; nested subdirectories are created silently. When unset, the fallback root is `~/.mcp/jira-tempo-mcp/reports/`. An `output_dir` that resolves outside the root is rejected (containment check). |
+| `REPORT_OUTPUT_DIR` | no | `~/.mcp/jira-tempo-mcp/reports/` | Root of the allowed report tree. Standard deployment convention (Org): point it at the **root of the reports tree** (e.g. `~/WORK/Org/Отчеты`) — report calls then pass `output_dir` as `<root>/<year>/<month>/weekly/`; nested subdirectories are created silently. When unset, the fallback root is `~/.mcp/jira-tempo-mcp/reports/`. An `output_dir` that resolves outside the root is rejected (containment check). |
 | `REPORT_AUTHOR_NAME` | no | `JIRA_USER` | Author display name in the report header |
 | `REPORT_SECTION_MAP` | no | empty | JSON dict mapping issue keys to section titles |
 | `REPORT_SECTION_MAP_FILE` | no | empty | Path to a JSON file with the section mapping |
@@ -54,7 +54,7 @@ have worklogs but no saved report file. It scans the **root of
 When the variable is unset, the fallback root is
 `~/.mcp/jira-tempo-mcp/reports/`.
 
-This pairs with the [Komus convention](#komus-reports-tree-standard-deployment):
+This pairs with the [org reports convention](#reports-tree-standard-deployment):
 report files saved as
 `<root>/<year>/<month>/weekly/<prefix>_<monday>_<friday>.<ext>` are found
 automatically, so `report_gaps` answers "which weeks still need a report"
@@ -205,14 +205,14 @@ REPORT_NON_ISSUE_SECTIONS='["Team meetings", "Jira triage"]'
 REPORT_FILENAME_PREFIX=your-username
 ```
 
-### Komus reports tree (standard deployment)
+### Reports tree (standard deployment)
 
 Point `REPORT_OUTPUT_DIR` at the root of the reports tree; the generator
 call passes the week's subdirectory inside that root:
 
 ```bash
 # .env.local / process env
-REPORT_OUTPUT_DIR=/home/your-username/WORK/Komus/Отчеты
+REPORT_OUTPUT_DIR=/home/your-username/WORK/Org/Отчеты
 ```
 
 ```json
@@ -220,7 +220,7 @@ REPORT_OUTPUT_DIR=/home/your-username/WORK/Komus/Отчеты
   "name": "generate_weekly_report",
   "arguments": {
     "target_date": "2026-10-30",
-    "output_dir": "/home/your-username/WORK/Komus/Отчеты/2026/октябрь/weekly"
+    "output_dir": "/home/your-username/WORK/Org/Отчеты/2026/октябрь/weekly"
   }
 }
 ```
