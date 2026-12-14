@@ -34,10 +34,13 @@ def validate_estimate_hours(value: Any) -> float:
 
     Contract: a real number (``bool`` rejected explicitly — it subclasses
     ``int``), convertible to ``float`` without overflow, finite, strictly
-    positive and at least one minute (``hours * 60 >= 1``). Returns the
-    value as ``float``. Raises ``ValueError`` otherwise — the caller decides
-    how to surface it (the MCP server wraps it into ``Invalid input: …``,
-    the client into ``JiraTempoError``).
+    positive, at least one minute (``hours * 60 >= 1``) and at most one
+    million hours (sanitary upper bound — no real estimate is larger, and
+    the bound keeps ``hours * 60`` from overflowing to ``inf`` for huge
+    finite inputs like ``1e308``). Returns the value as ``float``. Raises
+    ``ValueError`` otherwise — the caller decides how to surface it (the
+    MCP server wraps it into ``Invalid input: …``, the client into
+    ``JiraTempoError``).
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("estimate_hours must be a positive number of hours.")
@@ -47,6 +50,8 @@ def validate_estimate_hours(value: Any) -> float:
         raise ValueError("estimate_hours is too large.") from exc
     if not math.isfinite(hours) or hours <= 0:
         raise ValueError("estimate_hours must be a positive, finite number of hours.")
+    if hours > 1_000_000:
+        raise ValueError("estimate_hours is too large (maximum is 1000000 hours).")
     if hours * 60 < 1:
         raise ValueError("estimate_hours: the minimum estimate is 1 minute.")
     return hours

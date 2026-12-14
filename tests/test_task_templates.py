@@ -166,7 +166,19 @@ class TestTaskTemplateNewFields:
         assert tpl.tasks[0].estimate_hours == 8
 
     @pytest.mark.parametrize(
-        "bad", [0, -4, "8", True, [8], {"h": 8}, float("nan"), float("inf")]
+        "bad",
+        [
+            0,
+            -4,
+            "8",
+            True,
+            [8],
+            {"h": 8},
+            float("nan"),
+            float("inf"),
+            0.001,  # sub-minute: the shared validator's 1-minute floor rejects it
+            10**400,  # int -> float overflow -> ValueError("too large"), no crash
+        ],
     )
     def test_child_estimate_hours_invalid_rejected(self, bad: object) -> None:
         with pytest.raises(ValueError, match="estimate_hours"):

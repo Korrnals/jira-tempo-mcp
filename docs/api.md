@@ -353,7 +353,7 @@ and raw custom-field values. Maps to `POST /rest/api/2/issue`.
 | `description` | string | no | Issue description. Defaults to empty. |
 | `issuetype` | string | no | Issue type name (e.g. `Task`, `Sub-task`). Defaults to `Task`. |
 | `parent_key` | string | no | Parent issue key (e.g. `DEVOPS-100`) for subtasks or epic links. When set, the `parent` field is included in the create payload. |
-| `estimate_hours` | number | no | Positive time estimate in hours for the issue's `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Rejected client-side unless it is a real number (no bools), finite, > 0 and at least one minute (`hours × 60 ≥ 1`). |
+| `estimate_hours` | number | no | Positive time estimate in hours for the issue's `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Rejected client-side unless it is a real number (no bools), finite, > 0, at least one minute (`hours × 60 ≥ 1`) and at most 1,000,000 hours. |
 | `extra_fields` | object | no | Raw custom-fields merged into the payload `fields` last (last-wins over the base keys). Keys are Jira field ids matching `^[a-zA-Z][a-zA-Z0-9_.]*$` (e.g. `customfield_10100`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). The identity keys `project` / `issuetype` / `parent` are rejected — use the dedicated parameters (content keys such as `summary` stay overridable). Discover ids with [`list_jira_fields`](#-list_jira_fields). |
 
 **Example call:**

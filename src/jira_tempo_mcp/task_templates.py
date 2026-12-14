@@ -22,7 +22,6 @@ passthrough: they are validated for wire shape (same contract as the client
 from __future__ import annotations
 
 import logging
-import math
 from datetime import date
 from importlib import resources
 from pathlib import Path
@@ -34,7 +33,7 @@ from jinja2.exceptions import SecurityError as JinjaSecurityError
 from jinja2.sandbox import SandboxedEnvironment
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .utils import validate_extra_fields
+from .utils import validate_estimate_hours, validate_extra_fields
 
 logger = logging.getLogger(__name__)
 
@@ -84,21 +83,18 @@ class RenderedTemplate(NamedTuple):
 
 
 def _validate_estimate_hours_value(value: Any) -> float | None:
-    """Shared ``estimate_hours`` validation for parent/child template entries.
+    """``estimate_hours`` validation for parent/child template entries.
 
-    ``None`` passes through (no estimate). Otherwise the value must be a real
-    number (``bool`` rejected explicitly), finite and strictly positive —
-    the server converts it to ``timetracking.originalEstimate`` verbatim.
+    ``None`` passes through (no estimate). Otherwise delegates to
+    :func:`jira_tempo_mcp.utils.validate_estimate_hours` — the ONE shared
+    validator (real number, no ``bool``, finite, strictly positive, at
+    least one minute, upper bound) used by the client and the server too;
+    the server converts the result to ``timetracking.originalEstimate``.
     Raises ``ValueError`` (pydantic-friendly) otherwise.
     """
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("estimate_hours must be a positive number of hours.")
-    hours = float(value)
-    if not math.isfinite(hours) or hours <= 0:
-        raise ValueError("estimate_hours must be a positive, finite number of hours.")
-    return hours
+    return validate_estimate_hours(value)
 
 
 class TaskTemplateChild(BaseModel):

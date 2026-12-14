@@ -108,10 +108,12 @@ class TestValidateEstimateHours:
         assert validate_estimate_hours(1.5) == 1.5
 
     def test_one_minute_floor_passes(self) -> None:
-        # hours * 60 >= 1 — anything at/above one minute passes. (Exactly 1/60
-        # rounds to 0.999...9 * 60 < 1 in binary float, so the floor is
-        # effectively "one minute or a hair more" — documented behaviour.)
-        assert validate_estimate_hours(0.017) > 0
+        # hours * 60 >= 1 — the floor cuts strictly below 1/60. Exactly 1/60
+        # passes: (1/60) * 60 == 1.0 in IEEE-754 double, so the boundary value
+        # itself is accepted (documented behaviour).
+        assert validate_estimate_hours(1 / 60) == 1 / 60
+        # Just above the floor: 0.017h clears it and formats as one minute.
+        assert format_estimate_hours(validate_estimate_hours(0.017)) == "1m"
 
     def test_int_returns_float(self) -> None:
         result = validate_estimate_hours(8)
@@ -134,6 +136,12 @@ class TestValidateEstimateHours:
         # B5: a huge int overflows float conversion -> ValueError, not OverflowError.
         with pytest.raises(ValueError, match="too large"):
             validate_estimate_hours(10**400)
+
+    def test_huge_finite_float_rejected_by_upper_bound(self) -> None:
+        # Wave-2: 1e308 is finite, but hours * 60 would overflow to inf —
+        # the 1,000,000-hour upper bound rejects it first (no inf leak).
+        with pytest.raises(ValueError, match="too large"):
+            validate_estimate_hours(1e308)
 
 
 # --- format_estimate_hours (moved from client, no validation) ------------------

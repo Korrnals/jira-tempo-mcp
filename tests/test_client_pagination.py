@@ -526,6 +526,7 @@ async def test_create_issue_estimate_fractional_hours_as_minutes() -> None:
         float("inf"),
         10**400,  # B5: int -> float overflow -> ValueError("too large"), no crash
         0.001,  # B5: sub-minute estimate -> the 1-minute floor rejects it
+        1e308,  # wave-2: finite but above the 1,000,000-hour bound -> "too large"
     ],
 )
 async def test_create_issue_estimate_invalid_raises_no_http(bad: Any) -> None:
