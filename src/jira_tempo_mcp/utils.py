@@ -14,6 +14,7 @@ import pytz
 
 _UNITS: dict[str, int] = {"w": 5 * 8 * 3600, "d": 8 * 3600, "h": 3600, "m": 60}
 _DURATION_RE = re.compile(r"(\d+)\s*([wdhm])")
+_DURATION_FULL_RE = re.compile(r"(?:\d+\s*[wdhm]\s*)+")
 
 # Custom-fields payload validation (shared by client.extra_fields and the
 # task-template ``fields`` blocks — same wire contract, one validator).
@@ -164,23 +165,31 @@ def parse_duration_to_seconds(time_spent: str) -> int:
 
     Constraints:
 
-    - Only **integers** are parsed. ``1.5h`` is *not* accepted (the regex
-      matches ``\\d+`` before each unit, so ``1.5`` parses as ``1`` and ``.5``
-      is left unmatched, yielding ``3600`` — pass integers only).
+    - Only **integers** are parsed: the whole string must be covered by
+      integer+unit tokens. ``0.5h`` / ``1.5h`` / ``.5h`` raise a loud
+      ``ValueError`` (fractional hours are not representable here — pass
+      ``30m`` instead). No silent partial matches.
     - No negative durations.
     - Case-insensitive.
     - A string with no valid token (e.g. ``"foo"``) raises ``ValueError``.
 
-    Raises ValueError if the string contains no valid duration tokens.
+    Raises ValueError if the string contains no valid duration tokens, or
+    contains anything outside integer+unit tokens.
     """
-    total = 0
-    matched = False
-    for match in _DURATION_RE.finditer(time_spent.lower().strip()):
-        matched = True
-        value, unit = int(match.group(1)), match.group(2)
-        total += value * _UNITS[unit]
-    if not matched:
+    normalized = time_spent.lower().strip()
+    if not normalized:
         raise ValueError(f"Could not parse duration: {time_spent!r}")
+    # Full-coverage check FIRST: finditer alone would silently rescan past
+    # unmatched text — "0.5h" matched only "5h" and yielded 5 HOURS instead
+    # of a loud error (0.5h = 30m is not representable, integers only).
+    if not _DURATION_FULL_RE.match(normalized):
+        raise ValueError(
+            f"Could not parse duration: {time_spent!r} — expected whitespace-"
+            "separated integer tokens like '1h 30m', '2w', '45m' (no decimals)."
+        )
+    total = 0
+    for match in _DURATION_RE.finditer(normalized):
+        total += int(match.group(1)) * _UNITS[match.group(2)]
     return total
 
 

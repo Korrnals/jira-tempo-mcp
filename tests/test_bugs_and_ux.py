@@ -191,6 +191,24 @@ class TestBug2CreateWorklogAttributes:
         assert "attributes" in result
 
 
+class TestSingleWorklogZeroDuration:
+    """Security wave-7: the single create_worklog path gets the same
+    seconds > 0 guard the batch path already has — "0h" would otherwise
+    create an empty worklog entry on the write path."""
+
+    async def test_zero_duration_rejected_before_http(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.find_worker_key.return_value = "jdoe"
+        with pytest.raises(ValueError, match="must be positive"):
+            await _handle_create_worklog(
+                {"issue_key": "DEVOPS-100", "time_spent": "0h"},
+                config,
+                cast(JiraTempoClient, mock_client),
+            )
+        mock_client.create_worklog.assert_not_called()
+
+
 # --- BUG-5: team report filename includes users hash ---
 
 

@@ -1280,6 +1280,12 @@ async def _handle_create_worklog(
     issue_key = _validate_issue_key(arguments["issue_key"])
     time_spent = arguments["time_spent"]
     seconds = parse_duration_to_seconds(time_spent)
+    if seconds <= 0:
+        # Same guard as the batch path (worklog_batch): a zero/negative
+        # duration would create an empty worklog entry on the write path.
+        raise ValueError(
+            f"time_spent {time_spent!r} parses to {seconds}s — must be positive."
+        )
     date_started = arguments.get("date_started") or iso_now(config.timezone)
     # Bug 1: Tempo API expects YYYY-MM-DD, not full ISO datetime.
     # Tolerant parse: handles "+0300" (no colon), trailing Z, and microseconds —
@@ -1862,10 +1868,10 @@ async def _handle_create_issue_from_template(
         else:
             lines.append(f"  + {child_key} (created)")
         if link_error is not None:
-            lines.append(f"  ! link failed: {link_error}")
+            lines.append(f"  ! link failed: {_single_line(link_error)}")
     if failed:
         for child_summary, reason in failed.items():
-            lines.append(f"  x {_single_line(child_summary)} (failed: {reason})")
+            lines.append(f"  x {_single_line(child_summary)} (failed: {_single_line(reason)})")
         lines.append(
             "Creation stopped at the first failure — earlier children were "
             "created and are NOT rolled back."

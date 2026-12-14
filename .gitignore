@@ -69,3 +69,4 @@ reports
 
 # Manual integration smoke test (writes .env with live PAT, dev-only)
 test_all_tools.py
+wt/

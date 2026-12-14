@@ -46,6 +46,17 @@ class TestParseDuration:
     def test_whitespace_tolerant(self) -> None:
         assert parse_duration_to_seconds("  2h   30m  ") == 9000
 
+    def test_fractional_hours_are_loud_errors(self) -> None:
+        """Security wave-7: "0.5h" used to silently parse as "5h" (5 HOURS)
+        because finditer rescan skipped the unmatched ".5". Fractional hours
+        must be a loud error, never a silent 10x timesheet corruption."""
+        for bad in ("0.5h", "1.5h", ".5h", "1.5h 30m"):
+            with pytest.raises(ValueError, match="no decimals"):
+                parse_duration_to_seconds(bad)
+
+    def test_zero_duration_is_zero(self) -> None:
+        assert parse_duration_to_seconds("0h") == 0
+
     def test_empty_string_raises(self) -> None:
         with pytest.raises(ValueError, match="Could not parse duration"):
             parse_duration_to_seconds("")
