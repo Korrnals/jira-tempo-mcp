@@ -368,9 +368,7 @@ class _UniqueKeyLoader(yaml.SafeLoader):
         for key_node, _ in node.value:
             key: Hashable = self.construct_object(key_node, deep=deep)
             if key in keys:
-                raise yaml.MarkedYAMLError(
-                    f"duplicate mapping key {key!r}", key_node.start_mark
-                )
+                raise yaml.MarkedYAMLError(f"duplicate mapping key {key!r}", key_node.start_mark)
             keys.append(key)
         return super().construct_mapping(node, deep=deep)
 

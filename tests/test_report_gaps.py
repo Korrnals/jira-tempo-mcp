@@ -201,14 +201,10 @@ class TestHandleReportGaps:
         )
 
         assert "Report gaps for testuser" in result
-        week1_line = next(
-            line for line in result.splitlines() if week1_monday.isoformat() in line
-        )
+        week1_line = next(line for line in result.splitlines() if week1_monday.isoformat() in line)
         assert "covered" in week1_line
         assert "10h tracked" in week1_line  # 8h Mon + 2h Sun (Mon–Sun data window)
-        week2_line = next(
-            line for line in result.splitlines() if week2_monday.isoformat() in line
-        )
+        week2_line = next(line for line in result.splitlines() if week2_monday.isoformat() in line)
         assert "MISSING" in week2_line
         assert "Summary:" in result
         # Strictly read-only: no mutating client surface touched.

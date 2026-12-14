@@ -75,9 +75,7 @@ class TestWeekStatusText:
 
     def test_norm_parameter_changes_the_check(self) -> None:
         worklogs = [_wl(15, 25 * 3600)]  # Mon 25h (also overtime)
-        text = week_status_text(
-            worklogs, target=TARGET_DATE, username="u", expected_hours=20
-        )
+        text = week_status_text(worklogs, target=TARGET_DATE, username="u", expected_hours=20)
         assert "Norm: 20h (expected_hours)" in text
         assert "Norm check: 25h of 20h — 5h over norm" in text
         assert "- Mon 15.06: 25h [overtime >8h]" in text
@@ -90,7 +88,10 @@ class TestWeekStatusText:
     def test_empty_week(self) -> None:
         text = week_status_text([], target=TARGET_DATE, username="u")
         assert text.count("no entries") == 7
-        assert "Days without entries (render window): Mon 15.06, Tue 16.06, Wed 17.06, Thu 18.06, Fri 19.06" in text
+        assert (
+            "Days without entries (render window): Mon 15.06, Tue 16.06, Wed 17.06, Thu 18.06, Fri 19.06"
+            in text
+        )
         assert "Norm check: 0h of 40h — 40h remaining" in text
 
     def test_out_of_window_worklogs_ignored(self) -> None:

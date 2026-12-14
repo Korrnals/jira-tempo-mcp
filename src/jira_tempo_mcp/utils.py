@@ -125,7 +125,7 @@ def validate_extra_fields(extra_fields: dict[str, Any]) -> dict[str, Any]:
         elif not _is_scalar(value):
             raise ValueError(
                 f"extra_fields[{key!r}] must be a scalar or a flat dict of "
-                f"scalars (e.g. {{\"value\": ...}}); got {type(value).__name__}."
+                f'scalars (e.g. {{"value": ...}}); got {type(value).__name__}.'
             )
     return extra_fields
 
@@ -239,3 +239,24 @@ def iso_now(timezone: str) -> str:
     """Return current ISO 8601 datetime string with timezone offset."""
     tz = pytz.timezone(timezone)
     return datetime.now(tz).isoformat(timespec="seconds")
+
+
+def extract_issue_key(worklog: dict[str, Any]) -> str:
+    """Issue key from a raw Tempo worklog dict: ``issueKey`` first, then
+    ``issue.key`` (nested dict), ``"?"`` when both are absent.
+
+    Single source of the fallback chain shared by the ``list_worklogs`` row
+    rendering and the aggregates — the two surfaces must always agree.
+    """
+    key = worklog.get("issueKey")
+    if key:
+        return str(key)
+    issue = worklog.get("issue")
+    return str(issue.get("key", "?")) if isinstance(issue, dict) else "?"
+
+
+def extract_started(worklog: dict[str, Any]) -> str:
+    """Started timestamp from a raw Tempo worklog dict: ``started`` first,
+    ``startDate`` as the fallback, ``""`` when both are absent. Same
+    single-source contract as :func:`extract_issue_key`."""
+    return str(worklog.get("started") or worklog.get("startDate") or "")

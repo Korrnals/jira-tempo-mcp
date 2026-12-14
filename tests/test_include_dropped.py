@@ -48,7 +48,9 @@ def _make_config(**overrides: Any) -> Config:
     return Config(**defaults)
 
 
-def _wl(key: str | None, seconds: int, day: int, comment: str = "", author: str = "wk-a") -> dict[str, Any]:
+def _wl(
+    key: str | None, seconds: int, day: int, comment: str = "", author: str = "wk-a"
+) -> dict[str, Any]:
     wl: dict[str, Any] = {
         "issueKey": key,
         "timeSpentSeconds": seconds,

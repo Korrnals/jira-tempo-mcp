@@ -97,7 +97,9 @@ class TestCollectSettingsPriority:
     def test_env_beats_existing_file(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("JIRA_USER", "env-user")
         options = _non_interactive(jira_base_url="https://b.example.com", jira_pat="p")
-        settings, _ = collect_settings(options, {"JIRA_USER": "file-user"}, NonInteractivePrompter())
+        settings, _ = collect_settings(
+            options, {"JIRA_USER": "file-user"}, NonInteractivePrompter()
+        )
         assert settings["JIRA_USER"] == "env-user"
 
     def test_existing_env_local_used_without_flag_or_env(self) -> None:
@@ -114,18 +116,14 @@ class TestCollectSettingsPriority:
         assert missing == []
 
     def test_non_interactive_missing_required_listed(self) -> None:
-        settings, missing = collect_settings(
-            _non_interactive(), {}, NonInteractivePrompter()
-        )
+        settings, missing = collect_settings(_non_interactive(), {}, NonInteractivePrompter())
         assert missing == ["JIRA_BASE_URL", "JIRA_USER", "JIRA_PAT"]
         assert settings["JIRA_TIMEZONE"] == "Europe/Moscow"
         assert settings["LOG_LEVEL"] == "INFO"
 
     def test_optional_defaults_applied(self) -> None:
         settings, _ = collect_settings(
-            _non_interactive(
-                jira_base_url="https://b.example.com", jira_user="u", jira_pat="p"
-            ),
+            _non_interactive(jira_base_url="https://b.example.com", jira_user="u", jira_pat="p"),
             {},
             NonInteractivePrompter(),
         )
@@ -188,9 +186,7 @@ class TestWriteEnvLocal:
     def test_foreign_keys_preserved_and_managed_overwritten(self, tmp_path: Path) -> None:
         path = tmp_path / ".env.local"
         path.write_text(
-            "GITHUB_TOKEN=foreign-secret\n"
-            "JIRA_USER=old-user\n"
-            "JIRA_PAT=old-pat\n",
+            "GITHUB_TOKEN=foreign-secret\nJIRA_USER=old-user\nJIRA_PAT=old-pat\n",
             encoding="utf-8",
         )
         added, updated = write_env_local(
@@ -263,9 +259,7 @@ class TestRegisterVscodeEntry:
 
     def test_skip_vscode_flag_skips(self, fake_home: Path) -> None:  # noqa: ARG002
         _vscode_dir(fake_home).mkdir(parents=True)
-        assert register_vscode_entry(
-            env_local_path(), skip_vscode=True
-        ) is True
+        assert register_vscode_entry(env_local_path(), skip_vscode=True) is True
         assert not mcp_config_path().exists()
 
     def test_corrupt_mcp_json_refused(self, fake_home: Path) -> None:
@@ -293,9 +287,19 @@ class TestRegisterVscodeEntryCarrierSkip:
     (~/.vscode/agent-plugins/*/*/plugins/jira-tempo-mcp/ with a version
     subdir) ships its own MCP wiring — no user-level record is written."""
 
-    def _make_carrier(self, fake_home: Path, owner: str = "korrnals", repo: str = "community") -> None:
-        (fake_home / ".vscode" / "agent-plugins" / owner / repo
-         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+    def _make_carrier(
+        self, fake_home: Path, owner: str = "korrnals", repo: str = "community"
+    ) -> None:
+        (
+            fake_home
+            / ".vscode"
+            / "agent-plugins"
+            / owner
+            / repo
+            / "plugins"
+            / "jira-tempo-mcp"
+            / "0.8.2"
+        ).mkdir(parents=True)
 
     def test_carrier_skips_user_record(
         self, fake_home: Path, capsys: pytest.CaptureFixture[str]
@@ -311,14 +315,15 @@ class TestRegisterVscodeEntryCarrierSkip:
     def test_carrier_dir_without_version_still_registers(self, fake_home: Path) -> None:
         # Boundary: carrier directory exists but holds no version subdirectory
         # — not a live carrier, registration proceeds as before.
-        (fake_home / ".vscode" / "agent-plugins" / "o" / "r"
-         / "plugins" / "jira-tempo-mcp").mkdir(parents=True)
+        (fake_home / ".vscode" / "agent-plugins" / "o" / "r" / "plugins" / "jira-tempo-mcp").mkdir(
+            parents=True
+        )
 
         assert register_vscode_entry(_vscode_dir(fake_home) / ".env.local") is True
 
-        assert "jira-tempo" in json.loads(
-            mcp_config_path().read_text(encoding="utf-8")
-        )["mcpServers"]
+        assert (
+            "jira-tempo" in json.loads(mcp_config_path().read_text(encoding="utf-8"))["mcpServers"]
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -430,9 +435,7 @@ class TestInstallWheelFlow:
     def test_specialist_failure_does_not_fail_install(
         self, monkeypatch: pytest.MonkeyPatch, fake_home: Path
     ) -> None:
-        monkeypatch.setattr(
-            "jira_tempo_mcp.specialist.run_specialist", lambda _argv: 1
-        )
+        monkeypatch.setattr("jira_tempo_mcp.specialist.run_specialist", lambda _argv: 1)
         monkeypatch.setattr(installer, "check_connectivity", lambda _s: None)
         _vscode_dir(fake_home).mkdir(parents=True)
         rc = install_wheel(
@@ -486,9 +489,7 @@ class TestUninstallWheelFlow:
             encoding="utf-8",
         )
         (vsc / ".env.local").write_text(
-            "JIRA_BASE_URL=https://b.example.com\n"
-            "JIRA_PAT=secret\n"
-            "GITHUB_TOKEN=foreign\n",
+            "JIRA_BASE_URL=https://b.example.com\nJIRA_PAT=secret\nGITHUB_TOKEN=foreign\n",
             encoding="utf-8",
         )
         return vsc
@@ -528,9 +529,7 @@ class TestUninstallWheelFlow:
         self, monkeypatch: pytest.MonkeyPatch, fake_home: Path
     ) -> None:
         vsc = self._seed(fake_home)
-        monkeypatch.setattr(
-            "jira_tempo_mcp.specialist.run_specialist", lambda _argv: 0
-        )
+        monkeypatch.setattr("jira_tempo_mcp.specialist.run_specialist", lambda _argv: 0)
         prompter = FakePrompter(confirms=[False])
 
         # Drive the flow with a scripted confirm via the interactive prompter path.
@@ -547,9 +546,7 @@ class TestUninstallWheelFlow:
         vsc = _vscode_dir(fake_home)
         vsc.mkdir(parents=True)
         (vsc / ".env.local").write_text("JIRA_PAT=only-key\n", encoding="utf-8")
-        monkeypatch.setattr(
-            "jira_tempo_mcp.specialist.run_specialist", lambda _argv: 0
-        )
+        monkeypatch.setattr("jira_tempo_mcp.specialist.run_specialist", lambda _argv: 0)
         rc = uninstall_wheel(["--non-interactive"])
         assert rc == 0
         assert not (vsc / ".env.local").exists()
@@ -572,9 +569,9 @@ class TestRemoveVscodeEntry:
         copilot.mkdir(parents=True)
         (copilot / "mcp-config.json").write_text('{"mcpServers": {}}', encoding="utf-8")
         assert remove_vscode_entry() is True
-        assert json.loads(
-            (copilot / "mcp-config.json").read_text(encoding="utf-8")
-        ) == {"mcpServers": {}}
+        assert json.loads((copilot / "mcp-config.json").read_text(encoding="utf-8")) == {
+            "mcpServers": {}
+        }
 
     def test_removes_only_jira_tempo_from_contour(self, fake_home: Path) -> None:
         copilot = fake_home / ".copilot"
@@ -582,8 +579,7 @@ class TestRemoveVscodeEntry:
         mcp = copilot / "mcp-config.json"
         mcp.write_text(
             json.dumps(
-                {"mcpServers": {"github": {"command": "gh"},
-                                 "jira-tempo": {"command": "python"}}}
+                {"mcpServers": {"github": {"command": "gh"}, "jira-tempo": {"command": "python"}}}
             ),
             encoding="utf-8",
         )
@@ -598,8 +594,9 @@ class TestRemoveVscodeEntry:
         vsc.mkdir(parents=True)
         mcp = vsc / "mcp.json"
         mcp.write_text(
-            json.dumps({"servers": {"github": {"command": "gh"},
-                                    "jira-tempo": {"command": "python"}}}),
+            json.dumps(
+                {"servers": {"github": {"command": "gh"}, "jira-tempo": {"command": "python"}}}
+            ),
             encoding="utf-8",
         )
         assert remove_legacy_mcp_entry() is True

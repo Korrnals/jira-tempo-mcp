@@ -24,7 +24,7 @@ def _retry_backoff_seconds(attempt: int) -> float:
 
     Sequence for attempts 0,1,2,...: 0.5, 1.0, 2.0, 4.0 — capped at 30s.
     """
-    return float(min(0.5 * (2 ** attempt), 30.0))
+    return float(min(0.5 * (2**attempt), 30.0))
 
 
 # extra_fields keys that would overwrite the create payload's identity
@@ -208,11 +208,7 @@ class JiraTempoClient:
                 ) from exc
 
             # Retry idempotent GET on HTTP 5xx before entering the error path.
-            if (
-                500 <= resp.status_code <= 599
-                and idempotent
-                and attempt < max_retries
-            ):
+            if 500 <= resp.status_code <= 599 and idempotent and attempt < max_retries:
                 delay = _retry_backoff_seconds(attempt)
                 logger.warning(
                     "HTTP %d from %s %s (attempt %d/%d) — retrying in %.2fs",
@@ -274,10 +270,7 @@ class JiraTempoClient:
                 "Tempo /workers endpoint unavailable (404) — using fallback user resolution."
             )
             return
-        if (
-            status_code == 404
-            and url.startswith(f"{self._config.tempo_api_base}/workers")
-        ):
+        if status_code == 404 and url.startswith(f"{self._config.tempo_api_base}/workers"):
             # Endpoint already cached as unavailable (or available): diagnostic only.
             logger.debug("API %s %s -> %s: %s", method, _redact(url), status_code, body)
             return
@@ -552,9 +545,7 @@ class JiraTempoClient:
             raise JiraTempoError("comment must be a non-empty string.")
 
         url = f"{self._config.jira_api_base}/issue/{issue_key}/comment"
-        data = await self._request(
-            "POST", url, self._jira_headers(), json={"body": comment}
-        )
+        data = await self._request("POST", url, self._jira_headers(), json={"body": comment})
         if not isinstance(data, dict):
             raise JiraTempoError(f"Unexpected response shape for comment on {issue_key}")
         return {
@@ -951,8 +942,7 @@ class JiraTempoClient:
                 # covered and extend the mapping if needed.
                 unmapped = [s for s in status_filter if _RU_STATUS_TO_CATEGORY.get(s) is None]
                 logger.info(
-                    "status_filter fallback to 'status IN (...)' — "
-                    "unmapped status values: %s",
+                    "status_filter fallback to 'status IN (...)' — unmapped status values: %s",
                     unmapped,
                 )
                 statuses = ", ".join(f'"{s}"' for s in status_filter)

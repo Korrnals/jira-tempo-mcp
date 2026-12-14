@@ -875,8 +875,10 @@ def register_vscode() -> bool:
     """
     carrier = _vscode_plugin_carrier()
     if carrier is not None:
-        print(f"  [i] MCP-носитель уже несётся плагином ({carrier[0]}/{carrier[1]}) — "
-              "user-запись пропущена")
+        print(
+            f"  [i] MCP-носитель уже несётся плагином ({carrier[0]}/{carrier[1]}) — "
+            "user-запись пропущена"
+        )
         return True
 
     _info("Register MCP server in VS Code (supported Copilot contour).")
@@ -920,7 +922,9 @@ def register_vscode() -> bool:
             )
             shutil.copy2(COPILOT_MCP, corrupt)
             _ok(f"Saved corrupt file as: {corrupt}")
-            _err("Refusing to modify a corrupt mcp-config.json — fix it manually or restore from backup.")
+            _err(
+                "Refusing to modify a corrupt mcp-config.json — fix it manually or restore from backup."
+            )
             return False
     if "mcpServers" not in mcp_data or not isinstance(mcp_data["mcpServers"], dict):
         mcp_data["mcpServers"] = {}
@@ -1069,7 +1073,9 @@ def print_next_steps() -> None:
     _muted("    Edit that file to update the token if it expires.")
     print()
     _info("MCP config written to ONE of:")
-    _muted(f"    • User-level:    {COPILOT_MCP} (supported Copilot contour, works across all workspaces)")
+    _muted(
+        f"    • User-level:    {COPILOT_MCP} (supported Copilot contour, works across all workspaces)"
+    )
     _muted(f"    • Workspace:     {WORKSPACE_MCP} (portable with this project)")
     _info("If you need to switch, re-run: python install.py")
     print()
@@ -1430,7 +1436,9 @@ def _remove_copilot_mcp_entry() -> bool:
         )
         shutil.copy2(COPILOT_MCP, corrupt)
         _ok(f"Saved corrupt file as: {corrupt}")
-        _err("Refusing to modify a corrupt mcp-config.json — fix it manually or restore from backup.")
+        _err(
+            "Refusing to modify a corrupt mcp-config.json — fix it manually or restore from backup."
+        )
         return False
 
     servers = mcp_data.get(_COPILOT_ROOT)
@@ -1583,7 +1591,11 @@ def uninstall() -> int:
 
     total = 5
 
-    _step(1, total, "Remove 'jira-tempo' from user MCP configs (Copilot contour + legacy) and workspace")
+    _step(
+        1,
+        total,
+        "Remove 'jira-tempo' from user MCP configs (Copilot contour + legacy) and workspace",
+    )
     if not _remove_copilot_mcp_entry():
         _warn("Copilot contour entry removal failed — continuing with remaining steps.")
     if not _remove_vscode_entry():

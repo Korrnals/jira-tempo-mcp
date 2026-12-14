@@ -164,6 +164,7 @@ generate_weekly_report(template="simple")
 class ReportTemplate(Protocol):
     name: str
     description: str
+
     def render(self, worklogs: list[dict], config: Config, **kwargs) -> str: ...
 ```
 

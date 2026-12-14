@@ -621,9 +621,7 @@ async def test_create_issue_identity_keys_in_extra_fields_rejected_no_http(
     client = _client_with_transport(handler)
     try:
         with pytest.raises(JiraTempoError, match="use the dedicated parameter"):
-            await client.create_issue(
-                "DEVOPS", "S", extra_fields={identity_key: {"key": "OTHER"}}
-            )
+            await client.create_issue("DEVOPS", "S", extra_fields={identity_key: {"key": "OTHER"}})
     finally:
         await client.aclose()
     assert calls == []  # rejected before any HTTP call
@@ -662,7 +660,8 @@ async def test_create_issue_link_happy_path_payload() -> None:
         seen["path"] = request.url.path
         seen["payload"] = json.loads(request.content.decode("utf-8"))
         return httpx.Response(
-            201, json={"id": "10501", "self": "https://jira.test.example/rest/api/2/issueLink/10501"}
+            201,
+            json={"id": "10501", "self": "https://jira.test.example/rest/api/2/issueLink/10501"},
         )
 
     client = _client_with_transport(handler)
@@ -823,9 +822,7 @@ async def test_list_jira_fields_search_filters_by_id_and_name_case_insensitive()
 @pytest.mark.asyncio
 async def test_list_jira_fields_search_finds_target_beyond_400_cap() -> None:
     """C3: with 405 fields the needle past the 400-line cap is still found."""
-    fields = [
-        _field(f"customfield_{i:05d}", f"Filler field {i:03d}", True) for i in range(405)
-    ]
+    fields = [_field(f"customfield_{i:05d}", f"Filler field {i:03d}", True) for i in range(405)]
     target = _field("customfield_99999", "Сложность", True)
     fields.append(target)
 

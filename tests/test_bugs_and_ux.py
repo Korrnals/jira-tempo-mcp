@@ -354,7 +354,8 @@ class TestWorkers404NoiseDowngrade:
         assert key == "JIRAUSER2"  # Jira /myself fallback resolved the key
         assert any("/workers" in url for url in requests_log)
         warnings = [
-            r for r in caplog.records
+            r
+            for r in caplog.records
             if r.levelno == 30 and "Tempo /workers endpoint unavailable (404)" in r.message
         ]
         errors = [r for r in caplog.records if r.levelno == 40]
@@ -1348,9 +1349,7 @@ class TestListJiraFieldsTool:
             {"id": "customfield_10100", "name": "Сложность", "custom": True},
             {"id": "customfield_10102", "name": "Арт-объект", "custom": True},
         ]
-        result = await _handle_list_jira_fields(
-            {}, config, cast(JiraTempoClient, mock_client)
-        )
+        result = await _handle_list_jira_fields({}, config, cast(JiraTempoClient, mock_client))
         assert "Jira fields (3):" in result
         lines = [line for line in result.splitlines() if line.startswith("- ")]
         # Sorted by name (case-insensitive), '<id> — <name>' format.
@@ -1386,8 +1385,7 @@ class TestListJiraFieldsTool:
         config = _make_config()
         mock_client = AsyncMock(spec=JiraTempoClient)
         mock_client.list_jira_fields.return_value = [
-            {"id": f"customfield_{i}", "name": f"Field {i:03d}", "custom": True}
-            for i in range(450)
+            {"id": f"customfield_{i}", "name": f"Field {i:03d}", "custom": True} for i in range(450)
         ]
         result = await _handle_list_jira_fields({}, config, cast(JiraTempoClient, mock_client))
         data_lines = [line for line in result.splitlines() if line.startswith("- ")]
@@ -1404,9 +1402,7 @@ class TestListJiraFieldsTool:
         result = await _handle_list_jira_fields(
             {"search": "Сложность"}, config, cast(JiraTempoClient, mock_client)
         )
-        mock_client.list_jira_fields.assert_awaited_once_with(
-            custom_only=True, search="Сложность"
-        )
+        mock_client.list_jira_fields.assert_awaited_once_with(custom_only=True, search="Сложность")
         assert "- customfield_10100 — Сложность" in result
 
     async def test_search_non_string_rejected(self) -> None:
@@ -1454,11 +1450,15 @@ class TestIssue33SchemaArgumentValidation:
     """Issue #33: MCP tool schemas accept unknown arguments silently (e.g. maxResults vs max_results)."""
 
     def test_well_formed_arguments_pass_validation(self) -> None:
-        errors = _validate_tool_arguments("list_issues_by_jql", {"jql": "project = TEST", "max_results": 25})
+        errors = _validate_tool_arguments(
+            "list_issues_by_jql", {"jql": "project = TEST", "max_results": 25}
+        )
         assert errors == []
 
     def test_unknown_argument_rejected_with_camel_case_hint(self) -> None:
-        errors = _validate_tool_arguments("list_issues_by_jql", {"jql": "project = TEST", "maxResults": 25})
+        errors = _validate_tool_arguments(
+            "list_issues_by_jql", {"jql": "project = TEST", "maxResults": 25}
+        )
         assert len(errors) == 1
         assert "Validation error for tool 'list_issues_by_jql'" in errors[0]
         assert "maxResults" in errors[0]
@@ -1467,4 +1467,3 @@ class TestIssue33SchemaArgumentValidation:
     def test_unknown_tool_ignored(self) -> None:
         errors = _validate_tool_arguments("non_existent_tool", {"any": 123})
         assert errors == []
-

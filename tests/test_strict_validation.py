@@ -210,9 +210,7 @@ class TestStrictBooleansEverywhere:
             "health:probe_apis",
         ],
     )
-    async def test_stringy_bool_rejected(
-        self, handler: Any, arguments: dict[str, Any]
-    ) -> None:
+    async def test_stringy_bool_rejected(self, handler: Any, arguments: dict[str, Any]) -> None:
         client = _make_mock_client()
         with pytest.raises(ValueError, match="must be a boolean"):
             await handler(arguments, _make_config(), cast(JiraTempoClient, client))

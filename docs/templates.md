@@ -166,6 +166,7 @@ implementing the `ReportTemplate` protocol:
 class ReportTemplate(Protocol):
     name: str
     description: str
+
     def render(self, worklogs: list[dict], config: Config, **kwargs) -> str: ...
 ```
 

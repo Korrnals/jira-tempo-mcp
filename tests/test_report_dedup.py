@@ -294,9 +294,7 @@ class TestTitleEchoDrop:
     def test_helper_bullet_marked_echo_also_dropped(self) -> None:
         from jira_tempo_mcp.templates._shared import drop_lines_matching_title
 
-        result = drop_lines_matching_title(
-            f"+ {self.TITLE}\n+ правки", self.TITLE
-        )
+        result = drop_lines_matching_title(f"+ {self.TITLE}\n+ правки", self.TITLE)
         assert result == "+ правки"
 
     def test_helper_keeps_only_title_comment(self) -> None:

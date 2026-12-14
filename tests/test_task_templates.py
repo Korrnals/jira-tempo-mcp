@@ -99,9 +99,7 @@ class TestTaskTemplateSchema:
 
     def test_empty_tasks_rejected(self) -> None:
         with pytest.raises(ValueError, match="tasks"):
-            parse_task_template(
-                {"name": "demo", "title": "t", "tasks": []}, source="<test>"
-            )
+            parse_task_template({"name": "demo", "title": "t", "tasks": []}, source="<test>")
 
     def test_child_missing_summary_rejected(self) -> None:
         with pytest.raises(ValueError, match="Invalid task template"):
@@ -300,7 +298,11 @@ class TestBuiltinTaskTemplates:
         # of the option vocabulary) and the estimate rule.
         yaml_path = (
             Path(__file__).resolve().parents[1]
-            / "src" / "jira_tempo_mcp" / "templates" / "tasks" / "stand-preparation.yaml"
+            / "src"
+            / "jira_tempo_mcp"
+            / "templates"
+            / "tasks"
+            / "stand-preparation.yaml"
         )
         text = yaml_path.read_text(encoding="utf-8")
         for bucket_line in (
@@ -369,21 +371,16 @@ class TestTaskTemplateAnonymityGuard:
         # prefix (/var/home/<name>/, /home/<name>/) or the local checkout
         # layout. Placeholders («<user>», «your-username», «/home/user/»)
         # stay legal — the structural shape is what the guard looks for.
-        "workspace path": re.compile(
-            r"/var/home/[a-z]{2,}/|/home/(?!user/)[a-z]{2,}/|LABs/MCP/"
-        ),
+        "workspace path": re.compile(r"/var/home/[a-z]{2,}/|/home/(?!user/)[a-z]{2,}/|LABs/MCP/"),
     }
 
     def _shipped_yaml_texts(self) -> dict[str, str]:
         from pathlib import Path
 
         tasks_dir = (
-            Path(__file__).resolve().parents[1]
-            / "src" / "jira_tempo_mcp" / "templates" / "tasks"
+            Path(__file__).resolve().parents[1] / "src" / "jira_tempo_mcp" / "templates" / "tasks"
         )
-        return {
-            p.name: p.read_text(encoding="utf-8") for p in sorted(tasks_dir.glob("*.yaml"))
-        }
+        return {p.name: p.read_text(encoding="utf-8") for p in sorted(tasks_dir.glob("*.yaml"))}
 
     def _shipped_texts(self) -> dict[str, str]:
         """Full guard scope: every shipped text surface, one sweep each."""
@@ -411,9 +408,7 @@ class TestTaskTemplateAnonymityGuard:
         # wave-3 scrub removed the last live field id from them, so the src
         # TEXT participates in the same sweep.
         paths += sorted(p for p in src.glob("*.py") if p.name != "__init__.py")
-        return {
-            str(p.relative_to(repo)): p.read_text(encoding="utf-8") for p in paths
-        }
+        return {str(p.relative_to(repo)): p.read_text(encoding="utf-8") for p in paths}
 
     def test_guard_finds_shipped_yaml_files(self) -> None:
         # Meta-guard: the sweep below must actually see the shipped templates.
@@ -475,22 +470,18 @@ class TestTaskTemplateAnonymityGuard:
         # Mutation probe: if a live-style id (any customfield_<4+ digits>)
         # ever re-enters a guarded surface, the sweep above must go red —
         # pin the detection behaviour itself with a synthetic probe value.
-        assert self.GENERIC_PATTERNS["live customfield id"].search(
-            "(e.g. customfield_99999)"
-        )
+        assert self.GENERIC_PATTERNS["live customfield id"].search("(e.g. customfield_99999)")
         # And the placeholder shipped instead must NOT trip it.
-        assert self.GENERIC_PATTERNS["live customfield id"].search(
-            "(e.g. customfield_XXXXX)"
-        ) is None
+        assert (
+            self.GENERIC_PATTERNS["live customfield id"].search("(e.g. customfield_XXXXX)") is None
+        )
 
 
 # --- Loader warning on unknown keys (D2) ---------------------------------------
 
 
 class TestTaskTemplateUnknownKeyWarning:
-    def test_unknown_top_level_key_warns_but_loads(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_unknown_top_level_key_warns_but_loads(self, caplog: pytest.LogCaptureFixture) -> None:
         """A typo'd key (`estimates_hours`) loads with a logged warning."""
         with caplog.at_level(logging.WARNING, logger="jira_tempo_mcp.task_templates"):
             tpl = parse_task_template(
@@ -520,15 +511,19 @@ class TestTaskTemplateUnknownKeyWarning:
             )
         assert len(tpl.tasks) == 1
         assert any(
-            "estimate_hour" in rec.message and "tasks[0]" in rec.message
-            for rec in caplog.records
+            "estimate_hour" in rec.message and "tasks[0]" in rec.message for rec in caplog.records
         )
 
     def test_legacy_project_key_does_not_warn(self, caplog: pytest.LogCaptureFixture) -> None:
         """The removed `project_key` is a known legacy key — no warning noise."""
         with caplog.at_level(logging.WARNING, logger="jira_tempo_mcp.task_templates"):
             parse_task_template(
-                {"name": "demo", "title": "t", "project_key": "DEVOPS", "tasks": [{"summary": "s"}]},
+                {
+                    "name": "demo",
+                    "title": "t",
+                    "project_key": "DEVOPS",
+                    "tasks": [{"summary": "s"}],
+                },
                 source="<test>",
             )
         assert not [rec for rec in caplog.records if "unknown" in rec.message]
@@ -648,7 +643,11 @@ class TestTaskTemplateRendering:
         from jira_tempo_mcp.task_templates import TemplateRenderError
 
         tpl = parse_task_template(
-            {"name": "demo", "title": "{{ undefined_var | bad_filter }}", "tasks": [{"summary": "s"}]},
+            {
+                "name": "demo",
+                "title": "{{ undefined_var | bad_filter }}",
+                "tasks": [{"summary": "s"}],
+            },
             source="<test>",
         )
         with pytest.raises(TemplateRenderError, match="failed to render"):
@@ -931,7 +930,11 @@ tasks:
                 return httpx.Response(400, json={"errorMessages": ["boom"]})
             return httpx.Response(
                 201,
-                json={"id": str(len(issue_calls)), "key": f"DEVOPS-{len(issue_calls)}", "self": "u"},
+                json={
+                    "id": str(len(issue_calls)),
+                    "key": f"DEVOPS-{len(issue_calls)}",
+                    "self": "u",
+                },
             )
 
         client = _client_with_transport(handler)
@@ -1012,7 +1015,9 @@ tasks:
                 link_calls.append(request.url.path)
                 return httpx.Response(201, json={"id": "1", "self": "link"})
             counter = {"n": 300}
-            return httpx.Response(201, json={"id": "1", "key": f"DEVOPS-{counter['n']}", "self": "u"})
+            return httpx.Response(
+                201, json={"id": "1", "key": f"DEVOPS-{counter['n']}", "self": "u"}
+            )
 
         client = _client_with_transport(handler)
         try:
@@ -1270,9 +1275,7 @@ tasks:
         finally:
             await client.aclose()
 
-    async def test_attach_mode_with_extra_fields_reports_children_only(
-        self, tmp_path: Any
-    ) -> None:
+    async def test_attach_mode_with_extra_fields_reports_children_only(self, tmp_path: Any) -> None:
         """C1: attach mode + parent-side fields -> the report says children-only."""
         (tmp_path / "demo-template.yaml").write_text(_VALID_TEMPLATE_YAML, encoding="utf-8")
         config = _make_config(task_template_dir=str(tmp_path))
@@ -1307,9 +1310,7 @@ tasks:
             "the parent already exists and is not updated)" in result
         )
 
-    async def test_attach_mode_merges_parent_fields_into_children(
-        self, tmp_path: Any
-    ) -> None:
+    async def test_attach_mode_merges_parent_fields_into_children(self, tmp_path: Any) -> None:
         """Attach mode: template parent `fields` are merged onto every child.
 
         The parent is never created in attach mode, so its fields would be
@@ -1356,9 +1357,7 @@ tasks:
         for fields in captured:
             assert fields["customfield_30001"] == "project-zone"
 
-    async def test_attach_mode_merge_conflict_child_and_extra_win(
-        self, tmp_path: Any
-    ) -> None:
+    async def test_attach_mode_merge_conflict_child_and_extra_win(self, tmp_path: Any) -> None:
         """Attach mode merge order parent -> child fields -> extra (last-wins)."""
         yaml_conflict = """
 name: conflict-demo
@@ -1408,9 +1407,7 @@ tasks:
         # The child's own extra field (no conflict) stays.
         assert fields["customfield_30003"] == "child-only"
 
-    async def test_attach_mode_merge_conflict_child_wins_without_extra(
-        self, tmp_path: Any
-    ) -> None:
+    async def test_attach_mode_merge_conflict_child_wins_without_extra(self, tmp_path: Any) -> None:
         """Attach mode parent-vs-child conflict with NO extra_fields: child wins.
 
         Middle layer only: {**parent_fields, **child.fields} — the child's
@@ -1504,9 +1501,7 @@ tasks:
             assert "customfield_30001" not in fields, fields
             assert "customfield_30002" not in fields, fields
 
-    async def test_create_mode_extra_fields_reach_parent_and_children(
-        self, tmp_path: Any
-    ) -> None:
+    async def test_create_mode_extra_fields_reach_parent_and_children(self, tmp_path: Any) -> None:
         """Ratified: in create mode extra_fields apply to parent AND children.
 
         The parent-fields NON-inheritance (previous test) must not strip the
@@ -1749,10 +1744,10 @@ class TestDuplicateKeysAndDeterminism:
         p = tmp_path / "dup.yaml"
         p.write_text(
             "name: dup-template\n"
-            "title: \"{{ summary }}\"\n"
+            'title: "{{ summary }}"\n'
             "name: dup-template-2\n"
             "tasks:\n"
-            "  - summary: \"One\"\n",
+            '  - summary: "One"\n',
             encoding="utf-8",
         )
         from jira_tempo_mcp.task_templates import _load_yaml_file
@@ -1772,12 +1767,12 @@ class TestDuplicateKeysAndDeterminism:
         p = tmp_path / "dupfield.yaml"
         p.write_text(
             "name: dup-field\n"
-            "title: \"{{ summary }}\"\n"
+            'title: "{{ summary }}"\n'
             "fields:\n"
-            "  customfield_11111: {\"value\": \"one\"}\n"
-            "  customfield_11111: {\"value\": \"two\"}\n"
+            '  customfield_11111: {"value": "one"}\n'
+            '  customfield_11111: {"value": "two"}\n'
             "tasks:\n"
-            "  - summary: \"One\"\n",
+            '  - summary: "One"\n',
             encoding="utf-8",
         )
         from jira_tempo_mcp.task_templates import _load_yaml_file
@@ -1787,11 +1782,11 @@ class TestDuplicateKeysAndDeterminism:
 
     def test_duplicate_template_name_last_file_wins(self, tmp_path):
         (tmp_path / "a_first.yaml").write_text(
-            "name: same-name\ntitle: \"first\"\ntasks:\n  - summary: \"One\"\n",
+            'name: same-name\ntitle: "first"\ntasks:\n  - summary: "One"\n',
             encoding="utf-8",
         )
         (tmp_path / "b_second.yaml").write_text(
-            "name: same-name\ntitle: \"second\"\ntasks:\n  - summary: \"One\"\n",
+            'name: same-name\ntitle: "second"\ntasks:\n  - summary: "One"\n',
             encoding="utf-8",
         )
         registry = discover_task_template_overrides(str(tmp_path))

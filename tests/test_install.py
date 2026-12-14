@@ -250,8 +250,16 @@ class TestRegisterVscodeCarrierSkip:
     record and says so."""
 
     def _make_carrier(self, tmp: Path, owner: str = "korrnals", repo: str = "community") -> None:
-        (tmp / ".vscode" / "agent-plugins" / owner / repo
-         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+        (
+            tmp
+            / ".vscode"
+            / "agent-plugins"
+            / owner
+            / repo
+            / "plugins"
+            / "jira-tempo-mcp"
+            / "0.8.2"
+        ).mkdir(parents=True)
 
     def test_carrier_skips_user_record(
         self,
@@ -574,8 +582,16 @@ class TestVscodePluginCarrier:
     ) -> None:
         home = self._home(tmp_path)
         monkeypatch.setattr(install.Path, "home", lambda: home)
-        (home / ".vscode" / "agent-plugins" / "korrnals" / "jtm-plugins"
-         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+        (
+            home
+            / ".vscode"
+            / "agent-plugins"
+            / "korrnals"
+            / "jtm-plugins"
+            / "plugins"
+            / "jira-tempo-mcp"
+            / "0.8.2"
+        ).mkdir(parents=True)
         assert install._vscode_plugin_carrier() == ("korrnals", "jtm-plugins")
 
     def test_missing_base_returns_none(
@@ -590,8 +606,9 @@ class TestVscodePluginCarrier:
     ) -> None:
         home = self._home(tmp_path)
         monkeypatch.setattr(install.Path, "home", lambda: home)
-        (home / ".vscode" / "agent-plugins" / "o" / "r"
-         / "plugins" / "jira-tempo-mcp").mkdir(parents=True)
+        (home / ".vscode" / "agent-plugins" / "o" / "r" / "plugins" / "jira-tempo-mcp").mkdir(
+            parents=True
+        )
         assert install._vscode_plugin_carrier() is None
 
     def test_carrier_with_only_files_returns_none(
@@ -599,8 +616,7 @@ class TestVscodePluginCarrier:
     ) -> None:
         home = self._home(tmp_path)
         monkeypatch.setattr(install.Path, "home", lambda: home)
-        base = (home / ".vscode" / "agent-plugins" / "o" / "r"
-                / "plugins" / "jira-tempo-mcp")
+        base = home / ".vscode" / "agent-plugins" / "o" / "r" / "plugins" / "jira-tempo-mcp"
         base.mkdir(parents=True)
         (base / "stale.json").write_text("{}", encoding="utf-8")
         assert install._vscode_plugin_carrier() is None
@@ -812,8 +828,9 @@ class TestRegisterMcpStep:
         skip wrote no user record, so there is no conflict to resolve)."""
         tmp = fake_vscode_paths["project_root"].parent
         monkeypatch.setattr(install.Path, "home", lambda: tmp)
-        (tmp / ".vscode" / "agent-plugins" / "o" / "r"
-         / "plugins" / "jira-tempo-mcp" / "1.0").mkdir(parents=True)
+        (
+            tmp / ".vscode" / "agent-plugins" / "o" / "r" / "plugins" / "jira-tempo-mcp" / "1.0"
+        ).mkdir(parents=True)
         copilot = fake_vscode_paths["copilot_mcp"]
         wmcp = fake_vscode_paths["workspace_mcp"]
         wmcp.write_text(
@@ -829,7 +846,7 @@ class TestRegisterMcpStep:
         assert result is True
         data = json.loads(wmcp.read_text(encoding="utf-8"))
         assert install.SERVER_NAME in data["servers"]  # workspace kept + updated
-        assert not copilot.exists()                    # no user record written
+        assert not copilot.exists()  # no user record written
 
     def test_carrier_present_skips_default_user_registration(
         self,
@@ -842,8 +859,16 @@ class TestRegisterMcpStep:
         is written to the Copilot contour or the workspace."""
         tmp = fake_vscode_paths["project_root"].parent
         monkeypatch.setattr(install.Path, "home", lambda: tmp)
-        (tmp / ".vscode" / "agent-plugins" / "korrnals" / "community"
-         / "plugins" / "jira-tempo-mcp" / "0.8.2").mkdir(parents=True)
+        (
+            tmp
+            / ".vscode"
+            / "agent-plugins"
+            / "korrnals"
+            / "community"
+            / "plugins"
+            / "jira-tempo-mcp"
+            / "0.8.2"
+        ).mkdir(parents=True)
         _autoc_confirm(monkeypatch, True)
         monkeypatch.setattr(install, "clear_mcp_tool_cache", lambda: None)
         monkeypatch.setattr(install, "cleanup_bak_files", lambda: None)
@@ -853,7 +878,9 @@ class TestRegisterMcpStep:
         assert result is True
         assert not fake_vscode_paths["copilot_mcp"].exists()
         assert not fake_vscode_paths["workspace_mcp"].exists()
-        assert "[i] MCP-носитель уже несётся плагином (korrnals/community)" in capsys.readouterr().out
+        assert (
+            "[i] MCP-носитель уже несётся плагином (korrnals/community)" in capsys.readouterr().out
+        )
 
     def test_clears_mcp_tool_cache_after_registration(
         self, fake_vscode_paths: dict[str, Path], monkeypatch: pytest.MonkeyPatch

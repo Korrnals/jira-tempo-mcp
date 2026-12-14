@@ -50,9 +50,7 @@ class TestHealthCheckSchema:
 class TestHealthCheckOffline:
     async def test_versions_paths_and_presence_flags(self) -> None:
         config = _make_config()
-        result = await _handle_health_check(
-            {}, config, cast(JiraTempoClient, _make_mock_client())
-        )
+        result = await _handle_health_check({}, config, cast(JiraTempoClient, _make_mock_client()))
         assert "Health check — jira-tempo-mcp" in result
         assert "Python:" in result
         assert "MCP SDK:" in result
@@ -99,7 +97,9 @@ class TestHealthCheckProbes:
         client.get_myself.assert_awaited_once()
         client.find_worker_key.assert_awaited_once()
 
-    async def test_probe_failure_reports_class_name_only(self, caplog: pytest.LogCaptureFixture) -> None:
+    async def test_probe_failure_reports_class_name_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         client = _make_mock_client()
         client.get_myself.side_effect = JiraTempoError("HTTP 500 with <response body>")
         client.find_worker_key.side_effect = JiraTempoError("HTTP 401 unauthorized")

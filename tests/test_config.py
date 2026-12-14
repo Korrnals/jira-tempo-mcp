@@ -51,9 +51,7 @@ class TestConfigValidation:
     def test_invalid_timezone_rejected(self) -> None:
         # Typo / non-existent zone must fail at load, not at first datetime.now().
         with pytest.raises(ValidationError) as exc_info:
-            Config(
-                jira_base_url="https://x", jira_user="u", jira_pat="p", timezone="Europe/Moskow"
-            )
+            Config(jira_base_url="https://x", jira_user="u", jira_pat="p", timezone="Europe/Moskow")
         assert "Unknown timezone" in str(exc_info.value)
 
     def test_valid_timezone_accepted(self) -> None:

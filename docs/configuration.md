@@ -15,6 +15,29 @@ startup through `config.py` (pydantic-validated, secrets masked in repr).
 | `JIRA_USER` | yes | — | Jira username (login) — used for worklog author filtering |
 | `JIRA_PAT` | yes | — | Personal Access Token — **never commit this** |
 
+### 🩺 Diagnosing missing required variables
+
+If after `load_dotenv()` any of the required variables (`JIRA_BASE_URL`,
+`JIRA_USER`, `JIRA_PAT`) is empty or missing, `load_config()` raises an
+explicit `ConfigError` (a `ValueError` subclass) with per-backend
+instructions. The message **never contains the PAT value** — only the
+variable name and a description:
+
+```text
+JIRA_PAT (Jira Personal Access Token (PAT)) not found in the environment.
+Check the source (in priority order):
+  • VS Code MCP: set envFile in mcp.json → ~/.config/Code/User/.env.local
+    (see docs/mcp-integration.md)
+  • CLI: create a .env at the repo root (cp .env.example .env)
+  • Docker: pass --env-file at container start
+Run `python install.py --non-interactive --register-only` for automatic setup.
+```
+
+> 💡 **Tip:** `ConfigError` inherits `ValueError`, so existing
+> `except ValueError` blocks and `pytest.raises((RuntimeError, ValueError))`
+> tests keep working. Import it explicitly when needed:
+> `from jira_tempo_mcp.config import ConfigError`.
+
 ### 🔌 Jira connection (optional)
 
 | Variable | Required | Default | Description |

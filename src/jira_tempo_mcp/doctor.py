@@ -225,7 +225,9 @@ def runtime_finding(
             f"python {'.'.join(str(p) for p in python_version)}: НИЖЕ requires-python "
             f"{requires_python} — обновите интерпретатор"
         )
-    lines.append(f"executable: {executable} ({'venv' if in_venv else 'НЕ venv — системный интерпретатор'})")
+    lines.append(
+        f"executable: {executable} ({'venv' if in_venv else 'НЕ venv — системный интерпретатор'})"
+    )
     lines.append(f"package: {PACKAGE_NAME} {package_version} ({install_mode})")
     if dist_info is not None:
         lines.append(f"dist-info: {dist_info}")
@@ -514,9 +516,7 @@ def legacy_findings(home: Path) -> list[Finding]:
         findings.append(
             Finding(
                 INFO,
-                [
-                    "дистробокс-окружение: установки вне $HOME для лаунчеров невидимы (dual-HOME)"
-                ],
+                ["дистробокс-окружение: установки вне $HOME для лаунчеров невидимы (dual-HOME)"],
             )
         )
     if not findings:
@@ -676,9 +676,7 @@ def verdict(sections: Sequence[tuple[str, Sequence[Finding]]]) -> tuple[str, int
     An unknown severity string ranks as WARN (not OK): a typo or a future
     severity added upstream must never silently degrade to a clean verdict.
     """
-    all_severities = [
-        f.severity for _, findings in sections for f in findings
-    ]
+    all_severities = [f.severity for _, findings in sections for f in findings]
     problems = sum(1 for s in all_severities if s == PROBLEM)
     worst = OK
     for severity in all_severities:
@@ -694,16 +692,17 @@ def verdict(sections: Sequence[tuple[str, Sequence[Finding]]]) -> tuple[str, int
 
 def render(sections: Sequence[tuple[str, Sequence[Finding]]]) -> list[str]:
     """Human-readable plain-text report (last line is the verdict)."""
-    out = [f"jira-tempo-mcp doctor — диагностика локальной установки (SDK {MCP_SUPPORTED_RANGE})", ""]
+    out = [
+        f"jira-tempo-mcp doctor — диагностика локальной установки (SDK {MCP_SUPPORTED_RANGE})",
+        "",
+    ]
     for title, findings in sections:
         out.append(f"== {title} ==")
         for finding in findings:
             out.extend(finding.lines)
         out.append("")
     worst, problems = verdict(sections)
-    infos = sum(
-        1 for _, findings in sections for f in findings if f.severity == INFO
-    )
+    infos = sum(1 for _, findings in sections for f in findings if f.severity == INFO)
     if worst == PROBLEM:
         out.append(f"Вердикт: PROBLEM (проблем: {problems})")
     elif worst == WARN:

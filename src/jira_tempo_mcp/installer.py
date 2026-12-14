@@ -360,9 +360,7 @@ def collect_settings(
                 default = "https://jira.example.com"
             else:
                 default = ""
-            prompted = prompter.ask(
-                _label_for(key), default, secret=(key == "JIRA_PAT")
-            ).strip()
+            prompted = prompter.ask(_label_for(key), default, secret=(key == "JIRA_PAT")).strip()
             value = prompted or default
 
         if not value:
@@ -407,9 +405,7 @@ def _missing_required_message(missing: list[str]) -> str:
 # --------------------------------------------------------------------------
 
 
-def write_env_local(
-    path: Path, updates: dict[str, str]
-) -> tuple[list[str], list[str]]:
+def write_env_local(path: Path, updates: dict[str, str]) -> tuple[list[str], list[str]]:
     """Merge *updates* into the user-level ``.env.local``.
 
     Existing keys NOT managed by this installer are preserved verbatim;
@@ -519,8 +515,10 @@ def register_vscode_entry(env_local: Path, *, skip_vscode: bool = False) -> bool
 
     carrier = _vscode_plugin_carrier()
     if carrier is not None:
-        print(f"  [i] MCP-носитель уже несётся плагином ({carrier[0]}/{carrier[1]}) — "
-              "user-запись пропущена")
+        print(
+            f"  [i] MCP-носитель уже несётся плагином ({carrier[0]}/{carrier[1]}) — "
+            "user-запись пропущена"
+        )
         return True
 
     mcp_path = mcp_config_path()
@@ -552,9 +550,7 @@ def register_vscode_entry(env_local: Path, *, skip_vscode: bool = False) -> bool
 
     data[COPILOT_MCP_ROOT][SERVER_NAME] = entry
     mcp_path.parent.mkdir(parents=True, exist_ok=True)
-    mcp_path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    mcp_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"  registered '{SERVER_NAME}' in {mcp_path}")
     return True
 
@@ -582,9 +578,7 @@ def remove_vscode_entry() -> bool:
 
     backup = _backup_file(mcp_path)
     del servers[SERVER_NAME]
-    mcp_path.write_text(
-        json.dumps(parsed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    mcp_path.write_text(json.dumps(parsed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"  removed '{SERVER_NAME}' from {mcp_path} (backup: {backup.name})")
     return True
 
@@ -612,9 +606,7 @@ def remove_legacy_mcp_entry() -> bool:
 
     backup = _backup_file(mcp_path)
     del servers[SERVER_NAME]
-    mcp_path.write_text(
-        json.dumps(parsed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    mcp_path.write_text(json.dumps(parsed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"  removed '{SERVER_NAME}' from {mcp_path} (backup: {backup.name})")
     return True
 

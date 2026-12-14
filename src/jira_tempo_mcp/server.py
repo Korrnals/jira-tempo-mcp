@@ -53,6 +53,8 @@ from .tasks_report import generate_tasks_report
 from .team_report import generate_team_report
 from .templates.loader import build_registry, resolve_template
 from .utils import (
+    extract_issue_key,
+    extract_started,
     format_estimate_hours,
     format_seconds_to_human,
     iso_now,
@@ -1238,16 +1240,12 @@ async def _handle_list_worklogs(
 
     rows = []
     for wl in worklogs:
-        # m1: safe extraction with isinstance guard.
-        key = wl.get("issueKey")
-        if not key:
-            issue = wl.get("issue")
-            key = issue.get("key", "?") if isinstance(issue, dict) else "?"
+        key = extract_issue_key(wl)
         seconds = wl.get("timeSpentSeconds", 0)
         comment = wl.get("comment", "") or ""
         if isinstance(comment, dict):
             comment = comment.get("content", "")
-        started = wl.get("started") or wl.get("startDate") or ""
+        started = extract_started(wl)
         # m2: explicit fallback to "?" if all lookups return falsy.
         wl_id = wl.get("tempoWorklogId") or wl.get("id") or wl.get("worklogId") or "?"
         rows.append(
@@ -1698,7 +1696,9 @@ async def _handle_create_issue_from_template(
         raise ValueError("'description' must be a string.")
 
     parent_key_arg = arguments.get("parent_key")
-    if parent_key_arg is not None and (not isinstance(parent_key_arg, str) or not parent_key_arg.strip()):
+    if parent_key_arg is not None and (
+        not isinstance(parent_key_arg, str) or not parent_key_arg.strip()
+    ):
         raise ValueError("'parent_key' must be a non-empty string when provided.")
     existing_parent_key = (
         _validate_issue_key(parent_key_arg.strip().upper()) if parent_key_arg else ""
@@ -2540,9 +2540,7 @@ def _build_server(config: Config) -> Server[Any]:
         arguments: dict[str, Any] = dict(params.arguments or {})
         handler = _TOOL_HANDLERS.get(name)
         if handler is None:
-            return CallToolResult(
-                content=[TextContent(type="text", text=f"Unknown tool: {name}")]
-            )
+            return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {name}")])
 
         # Pre-flight tool argument contract validation (addresses #33)
         validation_errors = _validate_tool_arguments(name, arguments)

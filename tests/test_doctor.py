@@ -276,12 +276,8 @@ def test_credentials_missing_reported_as_problem(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("mode", ["divergence", "file-only", "env-only"])
-@pytest.mark.parametrize(
-    "key", ["JIRA_PAT", "JIRA_BASE_URL", "JIRA_USER"]
-)
-def test_no_secret_leak_across_keys_and_modes(
-    tmp_path: Path, key: str, mode: str
-) -> None:
+@pytest.mark.parametrize("key", ["JIRA_PAT", "JIRA_BASE_URL", "JIRA_USER"])
+def test_no_secret_leak_across_keys_and_modes(tmp_path: Path, key: str, mode: str) -> None:
     """Leak matrix: 3 keys x 3 modes — values never reach the report text."""
     env_values = dict(CREDENTIAL_VALUES)
     file_values = {k: v + "-from-file" for k, v in CREDENTIAL_VALUES.items()}
@@ -504,13 +500,9 @@ def test_recognize_install_official_root(tmp_path: Path) -> None:
     """The installer's dedicated venv under ~/.local/share/jira-tempo-mcp."""
     official = "официальная установка инсталлера (dedicated venv)"
     prefix = tmp_path / ".local" / "share" / "jira-tempo-mcp" / ".venv"
-    assert (
-        _recognize_install(None, str(prefix), tmp_path, None, "wheel") == official
-    )
+    assert _recognize_install(None, str(prefix), tmp_path, None, "wheel") == official
     dist_info = prefix / "lib" / "python3.12" / "site-packages" / "jira_tempo_mcp-0.8.4.dist-info"
-    assert (
-        _recognize_install(dist_info, "/usr", tmp_path, None, "wheel") == official
-    )
+    assert _recognize_install(dist_info, "/usr", tmp_path, None, "wheel") == official
 
 
 def test_recognize_install_user_site(tmp_path: Path) -> None:
