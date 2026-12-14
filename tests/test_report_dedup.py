@@ -1,7 +1,7 @@
 """Regression tests for duplicate worklog aggregation in reports (v0.6.1 fix).
 
 Owner-reported defect: a weekly report rendered two blocks for DEVOPS-1002 —
-«PROXY-BOT: Создать agent registry / agent-gateway» with 6h and, again, with
+«SVC-BOT: Создать agent registry / agent-gateway» with 6h and, again, with
 3h. Two real Tempo worklogs (same issue, same header comment, hours differ)
 were rendered as separate blocks because the grouping key was the full
 comment. The fix aggregates by the first comment line (header) and sums the
@@ -68,7 +68,7 @@ class TestHeaderAggregation:
 
     def test_two_worklogs_same_header_different_hours_single_block(self) -> None:
         """(a) 6h + 3h with an identical header render as one 9h block."""
-        header = "PROXY-BOT: Создать agent registry  / agent-gateway"
+        header = "SVC-BOT: Создать agent registry  / agent-gateway"
         worklogs = [
             _wl("DEVOPS-1002", 21600, f"{header}\n+ разработка платформы"),
             _wl(
@@ -86,10 +86,10 @@ class TestHeaderAggregation:
         )
         # The header echoes the block title — it is NOT rendered as a '+' item
         # (title-echo leak fix): the title line lives in the section header only.
-        item_lines = [line for line in rendered.splitlines() if "+ PROXY-BOT:" in line]
+        item_lines = [line for line in rendered.splitlines() if "+ SVC-BOT:" in line]
         assert len(item_lines) == 0, rendered
         # The title itself is still printed as the block header.
-        assert "PROXY-BOT:" in rendered
+        assert "SVC-BOT:" in rendered
         # Hours summed: 6h + 3h = 9h in the merged block.
         assert "9h" in rendered
         # The second block is gone — no second 6h/3h pair.
@@ -221,7 +221,7 @@ class TestFetchLevelDedup:
 class TestArtefactReplication:
     """The owner artefact case, rendered through the real default template."""
 
-    ARTEFACT_HEADER = "PROXY-BOT: Создать agent registry  / agent-gateway"
+    ARTEFACT_HEADER = "SVC-BOT: Создать agent registry  / agent-gateway"
 
     def _render(self) -> str:
         worklogs = [
@@ -254,9 +254,9 @@ class TestArtefactReplication:
         """The header is the block title — never echoed as a '+' detail item."""
         out = self._render()
         # Title appears once, as the section header.
-        assert out.count("PROXY-BOT: Создать agent registry") == 1
+        assert out.count("SVC-BOT: Создать agent registry") == 1
         # And zero times as a '+' detail line.
-        assert out.count("+ PROXY-BOT: Создать agent registry") == 0
+        assert out.count("+ SVC-BOT: Создать agent registry") == 0
 
     def test_hours_summed_9h(self) -> None:
         out = self._render()
@@ -274,20 +274,20 @@ class TestArtefactReplication:
 class TestTitleEchoDrop:
     """Live-data shape: title (single space) vs comment echo (double space).
 
-    Comments like "PROXY-BOT: Создать agent registry  / agent-gateway\\n+
-    разработка платформы" on an issue titled "PROXY-BOT: Создать agent
+    Comments like "SVC-BOT: Создать agent registry  / agent-gateway\\n+
+    разработка платформы" on an issue titled "SVC-BOT: Создать agent
     registry / agent-gateway" must not re-print the summary as a '+' detail.
     Comparison is whitespace-normalized (like the grouping identity key).
     """
 
-    TITLE = "PROXY-BOT: Создать agent registry / agent-gateway"  # single space
-    COMMENT = "PROXY-BOT: Создать agent registry  / agent-gateway\n+ разработка платформы"
+    TITLE = "SVC-BOT: Создать agent registry / agent-gateway"  # single space
+    COMMENT = "SVC-BOT: Создать agent registry  / agent-gateway\n+ разработка платформы"
 
     def test_helper_drops_normalized_title_line_keeps_details(self) -> None:
         from jira_tempo_mcp.templates._shared import drop_lines_matching_title
 
         result = drop_lines_matching_title(self.COMMENT, self.TITLE)
-        assert "PROXY-BOT" not in result
+        assert "SVC-BOT" not in result
         # Raw line preserved verbatim (marker stripping is the renderer's job).
         assert result == "+ разработка платформы"
 
@@ -304,9 +304,9 @@ class TestTitleEchoDrop:
         assert drop_lines_matching_title(self.TITLE, self.TITLE) == self.TITLE
         assert (
             drop_lines_matching_title(
-                "PROXY-BOT: Создать agent registry  / agent-gateway", self.TITLE
+                "SVC-BOT: Создать agent registry  / agent-gateway", self.TITLE
             )
-            == "PROXY-BOT: Создать agent registry  / agent-gateway"
+            == "SVC-BOT: Создать agent registry  / agent-gateway"
         )
 
     def test_helper_noop_when_title_empty_or_no_match(self) -> None:
@@ -347,7 +347,7 @@ class TestTitleEchoDrop:
             friday=FRIDAY,
             issue_titles={"PROXY-1": self.TITLE},
         )
-        assert rendered.count("PROXY-BOT: Создать agent registry") == 1  # title only
+        assert rendered.count("SVC-BOT: Создать agent registry") == 1  # title only
         assert "+ разработка платформы" in rendered
         # Time suffix attaches to the LAST detail line (render_comment_lines).
         assert "+ код-ревью — 9h" in rendered
@@ -362,7 +362,7 @@ class TestTitleEchoDrop:
             friday=FRIDAY,
             issue_titles={"PROXY-1": self.TITLE},
         )
-        assert "+ PROXY-BOT: Создать agent registry / agent-gateway — 1h" in rendered
+        assert "+ SVC-BOT: Создать agent registry / agent-gateway — 1h" in rendered
 
     def test_team_report_template_no_echo(self) -> None:
         """Team report txt renderer drops the echo too."""
@@ -380,6 +380,6 @@ class TestTitleEchoDrop:
         )
         # No '+' detail line echoes the title (top-5 section legitimately
         # repeats the title, so count '+'-prefixed occurrences instead).
-        assert "+ PROXY-BOT: Создать agent registry" not in rendered
-        assert "  - PROXY-1 (PROXY-BOT: Создать agent registry / agent-gateway):" in rendered
+        assert "+ SVC-BOT: Создать agent registry" not in rendered
+        assert "  - PROXY-1 (SVC-BOT: Создать agent registry / agent-gateway):" in rendered
         assert "+ разработка платформы — 2h" in rendered
