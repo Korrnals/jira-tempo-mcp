@@ -81,8 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parent `fields` block was NOT applied to children at all.
 - **Child created without a Jira key** — the handler no longer attempts a
   link with an empty outward handle; the child renders as
-  `+ ? (created, key missing (id=…) — not linked)` so it stays locatable by
-  its Jira id.
+  `+ ? «<summary>» (created, key missing (id=…) — not linked)` so it stays
+  locatable by its Jira id and recognizable by its summary.
 - **`estimate_hours` validation unified** — one shared validator (moved to
   `utils`) for the client and the server: real numbers only (bools
   rejected), finite, > 0, and at least one minute (`hours × 60 ≥ 1`; a

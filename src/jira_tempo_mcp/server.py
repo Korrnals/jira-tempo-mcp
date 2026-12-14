@@ -1758,7 +1758,7 @@ async def _handle_create_issue_from_template(
     # A failed child->parent LINK is deliberately NOT a child failure: it is
     # reported inline ('! link failed') and child creation continues, so a
     # misconfigured link type cannot leave the tree half-created.
-    created: list[tuple[str, str, float | None, str | None]] = []
+    created: list[tuple[str, str, str, float | None, str | None]] = []
     failed: dict[str, str] = {}
     for child in rendered.children:
         # Merge order parent → child → extra (last-wins): in attach mode the
@@ -1789,7 +1789,7 @@ async def _handle_create_issue_from_template(
         # report the evidence Jira did return, so the child is locatable.
         link_error: str | None = None
         if not child_key:
-            created.append((child_key, child_id, child.estimate_hours, None))
+            created.append((child_key, child_id, child.summary, child.estimate_hours, None))
             continue
         if link_children and template.child_link_type:
             try:
@@ -1801,13 +1801,14 @@ async def _handle_create_issue_from_template(
                 )
             except JiraTempoError as exc:
                 link_error = _user_friendly_error(exc)
-        created.append((child_key, child_id, child.estimate_hours, link_error))
+        created.append((child_key, child_id, child.summary, child.estimate_hours, link_error))
 
     lines.append(f"Created children ({len(created)}/{len(rendered.children)}):")
-    for child_key, child_id, estimate, link_error in created:
+    for child_key, child_id, child_summary, estimate, link_error in created:
         if not child_key:
             lines.append(
-                f"  + ? (created, key missing (id={child_id or 'unknown'}) — not linked)"
+                f"  + ? «{child_summary}» (created, key missing "
+                f"(id={child_id or 'unknown'}) — not linked)"
             )
         elif estimate is not None:
             lines.append(f"  + {child_key} ({format_estimate_hours(float(estimate))}, created)")
@@ -1822,7 +1823,7 @@ async def _handle_create_issue_from_template(
             "Creation stopped at the first failure — earlier children were "
             "created and are NOT rolled back."
         )
-    elif any(link_error is not None for _key, _id, _est, link_error in created):
+    elif any(link_error is not None for _key, _id, _s, _est, link_error in created):
         lines.append(
             "All children created, but some links failed — see '! link failed' "
             "lines above; child creation was not stopped."

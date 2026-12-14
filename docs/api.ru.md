@@ -545,7 +545,7 @@ Task templates (1):
 `extra_fields` побеждают при конфликте) — родитель уже существует
 и не обновляется (отчёт явно говорит об этом, когда такие поля есть).
 Созданный без ключа Jira ребёнок печатается как
-`+ ? (created, key missing (id=…) — not linked)` и не связывается.
+`+ ? «<summary>» (created, key missing (id=…) — not linked)` и не связывается.
 
 Заголовки, описания и теги рендерятся через jinja2 с аргументами вызова
 (подробнее — [task-templates.ru.md](task-templates.ru.md)). Блоки `fields`
@@ -605,7 +605,7 @@ All children created successfully.
 Ребёнок создан, но возвращён без ключа (защитный отчёт, без связи):
 
 ```text
-  + ? (created, key missing (id=10042) — not linked)
+  + ? «Второй ребёнок» (created, key missing (id=10042) — not linked)
 ```
 
 При ошибке дочерней задачи:

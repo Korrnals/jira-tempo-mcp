@@ -540,7 +540,8 @@ then merged onto EVERY child (child fields and `extra_fields` win on
 conflict) — the parent already exists and is not updated
 (the report states this explicitly whenever such fields are present). A
 child created without a Jira key is reported as
-`+ ? (created, key missing (id=…) — not linked)` and is not linked.
+`+ ? «<summary>» (created, key missing (id=…) — not linked)` and is not
+linked.
 
 Template titles, descriptions, and tags are jinja2-rendered with the
 call arguments (see [task-templates.md](task-templates.md)). Template
@@ -600,7 +601,7 @@ All children created successfully.
 A child created but returned without a key (defensive reporting, not linked):
 
 ```text
-  + ? (created, key missing (id=10042) — not linked)
+  + ? «Second child» (created, key missing (id=10042) — not linked)
 ```
 
 On a child failure:

@@ -1375,7 +1375,7 @@ tasks:
         # The parent succeeded; the child was created but has no key.
         assert len(issue_calls) == 2
         assert link_calls == []  # nothing to link — no outward handle
-        assert "+ ? (created, key missing (id=901) — not linked)" in result
+        assert "+ ? «Child 1» (created, key missing (id=901) — not linked)" in result
         assert "! link failed" not in result
 
     async def test_identity_key_in_extra_fields_rejected_no_http(self) -> None:
