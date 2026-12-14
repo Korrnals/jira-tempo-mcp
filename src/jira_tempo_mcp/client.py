@@ -8,14 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 import re
 from typing import Any
 
 import httpx
 
 from .config import Config
-from .utils import validate_extra_fields
+from .utils import format_estimate_hours, validate_estimate_hours, validate_extra_fields
 
 logger = logging.getLogger(__name__)
 
@@ -28,35 +27,11 @@ def _retry_backoff_seconds(attempt: int) -> float:
     return float(min(0.5 * (2 ** attempt), 30.0))
 
 
-def _validate_estimate_hours(estimate_hours: float) -> float:
-    """Validate an hours estimate for issue time tracking.
-
-    Must be a real number (``bool`` rejected explicitly — it subclasses
-    ``int``), finite, and strictly positive. Returns the value as ``float``.
-    Raises :class:`JiraTempoError` otherwise (client-side validation).
-    """
-    if isinstance(estimate_hours, bool) or not isinstance(estimate_hours, (int, float)):
-        raise JiraTempoError("estimate_hours must be a positive number of hours.")
-    hours = float(estimate_hours)
-    if not math.isfinite(hours) or hours <= 0:
-        raise JiraTempoError("estimate_hours must be a positive, finite number of hours.")
-    return hours
-
-
-def _format_estimate_hours(hours: float) -> str:
-    """Format hours as a Jira ``originalEstimate`` string.
-
-    Whole hours render as ``"4h"``; fractional hours render as total minutes
-    (``1.5`` -> ``"90m"``) — a single Jira time-unit ([w|d|h|m]) with no
-    mixed-unit forms. Deliberately NOT ``utils.format_seconds_to_human``:
-    that one renders human-friendly combined units for REPORT display, this
-    renders a single-unit value for the API payload (different semantics).
-    """
-    if hours <= 0:
-        raise JiraTempoError("estimate_hours must be a positive number of hours.")
-    if hours.is_integer():
-        return f"{int(hours)}h"
-    return f"{round(hours * 60)}m"
+# extra_fields keys that would overwrite the create payload's identity
+# fields. They are owned by the dedicated create_issue parameters — an
+# override through extra_fields is almost always a caller bug. CONTENT keys
+# (summary/description/timetracking) stay overridable by design.
+_IDENTITY_FIELD_KEYS = ("project", "issuetype", "parent")
 
 
 class JiraTempoError(Exception):
@@ -425,6 +400,8 @@ class JiraTempoClient:
             must be Jira field ids (``customfield_10100``) matching
             ``^[a-zA-Z][a-zA-Z0-9_.]*$``; values must be scalars or flat
             dicts of scalars (``{"value": ...}`` / ``{"name": ...}``).
+            The identity keys ``project`` / ``issuetype`` / ``parent`` are
+            rejected — they are owned by the dedicated parameters.
 
         Returns a normalized dict: ``key``, ``id``, ``self`` (the fields Jira
         returns from the create endpoint).
@@ -453,13 +430,22 @@ class JiraTempoClient:
                 raise JiraTempoError("parent_key must be a non-empty string when provided.")
             fields["parent"] = {"key": parent_key.strip().upper()}
         if estimate_hours is not None:
-            hours = _validate_estimate_hours(estimate_hours)
-            fields["timetracking"] = {"originalEstimate": _format_estimate_hours(hours)}
+            try:
+                hours = validate_estimate_hours(estimate_hours)
+            except ValueError as exc:
+                raise JiraTempoError(str(exc)) from exc
+            fields["timetracking"] = {"originalEstimate": format_estimate_hours(hours)}
         if extra_fields:
             try:
                 validated_extra = validate_extra_fields(extra_fields)
             except ValueError as exc:
                 raise JiraTempoError(str(exc)) from exc
+            for identity_key in _IDENTITY_FIELD_KEYS:
+                if identity_key in validated_extra:
+                    raise JiraTempoError(
+                        f"extra_fields[{identity_key!r}] overrides an identity field — "
+                        f"use the dedicated parameter instead."
+                    )
             # Raw merge LAST: extra fields override the base keys (last-wins).
             fields = {**fields, **validated_extra}
         data = await self._request("POST", url, self._jira_headers(), json={"fields": fields})
@@ -513,7 +499,9 @@ class JiraTempoClient:
             "self": data.get("self", ""),
         }
 
-    async def list_jira_fields(self, custom_only: bool = True) -> list[dict[str, Any]]:
+    async def list_jira_fields(
+        self, custom_only: bool = True, search: str | None = None
+    ) -> list[dict[str, Any]]:
         """List Jira field definitions via GET /rest/api/2/field.
 
         Returns one ``{"id", "name", "custom"}`` dict per field, in the order
@@ -521,9 +509,15 @@ class JiraTempoClient:
         custom fields (``customfield_*``) are listed — that is the discovery
         surface for :meth:`create_issue` ``extra_fields`` keys.
 
+        ``search``: optional case-insensitive substring filter applied to the
+        field id AND name (e.g. ``"Сложность"`` or ``"customfield_101"``).
+        Filtering happens here, BEFORE any caller-side sorting/capping, so a
+        needle that sits past the output cap is still found.
+
         Raises :class:`JiraTempoError` on API errors and on an unexpected
         response shape.
         """
+        needle = search.strip().lower() if isinstance(search, str) and search.strip() else ""
         url = f"{self._config.jira_api_base}/field"
         data = await self._request("GET", url, self._jira_headers())
         if not isinstance(data, list):
@@ -535,13 +529,14 @@ class JiraTempoClient:
             custom = bool(item.get("custom", False))
             if custom_only and not custom:
                 continue
-            out.append(
-                {
-                    "id": str(item.get("id", "")),
-                    "name": str(item.get("name", "")),
-                    "custom": custom,
-                }
-            )
+            entry: dict[str, Any] = {
+                "id": str(item.get("id", "")),
+                "name": str(item.get("name", "")),
+                "custom": custom,
+            }
+            if needle and needle not in entry["id"].lower() and needle not in entry["name"].lower():
+                continue
+            out.append(entry)
         return out
 
     async def add_issue_comment(self, issue_key: str, comment: str) -> dict[str, Any]:
