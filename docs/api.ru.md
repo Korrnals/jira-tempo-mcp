@@ -1,6 +1,6 @@
 # 🌐 API — MCP-инструменты
 
-Сервер открывает 23 инструмента через Model Context Protocol. Каждый
+Сервер открывает 25 инструментов через Model Context Protocol. Каждый
 инструмент определён в `src/jira_tempo_mcp/server.py` и диспетчеризуется
 через таблицу (`_TOOL_HANDLERS`).
 
@@ -15,11 +15,13 @@
 | [`create_worklog`](#-create_worklog) | Worklog'и | Учесть время на задаче Jira |
 | [`create_worklogs`](#-create_worklogs) | Worklog'и | Учесть время пакетно — до 20 worklog'ов за вызов (запись) |
 | [`delete_worklog`](#-delete_worklog) | Worklog'и | Удалить worklog по ID |
-| [`get_issue`](#-get_issue) | Задачи | Получить метаданные задачи Jira (9 полей, включая описание) |
-| [`create_issue`](#-create_issue) | Задачи | Создать новую задачу в проекте (в том числе подзадачу) |
+| [`get_issue`](#-get_issue) | Задачи | Получить метаданные задачи Jira (9 полей, включая описание; кастомные поля — опционально) |
+| [`create_issue`](#-create_issue) | Задачи | Создать новую задачу (в том числе подзадачу) с оценкой и кастомными полями |
+| [`create_issue_link`](#-create_issue_link) | Задачи | Создать типизированную ссылку между двумя задачами (запись; по умолчанию `Blocks`) |
+| [`list_jira_fields`](#-list_jira_fields) | Задачи | Список определений полей Jira (чтение; по умолчанию только кастомные) |
 | [`add_issue_comment`](#-add_issue_comment) | Задачи | Добавить комментарий к существующей задаче |
-| [`list_issue_templates`](#-list_issue_templates) | Задачи | Показать доступные шаблоны задач (встроенные + пользовательские) |
-| [`create_issue_from_template`](#-create_issue_from_template) | Задачи | Создать родительскую задачу и дочерние подзадачи из шаблона задач |
+| [`list_issue_templates`](#-list_issue_templates) | Задачи | Список доступных шаблонов задач (встроенные + пользовательские) |
+| [`create_issue_from_template`](#-create_issue_from_template) | Задачи | Создать родительскую задачу и дочерние подзадачи из шаблона (или привязать детей к существующему родителю) |
 | [`list_favorite_issues`](#-list_favorite_issues) | Задачи | Список избранных задач текущего пользователя |
 | [`list_issues_by_jql`](#-list_issues_by_jql) | Задачи | Поиск задач через JQL-запрос |
 | [`get_current_user`](#-get_current_user) | Пользователи | Данные аутентифицированного пользователя |
@@ -290,20 +292,24 @@ Deleted worklog 12345.
 ## 📋 `get_issue`
 
 Получить метаданные задачи Jira: summary, описание, статус, проект,
-приоритет, исполнителя, срок, тип задачи и компоненты (9 полей).
+приоритет, исполнителя, срок, тип задачи и компоненты (9 полей). С
+`include_custom_fields=true` запрос убирает фильтр полей (Jira отдаёт все
+поля), а ответ дополняется секцией `Custom fields:` с непустыми значениями
+`customfield_*` — поверхность discovery для ключей `extra_fields`.
 
 **Параметры:**
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
 | `issue_key` | string | да | Ключ задачи Jira (напр. `PROJECT-100`) |
+| `include_custom_fields` | boolean | нет | Вернуть также кастомные поля (`customfield_*`). По умолчанию `false` (компактные 9 полей). |
 
 **Пример вызова:**
 
 ```json
 {
   "name": "get_issue",
-  "arguments": { "issue_key": "PROJECT-100" }
+  "arguments": { "issue_key": "PROJECT-100", "include_custom_fields": true }
 }
 ```
 
@@ -319,14 +325,22 @@ Due date: 2026-06-20
 Issue type: Task
 Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
+Custom fields:
+  customfield_10100: L (32 часа)
+  customfield_10101: Сайт komus.ru (ИМК, komus.com)
 ```
+
+Пустые значения кастомных полей (`None`, `""`, `[]`, `{}`) пропускаются.
+Dict-значения разворачиваются в их `value` или `name` (формы Jira для
+select-полей); остальное рендерится компактным JSON.
 
 ---
 
 ## 🆕 `create_issue`
 
-Создать новую задачу Jira в проекте. Опционально задаётся тип задачи и
-ключ родительской задачи (для подзадач или связи с эпиком). Соответствует
+Создать новую задачу Jira в проекте. Опционально задаются тип задачи,
+ключ родительской задачи (для подзадач или связи с эпиком), оценка
+трудозатрат и сырые значения кастомных полей. Соответствует
 `POST /rest/api/2/issue`.
 
 **Параметры:**
@@ -338,6 +352,8 @@ Description: Login fails for LDAP users after session timeout.
 | `description` | string | нет | Описание задачи. По умолчанию пустое. |
 | `issuetype` | string | нет | Тип задачи (напр. `Task`, `Sub-task`). По умолчанию `Task`. |
 | `parent_key` | string | нет | Ключ родительской задачи (напр. `DEVOPS-100`) для подзадач или связи с эпиком. Если задан, в payload добавляется поле `parent`. |
+| `estimate_hours` | number | нет | Положительная оценка в часах для `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Отвергается на клиенте, если не > 0 или не конечное число. |
+| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые в payload `fields` последними (last-wins поверх базовых ключей). Ключи — id полей Jira по маске `^[a-zA-Z][a-zA-Z0-9_.]*$` (напр. `customfield_10100`); значения — скаляры или плоские dict из скаляров (`{"value": ...}` / `{"name": ...}`). id открываются через [`list_jira_fields`](#-list_jira_fields). |
 
 **Пример вызова:**
 
@@ -348,7 +364,9 @@ Description: Login fails for LDAP users after session timeout.
     "project_key": "DEVOPS",
     "summary": "Починить нестабильный интеграционный тест",
     "description": "Сьют случайно падает на CI.",
-    "issuetype": "Task"
+    "issuetype": "Task",
+    "estimate_hours": 16,
+    "extra_fields": { "customfield_10100": { "value": "M (16 часов)" } }
   }
 }
 ```
@@ -356,7 +374,7 @@ Description: Login fails for LDAP users after session timeout.
 **Возвращает:**
 
 ```text
-Created Task DEVOPS-200 in DEVOPS.
+Created Task DEVOPS-200 in DEVOPS. Estimate: 16h.
 Issue ID: 10001
 ```
 
@@ -366,6 +384,81 @@ Issue ID: 10001
 Created Sub-task DEVOPS-201 in DEVOPS (parent DEVOPS-100).
 Issue ID: 10002
 ```
+
+---
+
+## 🔗 `create_issue_link`
+
+Создать типизированную ссылку между двумя существующими задачами.
+Соответствует `POST /rest/api/2/issueLink`. Для `Blocks` (тип по умолчанию)
+направление важно: задача **outward** — блокирующая («blocks …»), задача
+**inward** — блокируемая («is blocked by …»).
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `link_type` | string | нет | Имя типа ссылки точно как настроено в Jira. По умолчанию `Blocks`. |
+| `inward_issue_key` | string | да | Сторона INWARD. Для `Blocks`: блокируемая задача (напр. родитель). |
+| `outward_issue_key` | string | да | Сторона OUTWARD. Для `Blocks`: блокирующая задача (напр. дочерняя подзадача). |
+
+Оба ключа валидируются как ключи задач Jira и приводятся к верхнему
+регистру (та же нормализация, что у `parent_key`).
+
+**Пример вызова:**
+
+```json
+{
+  "name": "create_issue_link",
+  "arguments": {
+    "inward_issue_key": "DEVOPS-100",
+    "outward_issue_key": "DEVOPS-201"
+  }
+}
+```
+
+**Возвращает:**
+
+```text
+Created Blocks link: DEVOPS-201 blocks DEVOPS-100.
+```
+
+Jira отвечает 201 с пустым телом, поэтому id ссылки в тексте ответа нет.
+Запись НЕ ретраится и НЕ откатывается.
+
+---
+
+## 🧾 `list_jira_fields`
+
+Список определений полей Jira (read-only discovery). Соответствует
+`GET /rest/api/2/field`. Возвращает строки `<id> — <name>`, отсортированные
+по имени — поверхность discovery для ключей `extra_fields` перед созданием
+задач.
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `custom_only` | boolean | нет | Только кастомные поля (`customfield_*`). По умолчанию `true`. С `false` выводятся и системные, с пометкой `[system]`. |
+
+**Пример вызова:**
+
+```json
+{
+  "name": "list_jira_fields",
+  "arguments": { "custom_only": true }
+}
+```
+
+**Возвращает:**
+
+```text
+Jira fields (2):
+- customfield_10100 — Сложность
+- customfield_10101 — Классификатор
+```
+
+Вывод ограничен 400 строками с явной пометкой об усечении.
 
 ---
 
@@ -433,13 +526,19 @@ Task templates (1):
 
 Создать родительскую задачу Jira и её дочерние подзадачи из шаблона задач.
 Родитель создаётся первым; дочерние создаются **последовательно** в порядке
-из шаблона, каждая связана с родителем. При первой ошибке дочерней задачи
-создание **останавливается**, и отчёт перечисляет созданное на текущий
-момент — ранее созданные задачи НЕ откатываются. Ошибка родителя прерывает
-весь вызов до первой дочерней задачи.
+из шаблона, каждая связывается с родителем ссылкой типа `child_link_type`
+из шаблона (по умолчанию `Blocks`: ребёнок блокирует родителя). При первой
+ошибке дочерней задачи создание **останавливается**, и отчёт перечисляет
+созданное на текущий момент — ранее созданные задачи НЕ откатываются.
+Ошибка родителя прерывает весь вызов до первой дочерней задачи. С
+`parent_key` дети привязываются к СУЩЕСТВУЮЩЕМУ родителю, родительская
+задача НЕ создаётся.
 
 Заголовки, описания и теги рендерятся через jinja2 с аргументами вызова
-(подробнее — [task-templates.ru.md](task-templates.ru.md)).
+(подробнее — [task-templates.ru.md](task-templates.ru.md)). Блоки `fields`
+шаблона (родитель и дети) — сырые кастомные поля без рендеринга: их
+значения jinja2 не обрабатывает. Дети получают из шаблона `estimate_hours`
+как оценку трудозатрат.
 
 **Параметры:**
 
@@ -449,6 +548,9 @@ Task templates (1):
 | `project_key` | string | да | Ключ целевого проекта (напр. `DEVOPS`). |
 | `summary` | string | да | Описание задачи от вызывающего — рендерится в заголовок родителя (`{{ summary }}`) и доступно описаниям дочерних задач. |
 | `description` | string | нет | Необязательный дополнительный контекст — доступен описаниям шаблона как `{{ user_description }}`. |
+| `parent_key` | string | нет | Ключ существующей родительской задачи (напр. `DEVOPS-100`). Если задан — дети привязываются к ней, родитель НЕ создаётся. |
+| `link_children` | boolean | нет | Связывать каждую созданную дочернюю задачу с родителем ссылкой `child_link_type` из шаблона (по умолчанию `Blocks`). По умолчанию `true`. Неудачная ссылка печатается как `! link failed` и никогда не останавливает создание детей. |
+| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые ПОВЕРХ полей шаблона и для родителя, и для каждого ребёнка (last-wins). Контракт ключей/значений как у `extra_fields` в [`create_issue`](#-create_issue). |
 
 **Пример вызова:**
 
@@ -469,8 +571,18 @@ Task templates (1):
 ```text
 Created parent Task DEVOPS-200.
 Created children (15/15):
-  + DEVOPS-201 (created)
-  + DEVOPS-202 (created)
+  + DEVOPS-201 (32h, created)
+  + DEVOPS-202 (16h, created)
+  ...
+All children created successfully.
+```
+
+Привязка к существующему родителю:
+
+```text
+Attaching children to existing parent DEVOPS-100.
+Created children (15/15):
+  + DEVOPS-201 (32h, created)
   ...
 All children created successfully.
 ```
@@ -484,6 +596,18 @@ Created children (2/15):
   + DEVOPS-202 (created)
   x Прогнать smoke-тесты на стенде (failed: Jira/Tempo API error: API error 400 from ...)
 Creation stopped at the first failure — earlier children were created and are NOT rolled back.
+```
+
+При ошибке ссылки (дети продолжают создаваться):
+
+```text
+Created parent Task DEVOPS-200.
+Created children (2/2):
+  + DEVOPS-201 (created)
+  ! link failed: Jira/Tempo API error: API error 400 ... (link type not found)
+  + DEVOPS-202 (created)
+  ! link failed: ...
+All children created, but some links failed — see '! link failed' lines above; child creation was not stopped.
 ```
 
 ---

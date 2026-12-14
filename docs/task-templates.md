@@ -23,10 +23,18 @@ description: >-                  # parent description, jinja2-rendered;
   {{ user_description }}.{% endif %}
 parent_issuetype: Task           # parent issue type (default Task)
 child_issuetype: Sub-task        # child issue type (default Sub-task)
+child_link_type: "Blocks"        # link type child -> parent (default Blocks; "" disables linking)
+fields:                          # parent custom fields — RAW passthrough (never jinja2-rendered)
+  customfield_10100:
+    value: "Создание и развитие решений автоматизации"
 tasks:                           # ordered child subtasks (at least one)
   - tag: "[terraform]"           # optional prefix rendered before the summary
     summary: "Подготовить IaC-манифесты для нового стенда"  # jinja2-rendered
     description: "Создать и проверить Terraform-манифесты для ландшафта «{{ summary }}»."
+    estimate_hours: 32           # positive hours -> child timetracking.originalEstimate "32h"
+    fields:                      # child custom fields — same raw passthrough contract
+      customfield_10101:
+        value: "L (32 часа)"
   - summary: "Прогнать smoke-тесты на стенде"  # no description -> duplicates the summary
 ```
 
@@ -39,6 +47,13 @@ tasks:                           # ordered child subtasks (at least one)
 | `tasks` | Required, at least one child; each child requires a non-empty `summary` |
 | `tag` | Optional, single line (no newlines) |
 | `parent_issuetype` / `child_issuetype` | Optional; default `Task` / `Sub-task` |
+| `child_link_type` | Optional link type name from child to parent; default `Blocks`; empty string disables linking |
+| `estimate_hours` (child) | Optional; must be a positive, finite number (no bools, no numeric strings). Rendered into the child payload as `timetracking.originalEstimate` (whole hours `4` → `4h`, fractional `1.5` → `90m`) |
+| `fields` (parent and child) | Optional dict; keys match `^[a-zA-Z][a-zA-Z0-9_.]*$` (Jira field ids, e.g. `customfield_10100`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). Lists, `None`, nested dicts rejected. Values are **raw passthrough — never jinja2-rendered** |
+
+All new keys are optional with defaults: a legacy template without
+`estimate_hours` / `fields` / `child_link_type` keeps loading unchanged
+(estimate `None`, fields `{}`, link type `Blocks`).
 
 A legacy `project_key` field in a template file is **ignored** — the field
 was removed from the schema because the target project is always provided
@@ -125,7 +140,26 @@ tasks:
 
 3. Result: parent `Task DEVOPS-200` ("Deploy release 1.4 to staging", the
 rendered description) plus three sequential `Sub-task` children linked to
-it, in template order.
+it (default `Blocks`: child blocks parent), in template order.
+
+---
+
+## 🔗 Existing-parent mode and call-time overrides
+
+`create_issue_from_template` accepts three call-time knobs on top of the
+template:
+
+- **`parent_key`** — attach mode. When set (e.g. `DEVOPS-100`), the children
+  attach to the EXISTING parent and no parent issue is created; the report
+  starts with `Attaching children to existing parent DEVOPS-100.`
+- **`link_children`** (default `true`) — create the `child_link_type` link
+  (default `Blocks`: child blocks parent) from every created child to the
+  parent. A failed link is reported as `! link failed: <reason>` and never
+  stops child creation. `false` skips linking entirely; a template-level
+  `child_link_type: ""` does the same.
+- **`extra_fields`** — raw custom fields merged OVER the template's own
+  `fields` for the parent AND every child (last-wins). Same key/value
+  contract as in the table above.
 
 ---
 
@@ -133,4 +167,6 @@ it, in template order.
 
 - [API reference — `create_issue_from_template`](api.md#-create_issue_from_template)
 - [API reference — `list_issue_templates`](api.md#-list_issue_templates)
+- [API reference — `create_issue_link`](api.md#-create_issue_link)
+- [API reference — `list_jira_fields`](api.md#-list_jira_fields)
 - [Custom report templates](templates.md) (a separate, report-side system)

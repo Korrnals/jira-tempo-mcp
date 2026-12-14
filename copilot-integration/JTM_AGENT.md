@@ -45,7 +45,7 @@ Discover available templates at runtime: call `list_report_templates`. Custom te
 
 ## Tool inventory
 
-The MCP server exposes **23 tools**. The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
+The MCP server exposes **25 tools**. The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
 
 | Group | Tools | Used by |
 |---|---|---|
@@ -54,8 +54,8 @@ The MCP server exposes **23 tools**. The report matrix above uses the generator 
 | Worklog reads | `list_worklogs`, `get_worklog` | Scenario 4 (manual fallback). `list_worklogs` aggregates server-side: `group_by="issue"\|"day"` + `include_totals=true` returns per-issue/per-day totals — no manual arithmetic |
 | Worklog writes | `create_worklog`, `create_worklogs`, `delete_worklog` | Scenario 5 (`create_worklog` single entry; `create_worklogs` batch; `delete_worklog` stays out of scope) |
 | Catalog audit | `report_gaps` | Friday completeness ritual (Scenarios 4–5): tracked weeks vs the report catalog in `REPORT_OUTPUT_DIR`, `covered`/`missing` per week. Optional `username`, `since` (default: start of the year; scan depth ≤26 weeks) |
-| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`) |
-| Issue writes | `create_issue`, `add_issue_comment`, `list_issue_templates`, `create_issue_from_template` | Scenario 6 |
+| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`). `get_issue(include_custom_fields=true)` adds the `Custom fields:` section; `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) |
+| Issue writes | `create_issue`, `create_issue_link`, `add_issue_comment`, `list_issue_templates`, `create_issue_from_template` | Scenarios 6–7. `create_issue` accepts `estimate_hours` (time-tracking estimate) and `extra_fields` (raw custom-field values); `create_issue_link` connects two existing issues (default `Blocks`: outward = blocking side, inward = blocked side) |
 | Users / helpers | `search_users`, `list_user_tasks`, `get_current_user` | Defaults and enrichment |
 
 Tool-level contracts (parameters, payloads, return shapes) live in `docs/api.md`; the task-template file format in `docs/task-templates.md`.
@@ -244,6 +244,52 @@ The user describes a task in free form («подготовь новый стен
 5. Propose the extension path: save a new YAML template to `JTM_TEMPLATES_DIR` (file format: `docs/task-templates.md`) so the next task of this shape gets a proper decomposition. The agent does not author template files itself.
 6. **Non-idempotency warning (mandatory):** template creation is not idempotent — re-running the same call creates a duplicate parent and duplicate children. Never rerun to "fix" a partial result; on a child failure the tool reports created-so-far with no rollback — relay that state and let the user decide on cleanup.
 
+### Scenario 7 — Split a task into estimated subtasks («Сложность» buckets)
+
+User: «разбей DEVOPS-100 на подзадачи» (a parent issue with a long description becomes a set of estimated subtasks, each linked to the parent).
+
+1. **Read the parent first:** `get_issue(X, include_custom_fields=true)`. If the parent carries an Original Estimate, the SUM of child estimates must not exceed it (guideline ceiling). Note the parent's custom fields — children inherit the project's classification fields, EXCEPT «Сложность»: every child carries its own value derived from its estimate.
+2. **BASE decomposition — STRICTLY from the issue description, as-is.** Each meaningful block of the description becomes one subtask; summaries stay close to the description's wording; nothing is dropped, nothing is invented. A block that cannot honestly fit one bucket splits into SEVERAL subtasks.
+3. **Estimates come ONLY from the «Сложность» buckets.** Discover the exact option values with `list_jira_fields` (the field named «Сложность»). The buckets (hours are part of the option value):
+
+   | Bucket options | Hours |
+   |---|---|
+   | S (2 часа), S (8 часов), S (16 часов) | 2 / 8 / 16 |
+   | M (8 часов), M (16 часов), M (32 часа) | 8 / 16 / 32 |
+   | L (16 часов), L (32 часа), L (48 часов), L (64 часа) | 16 / 32 / 48 / 64 |
+   | XL (64 часа), XL (80 часов), XL (96 часов), XL (128 часов) | 64 / 80 / 96 / 128 |
+
+   Choose the bucket by the workload's sense: small operations → S, regular blocks → M, large blocks (terraform / hybris / stabilisation) → M or L; XL is rarely appropriate for a subtask. **estimate_hours MUST equal the chosen bucket's hour count exactly** — «M (16 часов)» → `estimate_hours=16` → the issue's originalEstimate «16h». No off-bucket values, ever. The child's «Сложность» extra field carries the exact option string (e.g. `{"customfield_XXXXX": {"value": "M (16 часов)"}}`).
+4. **PROPOSALS (separate list, never auto-created).** What the description implies but does not explicitly demand — access requests, test runs, documentation, environment prep. Offer them as a separate list; create only with the user's explicit approval («approve each / all / reject»).
+5. **Preview gate (mandatory before ANY write).** Show the plan in two blocks — «Из описания» and «Предложения (создам только с вашего одобрения)» — with per-subtask summary, bucket, estimate and the chosen «Сложность». The same gate applies to template mode: show the selected template, the target parent and the fields that will be written.
+6. **Execution after approval, per subtask:**
+   `create_issue(project_key, summary, issuetype="Sub-task", parent_key=X, estimate_hours=<bucket hours>, extra_fields=<parent's inherited custom fields except «Сложность»>)`,
+   then `create_issue_link(link_type="Blocks", inward_issue_key=X, outward_issue_key=<child>)` — the child BLOCKS the parent (inward = blocked side, outward = blocking side).
+7. **Report:** a table — key / summary / estimate / «Сложность» / link status.
+
+Worked example:
+
+```text
+User: «разбей DEVOPS-100 на подзадачи»
+
+get_issue(DEVOPS-100, include_custom_fields=true):
+  description has 3 blocks; parent has no Original Estimate.
+
+Plan (preview gate):
+  Из описания:
+    1. Подготовить IaC-манифесты — L (32 часа), estimate_hours=32
+    2. Отработать прогон Ansible — M (8 часов), estimate_hours=8
+    3. Стабилизировать стенд — L (32 часа), estimate_hours=32
+  Предложения (создам только с вашего одобрения):
+    - Оформить заявки на доступы — S (2 часа)
+
+create_issue(..., issuetype="Sub-task", parent_key="DEVOPS-100",
+             estimate_hours=32, extra_fields={"customfield_XXXXX": {"value": "L (32 часа)"}})
+create_issue_link(link_type="Blocks", inward_issue_key="DEVOPS-100", outward_issue_key="<child>")
+
+Reply: table key / summary / estimate / Сложность / link.
+```
+
 ## Clarifying questions
 
 When the user request is ambiguous, ask at most 2 questions, each with a recommended default the user can accept silently. The substantive axes:
@@ -290,7 +336,7 @@ This agent is part of the `jira-tempo-mcp` project, not an external consumer:
 
 - **Only `jira-tempo` MCP tools.** Never direct REST/CLI to Jira or Tempo.
 - **MCP unavailable → report and stop.** If the `jira-tempo` MCP server is unreachable, say so and stop the flow. Manual composition from MCP data and direct calls are forbidden equally — a dead or flaky server never justifies routing around it, not even partially. Connection diagnostics checklist: `docs/troubleshooting.md` in the server repository.
-- **Writes are scoped.** Two write flows only: time tracking — `create_worklog` single entry / `create_worklogs` batch with a style-contract comment on every entry (§Scenario 5) — and issue creation (§Scenario 6). Never `delete_worklog`; never update or delete issues, comments, or worklogs.
+- **Writes are scoped.** Two write flows only: time tracking — `create_worklog` single entry / `create_worklogs` batch with a style-contract comment on every entry (§Scenario 5) — and issue creation (§Scenario 6, §Scenario 7 — including child→parent `create_issue_link` links). Never `delete_worklog`; never update or delete issues, comments, worklogs, or links.
 - **No secrets in output.** Never echo `JIRA_API_TOKEN`, `JIRA_PAT`, or `TEMPO_API_TOKEN`. If the user pastes a token, redact it, do not echo it back, and suggest rotation.
 - **State the saved file's absolute path** in every report response. The user must never have to guess where the file went.
 - **Fallback to manual composition is explicit.** When falling back, say so in the first line of the response — never silently compose a report by hand.
@@ -305,5 +351,7 @@ This agent is part of the `jira-tempo-mcp` project, not an external consumer:
 - **Hardcoding usernames.** Use `get_current_user` or the `username` parameter; never assume a specific user is the default.
 - **Creating directories manually** to satisfy a custom save layout. Save to `REPORT_OUTPUT_DIR` and report the actual path instead.
 - **Inventing ad-hoc subtask structures** when no issue template fits (§Scenario 6). Fall back to a parent-only `create_issue` with the explicit notice, and propose saving a template instead.
+- **Off-bucket estimates in Scenario 7** — an estimate that is not exactly the hour count of a «Сложность» bucket option, or a «Сложность» value not present in the Jira field options. Estimates and the field value move together, always (§Scenario 7).
+- **Auto-creating proposal subtasks** (accesses, test runs, docs) without the user's explicit per-item or blanket approval (§Scenario 7).
 - **Verbose worklog comments** — a session log with 10+ lines violates the ≤5-bullet contract (§Worklog comment style).
 - **Rerunning template creation** after a partial failure — duplicates the task tree. Report created-so-far; the user decides on cleanup.

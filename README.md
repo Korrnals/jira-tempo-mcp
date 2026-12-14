@@ -16,7 +16,7 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 
 | Document | Description |
 |----------|---------|
-| [Features](docs/features.md) | Capability map — what the 23 MCP tools, the CLI, and the agent do |
+| [Features](docs/features.md) | Capability map — what the 25 MCP tools, the CLI, and the agent do |
 | [API Reference](docs/api.md) | Full MCP tool reference with parameters and examples |
 | [Installation](docs/installation.md) | Setup and installation guide |
 | [Configuration](docs/configuration.md) | Environment variables reference |
@@ -33,7 +33,7 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 
 ## 📋 Features
 
-The flat list of all 23 tools is below. For a grouped capability map —
+The flat list of all 25 tools is below. For a grouped capability map —
 reading, time tracking, template decomposition, reports, CLI, agent — see
 [docs/features.md](docs/features.md).
 
@@ -44,11 +44,13 @@ reading, time tracking, template decomposition, reports, CLI, agent — see
 | `create_worklog` | Track time on a Jira issue with a comment |
 | `create_worklogs` | Track time in batch — up to 20 worklogs per call (write, not idempotent) |
 | `delete_worklog` | Delete a worklog (undo mis-tracked time) |
-| `get_issue` | Get Jira issue metadata (summary, status, project) |
-| `create_issue` | Create a new Jira issue (optionally a subtask via parent key) |
+| `get_issue` | Get Jira issue metadata (summary, status, project; custom fields opt-in) |
+| `create_issue` | Create a new Jira issue (optionally a subtask via parent key, with estimate and custom fields) |
+| `create_issue_link` | Link two existing issues with a typed link (default `Blocks`) |
+| `list_jira_fields` | List Jira field definitions (read-only discovery, custom fields by default) |
 | `add_issue_comment` | Add a comment to an existing Jira issue |
 | `list_issue_templates` | List available task templates (builtin + user overrides) |
-| `create_issue_from_template` | Create a parent issue plus ordered child subtasks from a task template |
+| `create_issue_from_template` | Create a parent issue plus ordered child subtasks from a task template (or attach children to an existing parent) |
 | `list_favorite_issues` | List favorite issues for the current user |
 | `search_users` | Search Jira users by name, surname, or username |
 | `list_user_tasks` | Get tasks assigned to a Jira user with status, priority, comments |

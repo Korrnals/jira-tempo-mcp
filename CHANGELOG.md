@@ -5,6 +5,52 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`create_issue_link` tool** — create a typed link between two existing
+  issues (`POST /rest/api/2/issueLink`; default link type `Blocks`).
+  Direction contract: the OUTWARD issue is the blocking side («blocks …»),
+  the INWARD issue is the blocked side («is blocked by …»). Tool count
+  23 → **25**.
+- **`list_jira_fields` tool** — read-only discovery of Jira field
+  definitions (`GET /rest/api/2/field`): `<id> — <name>` lines sorted by
+  name, custom fields only by default (`[system]` marker with
+  `custom_only=false`), output capped at 400 lines with an explicit
+  truncation notice. The discovery surface for `extra_fields` keys.
+- **`create_issue` parameters** — `estimate_hours` (positive hours, lands
+  in the payload as `timetracking.originalEstimate`: `4` → `4h`, `1.5` →
+  `90m`) and `extra_fields` (raw custom-field values merged into the
+  payload `fields` last-wins; keys `^[a-zA-Z][a-zA-Z0-9_.]*$`, values
+  scalars or flat `{"value": ...}` dicts — validated client-side).
+- **`get_issue` parameter** — `include_custom_fields` (default `false`):
+  drops the fields filter and appends a `Custom fields:` section with the
+  issue's non-empty `customfield_*` values.
+- **Task-template schema** — `estimate_hours` and `fields` on every child,
+  `fields` and `child_link_type` (default `Blocks`, empty string disables
+  linking) on the parent. All optional with defaults: legacy templates
+  keep loading unchanged. `render()` now returns a `RenderedTemplate`
+  NamedTuple whose `fields` values are raw passthrough (never
+  jinja2-rendered).
+- **Built-in `stand-preparation` template** — every child carries an
+  `estimate_hours` equal to the hour count of its «Сложность» bucket
+  (S/M/L options, 2–32h here). Custom-field values stay TODO-commented
+  until the `customfield_*` ids are confirmed against the live Jira
+  (discovery returned HTTP 401 — stale PAT).
+
+### Changed
+
+- **`create_issue_from_template`** — new parameters: `parent_key` (attach
+  children to an EXISTING parent; no parent is created, the report starts
+  with «Attaching children to existing parent …»), `link_children`
+  (default `true`) and `extra_fields` (merged over the template's fields
+  for the parent AND every child, last-wins). Each created child is linked
+  to the parent with the template's `child_link_type` (default `Blocks`:
+  child blocks parent); a failed link is reported as `! link failed: …`
+  and never stops child creation. Child report lines now carry the
+  estimate: `+ DEVOPS-117 (4h, created)`.
+
 ## [0.9.0] — 2026-12-11
 
 ### Added

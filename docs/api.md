@@ -1,6 +1,6 @@
 # 🌐 API — MCP tools
 
-The server exposes 23 tools over the Model Context Protocol. Each tool is
+The server exposes 25 tools over the Model Context Protocol. Each tool is
 defined in `src/jira_tempo_mcp/server.py` and dispatched through a table
 (`_TOOL_HANDLERS`).
 
@@ -15,11 +15,13 @@ defined in `src/jira_tempo_mcp/server.py` and dispatched through a table
 | [`create_worklog`](#-create_worklog) | Worklogs | Track time on a Jira issue |
 | [`create_worklogs`](#-create_worklogs) | Worklogs | Track time in batch — up to 20 worklogs per call (write) |
 | [`delete_worklog`](#-delete_worklog) | Worklogs | Delete a worklog by ID |
-| [`get_issue`](#-get_issue) | Issues | Get Jira issue metadata (9 fields, incl. description) |
-| [`create_issue`](#-create_issue) | Issues | Create a new issue in a project (optionally a subtask) |
+| [`get_issue`](#-get_issue) | Issues | Get Jira issue metadata (9 fields, incl. description; custom fields opt-in) |
+| [`create_issue`](#-create_issue) | Issues | Create a new issue (optionally a subtask) with estimate + custom fields |
+| [`create_issue_link`](#-create_issue_link) | Issues | Create a typed link between two issues (write; default `Blocks`) |
+| [`list_jira_fields`](#-list_jira_fields) | Issues | Discover Jira field definitions (read-only; custom fields by default) |
 | [`add_issue_comment`](#-add_issue_comment) | Issues | Add a comment to an existing issue |
 | [`list_issue_templates`](#-list_issue_templates) | Issues | List available task templates (builtin + user overrides) |
-| [`create_issue_from_template`](#-create_issue_from_template) | Issues | Create a parent issue plus child subtasks from a task template |
+| [`create_issue_from_template`](#-create_issue_from_template) | Issues | Create a parent issue plus child subtasks from a task template (or attach children to an existing parent) |
 | [`list_favorite_issues`](#-list_favorite_issues) | Issues | List favorite issues for the current user |
 | [`list_issues_by_jql`](#-list_issues_by_jql) | Issues | Search issues by JQL query |
 | [`get_current_user`](#-get_current_user) | Users | Get authenticated user info |
@@ -287,20 +289,25 @@ Deleted worklog 12345.
 ## 📋 `get_issue`
 
 Get Jira issue metadata: summary, description, status, project, priority,
-assignee, due date, issue type, and components (9 fields).
+assignee, due date, issue type, and components (9 fields). With
+`include_custom_fields=true` the request drops the fields filter (Jira
+returns every field) and the response gains a `Custom fields:` section with
+the issue's non-empty `customfield_*` values — the discovery surface for
+`extra_fields` keys.
 
 **Parameters:**
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `issue_key` | string | yes | Jira issue key (e.g. `PROJECT-100`) |
+| `include_custom_fields` | boolean | no | Also return custom fields (`customfield_*`). Defaults to `false` (compact 9-field output). |
 
 **Example call:**
 
 ```json
 {
   "name": "get_issue",
-  "arguments": { "issue_key": "PROJECT-100" }
+  "arguments": { "issue_key": "PROJECT-100", "include_custom_fields": true }
 }
 ```
 
@@ -316,15 +323,22 @@ Due date: 2026-06-20
 Issue type: Task
 Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
+Custom fields:
+  customfield_10100: L (32 часа)
+  customfield_10101: Сайт komus.ru (ИМК, komus.com)
 ```
+
+Empty custom-field values (`None`, `""`, `[]`, `{}`) are omitted. Dict
+values unwrap to their `value` or `name` entry (the shapes Jira uses for
+select-type custom fields); anything else renders as compact JSON.
 
 ---
 
 ## 🆕 `create_issue`
 
-Create a new Jira issue in a project. Optionally set an issue type and a
-parent issue key (for subtasks or epic links). Maps to
-`POST /rest/api/2/issue`.
+Create a new Jira issue in a project. Optionally set an issue type, a
+parent issue key (for subtasks or epic links), a time-tracking estimate,
+and raw custom-field values. Maps to `POST /rest/api/2/issue`.
 
 **Parameters:**
 
@@ -335,6 +349,8 @@ parent issue key (for subtasks or epic links). Maps to
 | `description` | string | no | Issue description. Defaults to empty. |
 | `issuetype` | string | no | Issue type name (e.g. `Task`, `Sub-task`). Defaults to `Task`. |
 | `parent_key` | string | no | Parent issue key (e.g. `DEVOPS-100`) for subtasks or epic links. When set, the `parent` field is included in the create payload. |
+| `estimate_hours` | number | no | Positive time estimate in hours for the issue's `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Rejected client-side unless > 0 and finite. |
+| `extra_fields` | object | no | Raw custom-fields merged into the payload `fields` last (last-wins over the base keys). Keys are Jira field ids matching `^[a-zA-Z][a-zA-Z0-9_.]*$` (e.g. `customfield_10100`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). Discover ids with [`list_jira_fields`](#-list_jira_fields). |
 
 **Example call:**
 
@@ -345,7 +361,9 @@ parent issue key (for subtasks or epic links). Maps to
     "project_key": "DEVOPS",
     "summary": "Fix flaky integration test suite",
     "description": "The suite fails randomly on CI.",
-    "issuetype": "Task"
+    "issuetype": "Task",
+    "estimate_hours": 16,
+    "extra_fields": { "customfield_10100": { "value": "M (16 часов)" } }
   }
 }
 ```
@@ -353,7 +371,7 @@ parent issue key (for subtasks or epic links). Maps to
 **Returns:**
 
 ```text
-Created Task DEVOPS-200 in DEVOPS.
+Created Task DEVOPS-200 in DEVOPS. Estimate: 16h.
 Issue ID: 10001
 ```
 
@@ -363,6 +381,80 @@ With `parent_key`:
 Created Sub-task DEVOPS-201 in DEVOPS (parent DEVOPS-100).
 Issue ID: 10002
 ```
+
+---
+
+## 🔗 `create_issue_link`
+
+Create a typed link between two existing issues. Maps to
+`POST /rest/api/2/issueLink`. Direction matters for `Blocks` (the default
+link type): the **outward** issue is the blocking side («blocks …»), the
+**inward** issue is the blocked side («is blocked by …»).
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `link_type` | string | no | Link type name exactly as configured in Jira. Defaults to `Blocks`. |
+| `inward_issue_key` | string | yes | INWARD side of the link. For `Blocks`: the blocked issue (e.g. the parent). |
+| `outward_issue_key` | string | yes | OUTWARD side of the link. For `Blocks`: the blocking issue (e.g. the child subtask). |
+
+Both keys are validated as Jira issue keys and uppercased (same
+normalization as `parent_key`).
+
+**Example call:**
+
+```json
+{
+  "name": "create_issue_link",
+  "arguments": {
+    "inward_issue_key": "DEVOPS-100",
+    "outward_issue_key": "DEVOPS-201"
+  }
+}
+```
+
+**Returns:**
+
+```text
+Created Blocks link: DEVOPS-201 blocks DEVOPS-100.
+```
+
+Jira answers 201 with an empty body, so a successful link returns no link id
+in the response text. The write is NOT retried and NOT rolled back.
+
+---
+
+## 🧾 `list_jira_fields`
+
+List Jira field definitions (read-only discovery). Maps to
+`GET /rest/api/2/field`. Returns `<id> — <name>` lines sorted by name — the
+discovery surface for `extra_fields` keys before creating issues.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `custom_only` | boolean | no | Only custom fields (`customfield_*`). Defaults to `true`. With `false`, system fields appear too, marked `[system]`. |
+
+**Example call:**
+
+```json
+{
+  "name": "list_jira_fields",
+  "arguments": { "custom_only": true }
+}
+```
+
+**Returns:**
+
+```text
+Jira fields (2):
+- customfield_10100 — Сложность
+- customfield_10101 — Классификатор
+```
+
+Output is capped at 400 lines with an explicit truncation notice.
 
 ---
 
@@ -430,13 +522,18 @@ See [task-templates.md](task-templates.md) for the template file format.
 
 Create a parent Jira issue plus its child subtasks from a task template.
 The parent is created first; children are created **sequentially** in
-template order, each linked to the parent. On the first child failure,
-creation **stops** and the report lists what was created so far — earlier
-children are NOT rolled back. A parent failure aborts the whole call
-before any child is attempted.
+template order, each linked to the parent with the template's
+`child_link_type` (default `Blocks`: child blocks parent). On the first
+child failure, creation **stops** and the report lists what was created so
+far — earlier children are NOT rolled back. A parent failure aborts the
+whole call before any child is attempted. With `parent_key` the children
+attach to an EXISTING parent and no parent issue is created.
 
 Template titles, descriptions, and tags are jinja2-rendered with the
-call arguments (see [task-templates.md](task-templates.md)).
+call arguments (see [task-templates.md](task-templates.md)). Template
+`fields` blocks (parent and children) are raw custom-field passthrough —
+their values are never jinja2-rendered. Children carry the template's
+`estimate_hours` as their time-tracking estimate.
 
 **Parameters:**
 
@@ -446,6 +543,9 @@ call arguments (see [task-templates.md](task-templates.md)).
 | `project_key` | string | yes | Target project key (e.g. `DEVOPS`). |
 | `summary` | string | yes | The user's task description — rendered into the parent title (`{{ summary }}`) and available to child descriptions. |
 | `description` | string | no | Optional extra context — available to template descriptions as `{{ user_description }}`. |
+| `parent_key` | string | no | Existing parent issue key (e.g. `DEVOPS-100`). When set, children attach to it and the parent is NOT created. |
+| `link_children` | boolean | no | Link each created child to the parent with the template's `child_link_type` (default `Blocks`). Defaults to `true`. A failed link is reported as `! link failed` and never stops child creation. |
+| `extra_fields` | object | no | Raw custom-fields merged OVER the template's own fields for the parent AND every child (last-wins). Same key/value contract as [`create_issue`](#-create_issue) `extra_fields`. |
 
 **Example call:**
 
@@ -466,8 +566,18 @@ call arguments (see [task-templates.md](task-templates.md)).
 ```text
 Created parent Task DEVOPS-200.
 Created children (15/15):
-  + DEVOPS-201 (created)
-  + DEVOPS-202 (created)
+  + DEVOPS-201 (32h, created)
+  + DEVOPS-202 (16h, created)
+  ...
+All children created successfully.
+```
+
+Attaching to an existing parent:
+
+```text
+Attaching children to existing parent DEVOPS-100.
+Created children (15/15):
+  + DEVOPS-201 (32h, created)
   ...
 All children created successfully.
 ```
@@ -481,6 +591,18 @@ Created children (2/4):
   + DEVOPS-202 (created)
   x Run the deployment pipeline (failed: Jira/Tempo API error: API error 400 from ...)
 Creation stopped at the first failure — earlier children were created and are NOT rolled back.
+```
+
+On a link failure (children keep creating):
+
+```text
+Created parent Task DEVOPS-200.
+Created children (2/2):
+  + DEVOPS-201 (created)
+  ! link failed: Jira/Tempo API error: API error 400 ... (link type not found)
+  + DEVOPS-202 (created)
+  ! link failed: ...
+All children created, but some links failed — see '! link failed' lines above; child creation was not stopped.
 ```
 
 ---

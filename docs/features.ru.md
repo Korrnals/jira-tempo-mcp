@@ -1,6 +1,6 @@
 # ✨ Возможности — что умеет jira-tempo-mcp
 
-`jira-tempo-mcp` — один пакет с тремя лицами: **MCP-сервер** с 23
+`jira-tempo-mcp` — один пакет с тремя лицами: **MCP-сервер** с 25
 инструментами поверх самохостинг-инстанса Jira (Server / Data Center) +
 Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обновления и
 управления специалистом, и **standalone AI-агент-специалист**, который
@@ -17,7 +17,7 @@ Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обн
 | --- | --- | --- |
 | 🔍 [Чтение Jira и Tempo](#-чтение-jira-и-tempo) | 8 | [api.ru.md](api.ru.md) |
 | ⏱️ [Учёт времени](#-учёт-времени) | 3 | [api.ru.md](api.ru.md) |
-| 🧩 [Создание задач и декомпозиция по шаблонам](#-создание-задач-и-декомпозиция-по-шаблонам) | 4 | [task-templates.ru.md](task-templates.ru.md) |
+| 🧩 [Создание задач и декомпозиция по шаблонам](#-создание-задач-и-декомпозиция-по-шаблонам) | 6 | [task-templates.ru.md](task-templates.ru.md) |
 | 📊 [Отчёты](#-отчёты) | 7 | [reports.ru.md](reports.ru.md), [templates.ru.md](templates.ru.md) |
 | 🩺 [Диагностика](#-диагностика) | 1 | [api.ru.md](api.ru.md) |
 | 🖥️ [CLI и операции](#-cli-и-операции) | 5 команд | [cli.ru.md](cli.ru.md) |
@@ -56,17 +56,23 @@ Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обн
 
 | Инструмент | Что делает |
 | --- | --- |
-| [`create_issue`](api.ru.md#-create_issue) | Создать задачу Jira — в том числе подзадачу через ключ родителя |
+| [`create_issue`](api.ru.md#-create_issue) | Создать задачу Jira — в том числе подзадачу через ключ родителя, с оценкой (`estimate_hours`) и сырыми кастомными полями (`extra_fields`) |
+| [`create_issue_link`](api.ru.md#-create_issue_link) | Связать две существующие задачи типизированной ссылкой (по умолчанию `Blocks`: outward блокирует inward) |
+| [`list_jira_fields`](api.ru.md#-list_jira_fields) | Список определений полей Jira — поверхность discovery для ключей `extra_fields` |
 | [`add_issue_comment`](api.ru.md#-add_issue_comment) | Добавить комментарий к существующей задаче |
 | [`list_issue_templates`](api.ru.md#-list_issue_templates) | Показать доступные шаблоны задач (встроенные + пользовательские) |
-| [`create_issue_from_template`](api.ru.md#-create_issue_from_template) | Создать одну родительскую задачу и упорядоченный список дочерних подзадач из YAML-шаблона |
+| [`create_issue_from_template`](api.ru.md#-create_issue_from_template) | Создать одну родительскую задачу и упорядоченный список дочерних подзадач из YAML-шаблона — или привязать детей к существующему родителю через `parent_key` |
 
 **Шаблон задач** разворачивается в родительскую задачу и упорядоченный
 список дочерних подзадач — повторяемый чеклист одним вызовом. В пакет
-встроен шаблон `stand-preparation` (15 дочерних задач); свои YAML-файлы
-переопределяют встроенные или добавляют новые через переменную окружения
-`JTM_TEMPLATES_DIR`. Поля шаблона рендерятся в песочнице Jinja2 с
-контекстом (`summary`, `user_description`, `project_key`, `today`).
+встроен шаблон `stand-preparation` (15 дочерних задач с оценками по
+бакетам «Сложности»); свои YAML-файлы переопределяют встроенные или
+добавляют новые через переменную окружения `JTM_TEMPLATES_DIR`. Текстовые
+поля шаблона рендерятся в песочнице Jinja2 с контекстом (`summary`,
+`user_description`, `project_key`, `today`); блоки `fields` (значения
+кастомных полей) и `estimate_hours` проходят как есть, а каждый ребёнок
+связывается с родителем ссылкой `child_link_type` из шаблона (по умолчанию
+`Blocks`).
 
 Формат, правила валидации и пример: [task-templates.ru.md](task-templates.ru.md).
 
@@ -152,9 +158,10 @@ git clone не нужен.
 
 - **E2E против реального Jira — только чтение, по политике.** Инструменты
   записи (`create_worklog`, `create_worklogs`, `delete_worklog`,
-  `create_issue`, `add_issue_comment`, `create_issue_from_template`)
-  существуют и покрыты unit-тестами на mock-транспорте; live-проверку записи
-  на реальном инстансе сознательно не выполняем.
+  `create_issue`, `create_issue_link`, `add_issue_comment`,
+  `create_issue_from_template`) существуют и покрыты unit-тестами на
+  mock-транспорте; live-проверку записи на реальном инстансе сознательно не
+  выполняем.
 - **JQL-поиск ограничен 100 результатами** на один вызов `list_issues_by_jql`.
 
 ---
