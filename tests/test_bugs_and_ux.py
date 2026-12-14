@@ -17,15 +17,19 @@ from jira_tempo_mcp.client import (
 from jira_tempo_mcp.config import Config
 from jira_tempo_mcp.report import generate_weekly_report
 from jira_tempo_mcp.server import (
+    _TOOL_HANDLERS,
+    TOOLS,
     _format_worklog_details,
     _handle_add_issue_comment,
     _handle_create_issue,
+    _handle_create_issue_link,
     _handle_create_worklog,
     _handle_get_current_user,
     _handle_get_issue,
     _handle_get_worklog,
     _handle_list_favorites,
     _handle_list_issues_by_jql,
+    _handle_list_jira_fields,
     _handle_list_user_tasks,
     _handle_list_worklogs,
     _validate_tool_arguments,
@@ -449,6 +453,91 @@ class TestUX2GetIssueExpanded:
             {"issue_key": "DEVOPS-100"}, config, cast(JiraTempoClient, mock_client)
         )
         assert "Description: —" in result
+
+    async def test_custom_fields_section_rendered(self) -> None:
+        """include_custom_fields=true appends a 'Custom fields:' section."""
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.get_issue.return_value = {
+            "key": "DEVOPS-100",
+            "fields": {
+                "summary": "Test issue",
+                "customfield_10100": {"value": "L (32 часа)"},
+                "customfield_10101": {"name": "Сайт komus.ru (ИМК, komus.com)"},
+                "customfield_10102": "plain scalar",
+                "customfield_10103": {"extra": "shape", "id": 7},
+            },
+        }
+        result = await _handle_get_issue(
+            {"issue_key": "DEVOPS-100", "include_custom_fields": True},
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        assert "Custom fields:" in result
+        assert "  customfield_10100: L (32 часа)" in result  # dict value unwrapped
+        assert "  customfield_10101: Сайт komus.ru (ИМК, komus.com)" in result  # name unwrap
+        assert "  customfield_10102: plain scalar" in result  # scalar passthrough
+        # Unknown dict shape renders as COMPACT json (no spaces after separators).
+        assert '  customfield_10103: {"extra":"shape","id":7}' in result
+        # The client received the opt-in flag (no params.fields server-side).
+        assert mock_client.get_issue.await_args.kwargs["include_custom_fields"] is True
+
+    async def test_custom_fields_empty_values_skipped(self) -> None:
+        """None / '' / [] / {} custom values are omitted from the section."""
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.get_issue.return_value = {
+            "key": "DEVOPS-100",
+            "fields": {
+                "summary": "Test issue",
+                "customfield_10100": None,
+                "customfield_10101": "",
+                "customfield_10102": [],
+                "customfield_10103": {},
+                "customfield_10104": "kept",
+            },
+        }
+        result = await _handle_get_issue(
+            {"issue_key": "DEVOPS-100", "include_custom_fields": True},
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        assert "Custom fields:" in result
+        assert "customfield_10100" not in result
+        assert "customfield_10101" not in result
+        assert "customfield_10102" not in result
+        assert "customfield_10103" not in result
+        assert "  customfield_10104: kept" in result
+
+    async def test_custom_fields_none_present_shows_placeholder(self) -> None:
+        """No non-empty custom fields -> explicit '(none)' placeholder."""
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.get_issue.return_value = {
+            "key": "DEVOPS-100",
+            "fields": {"summary": "Test issue", "customfield_10100": None},
+        }
+        result = await _handle_get_issue(
+            {"issue_key": "DEVOPS-100", "include_custom_fields": True},
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        assert "Custom fields:" in result
+        assert "  (none)" in result
+
+    async def test_custom_fields_default_off(self) -> None:
+        """Default call (no flag): no custom fields section, flag False forwarded."""
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.get_issue.return_value = {
+            "key": "DEVOPS-100",
+            "fields": {"summary": "Test issue", "customfield_10100": {"value": "X"}},
+        }
+        result = await _handle_get_issue(
+            {"issue_key": "DEVOPS-100"}, config, cast(JiraTempoClient, mock_client)
+        )
+        assert "Custom fields:" not in result
+        assert mock_client.get_issue.await_args.kwargs["include_custom_fields"] is False
 
 
 # --- UX-3: comments in list_user_tasks ---
@@ -954,6 +1043,72 @@ class TestCreateIssueTool:
                 cast(JiraTempoClient, mock_client),
             )
 
+    async def test_estimate_and_extra_fields_forwarded(self) -> None:
+        """estimate_hours / extra_fields are forwarded to the client verbatim."""
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.create_issue.return_value = {"key": "DEVOPS-202", "id": "10003", "self": "u"}
+        result = await _handle_create_issue(
+            {
+                "project_key": "DEVOPS",
+                "summary": "Subtask with estimate",
+                "estimate_hours": 16,
+                "extra_fields": {"customfield_10100": {"value": "M (16 часов)"}},
+            },
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        assert "Estimate: 16h" in result
+        kwargs = mock_client.create_issue.await_args.kwargs
+        assert kwargs["estimate_hours"] == 16
+        assert kwargs["extra_fields"] == {"customfield_10100": {"value": "M (16 часов)"}}
+
+    async def test_estimate_defaults_to_none(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.create_issue.return_value = {"key": "DEVOPS-203", "id": "10004", "self": "u"}
+        await _handle_create_issue(
+            {"project_key": "DEVOPS", "summary": "S"},
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        kwargs = mock_client.create_issue.await_args.kwargs
+        assert kwargs["estimate_hours"] is None
+        assert kwargs["extra_fields"] is None
+
+    async def test_estimate_non_number_rejected(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="estimate_hours"):
+            await _handle_create_issue(
+                {"project_key": "DEVOPS", "summary": "S", "estimate_hours": "16"},
+                config,
+                cast(JiraTempoClient, mock_client),
+            )
+        mock_client.create_issue.assert_not_called()
+
+    async def test_estimate_bool_rejected(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="estimate_hours"):
+            await _handle_create_issue(
+                {"project_key": "DEVOPS", "summary": "S", "estimate_hours": True},
+                config,
+                cast(JiraTempoClient, mock_client),
+            )
+        mock_client.create_issue.assert_not_called()
+
+    async def test_extra_fields_non_dict_rejected(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="extra_fields"):
+            await _handle_create_issue(
+                {"project_key": "DEVOPS", "summary": "S", "extra_fields": [1]},
+                config,
+                cast(JiraTempoClient, mock_client),
+            )
+        mock_client.create_issue.assert_not_called()
+
 
 # --- add_issue_comment tool (slice 2a) ---------------------------------------
 
@@ -1010,6 +1165,148 @@ class TestAddIssueCommentTool:
                 cast(JiraTempoClient, mock_client),
             )
         mock_client.add_issue_comment.assert_not_awaited()
+
+
+# --- create_issue_link tool (Scenario 7) --------------------------------------
+
+
+class TestCreateIssueLinkTool:
+    async def test_happy_path_blocks_direction(self) -> None:
+        """Default Blocks: outward (child) blocks inward (parent)."""
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.create_issue_link.return_value = {"id": "10501", "self": "link"}
+        result = await _handle_create_issue_link(
+            {"inward_issue_key": "DEVOPS-1", "outward_issue_key": "DEVOPS-2"},
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        assert "DEVOPS-2 blocks DEVOPS-1" in result
+        mock_client.create_issue_link.assert_awaited_once_with("Blocks", "DEVOPS-1", "DEVOPS-2")
+
+    async def test_custom_link_type(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.create_issue_link.return_value = {"id": "", "self": ""}
+        result = await _handle_create_issue_link(
+            {
+                "link_type": "Relates",
+                "inward_issue_key": "DEVOPS-1",
+                "outward_issue_key": "DEVOPS-2",
+            },
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        mock_client.create_issue_link.assert_awaited_once_with("Relates", "DEVOPS-1", "DEVOPS-2")
+        assert "outward=DEVOPS-2" in result
+        assert "10501" not in result  # empty id is not echoed
+
+    async def test_lowercase_keys_uppercased_before_validation(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.create_issue_link.return_value = {"id": "1", "self": "u"}
+        await _handle_create_issue_link(
+            {"inward_issue_key": "devops-1", "outward_issue_key": "devops-2"},
+            config,
+            cast(JiraTempoClient, mock_client),
+        )
+        mock_client.create_issue_link.assert_awaited_once_with("Blocks", "DEVOPS-1", "DEVOPS-2")
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            {"inward_issue_key": "DEVOPS-1"},  # outward missing
+            {"outward_issue_key": "DEVOPS-2"},  # inward missing
+            {"inward_issue_key": "", "outward_issue_key": "DEVOPS-2"},
+            {"inward_issue_key": "DEVOPS-1", "outward_issue_key": "bad key!"},
+            {"link_type": "  ", "inward_issue_key": "DEVOPS-1", "outward_issue_key": "DEVOPS-2"},
+        ],
+    )
+    async def test_invalid_arguments_rejected(self, arguments: dict[str, Any]) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError):
+            await _handle_create_issue_link(arguments, config, cast(JiraTempoClient, mock_client))
+        mock_client.create_issue_link.assert_not_awaited()
+
+
+# --- list_jira_fields tool (discovery) ----------------------------------------
+
+
+class TestListJiraFieldsTool:
+    async def test_happy_path_sorted_by_name(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.list_jira_fields.return_value = [
+            {"id": "customfield_10101", "name": "Классификатор", "custom": True},
+            {"id": "customfield_10100", "name": "Сложность", "custom": True},
+            {"id": "customfield_10102", "name": "Арт-объект", "custom": True},
+        ]
+        result = await _handle_list_jira_fields(
+            {}, config, cast(JiraTempoClient, mock_client)
+        )
+        assert "Jira fields (3):" in result
+        lines = [line for line in result.splitlines() if line.startswith("- ")]
+        # Sorted by name (case-insensitive), '<id> — <name>' format.
+        assert lines == [
+            "- customfield_10102 — Арт-объект",
+            "- customfield_10101 — Классификатор",
+            "- customfield_10100 — Сложность",
+        ]
+        mock_client.list_jira_fields.assert_awaited_once_with(custom_only=True)
+
+    async def test_custom_only_false_marks_system_fields(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.list_jira_fields.return_value = [
+            {"id": "summary", "name": "Summary", "custom": False},
+            {"id": "customfield_10100", "name": "Сложность", "custom": True},
+        ]
+        result = await _handle_list_jira_fields(
+            {"custom_only": False}, config, cast(JiraTempoClient, mock_client)
+        )
+        assert "- summary — Summary [system]" in result
+        assert "- customfield_10100 — Сложность" in result
+        mock_client.list_jira_fields.assert_awaited_once_with(custom_only=False)
+
+    async def test_empty_result(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.list_jira_fields.return_value = []
+        result = await _handle_list_jira_fields({}, config, cast(JiraTempoClient, mock_client))
+        assert result == "No Jira fields returned."
+
+    async def test_output_capped_at_400_lines_with_truncation_notice(self) -> None:
+        config = _make_config()
+        mock_client = AsyncMock(spec=JiraTempoClient)
+        mock_client.list_jira_fields.return_value = [
+            {"id": f"customfield_{i}", "name": f"Field {i:03d}", "custom": True}
+            for i in range(450)
+        ]
+        result = await _handle_list_jira_fields({}, config, cast(JiraTempoClient, mock_client))
+        data_lines = [line for line in result.splitlines() if line.startswith("- ")]
+        assert len(data_lines) == 400  # cap
+        assert "50 more (truncated at 400 lines)" in result
+
+
+# --- tool inventory guard: 23 -> 25 --------------------------------------------
+
+
+class TestToolInventory25:
+    def test_tools_registry_has_25_entries(self) -> None:
+        assert len(TOOLS) == 25
+
+    def test_new_tools_registered_in_both_tables(self) -> None:
+        names = {t.name for t in TOOLS}
+        assert {"create_issue_link", "list_jira_fields"} <= names
+        assert "create_issue_link" in _TOOL_HANDLERS
+        assert "list_jira_fields" in _TOOL_HANDLERS
+
+    def test_create_issue_link_schema_direction_documented(self) -> None:
+        by_name = {t.name: t for t in TOOLS}
+        desc = by_name["create_issue_link"].description or ""
+        assert "Blocks" in desc
+        assert "inward" in desc.lower() and "outward" in desc.lower()
 
 
 class TestIssue33SchemaArgumentValidation:
