@@ -201,10 +201,12 @@ class TaskTemplate(BaseModel):
         "NOT jinja2-rendered.",
     )
     child_link_type: str = Field(
-        default="Blocks",
+        default="",
         description="Issue-link type created from every child to the parent "
-        "(child = blocking side). Empty string disables linking. The name "
-        "must match a link type configured in Jira (default 'Blocks').",
+        "(child = blocking side). DEFAULT IS EMPTY — no links are created "
+        "unless the template sets it explicitly (the shipped "
+        "stand-preparation template uses 'Blocks'). The name must match a "
+        "link type configured in Jira.",
     )
 
     @field_validator("name", "title", "parent_issuetype", "child_issuetype")
@@ -305,12 +307,52 @@ def render_context(
     }
 
 
+# Legacy top-level keys that were removed from the schema but must keep
+# loading silently — warning about them would fire on every legacy file.
+_LEGACY_TEMPLATE_KEYS = {"project_key"}
+
+
+def _warn_unknown_keys(data: dict[str, Any], source: str) -> None:
+    """Log (never raise) on unknown top-level/child keys in a raw template.
+
+    Loader kindness contract: unknown keys are IGNORED so legacy templates
+    keep loading, but a silent typo (``estimates_hours`` instead of
+    ``estimate_hours``) would otherwise degrade the template invisibly — the
+    warning names the offending keys and the source instead.
+    """
+    known_top = set(TaskTemplate.model_fields) | _LEGACY_TEMPLATE_KEYS
+    unknown_top = sorted(str(key) for key in data if str(key) not in known_top)
+    if unknown_top:
+        logger.warning(
+            "Task template %s: unknown top-level keys ignored: %s",
+            source,
+            ", ".join(unknown_top),
+        )
+    tasks = data.get("tasks")
+    if isinstance(tasks, list):
+        known_child = set(TaskTemplateChild.model_fields)
+        for idx, task in enumerate(tasks):
+            if not isinstance(task, dict):
+                continue
+            unknown_child = sorted(str(key) for key in task if str(key) not in known_child)
+            if unknown_child:
+                logger.warning(
+                    "Task template %s: unknown keys in tasks[%d] ignored: %s",
+                    source,
+                    idx,
+                    ", ".join(unknown_child),
+                )
+
+
 def parse_task_template(data: dict[str, Any], *, source: str) -> TaskTemplate:
     """Validate a raw YAML mapping into a :class:`TaskTemplate`.
 
     ``source`` is used only in error messages (file path or '<builtin>').
-    Raises ``ValueError`` (including pydantic ValidationError) on invalid data.
+    Unknown top-level/child keys are tolerated (a logged warning names them)
+    so legacy templates keep loading. Raises ``ValueError`` (including
+    pydantic ValidationError) on invalid data.
     """
+    _warn_unknown_keys(data, source)
     try:
         return TaskTemplate.model_validate(data)
     except ValueError as exc:
