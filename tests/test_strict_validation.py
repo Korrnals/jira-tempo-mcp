@@ -20,6 +20,8 @@ from jira_tempo_mcp.server import (
     _handle_generate_report,
     _handle_generate_tasks_report,
     _handle_generate_team_report,
+    _handle_health_check,
+    _handle_list_issues_by_jql,
     _handle_preview_report_template,
 )
 
@@ -173,3 +175,45 @@ class TestStrictDoesNotBreakValidCalls:
             )
         client.find_worker_key.assert_not_called()
         client.search_worklogs.assert_not_called()
+
+
+class TestStrictBooleansEverywhere:
+    """Wave-2: the six remaining bool parameters reject stringy values.
+
+    Same contract as link_children / custom_only / include_custom_fields /
+    include_totals: a string ``"false"`` must not flip the flag via
+    truthiness — it is a loud ValueError, before any client call.
+    """
+
+    @pytest.mark.parametrize(
+        ("handler", "arguments"),
+        [
+            (_handle_generate_report, {"include_dropped": "false"}),
+            (_handle_generate_team_report, {"include_dropped": "yes"}),
+            (
+                _handle_preview_report_template,
+                {"template_name": "default", "live": "true"},
+            ),
+            (
+                _handle_list_issues_by_jql,
+                {"jql": "project = DEVOPS", "include_description": "false"},
+            ),
+            (_handle_generate_tasks_report, {"users": ["jdoe"], "active_only": "false"}),
+            (_handle_health_check, {"probe_apis": "true"}),
+        ],
+        ids=[
+            "weekly:include_dropped",
+            "team:include_dropped",
+            "preview:live",
+            "jql:include_description",
+            "tasks_report:active_only",
+            "health:probe_apis",
+        ],
+    )
+    async def test_stringy_bool_rejected(
+        self, handler: Any, arguments: dict[str, Any]
+    ) -> None:
+        client = _make_mock_client()
+        with pytest.raises(ValueError, match="must be a boolean"):
+            await handler(arguments, _make_config(), cast(JiraTempoClient, client))
+        assert client.mock_calls == []

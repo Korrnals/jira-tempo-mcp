@@ -1032,6 +1032,21 @@ def _reject_unknown_keys(arguments: dict[str, Any], allowed: tuple[str, ...]) ->
         )
 
 
+def _strict_bool(arguments: dict[str, Any], name: str, default: bool) -> bool:
+    """Read a boolean tool argument STRICTLY — no truthiness coercion.
+
+    Same contract as the inline checks for ``link_children`` /
+    ``custom_only`` / ``include_custom_fields``: stringy ``"false"`` /
+    ``"true"`` values raise ``ValueError`` instead of flipping on
+    non-empty-string truthiness (a coerced ``"false"`` silently changing
+    behaviour is worse than a loud error).
+    """
+    value = arguments.get(name, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"'{name}' must be a boolean.")
+    return value
+
+
 # _validate_issue_key and _parse_iso_datetime moved to utils.py (P7: the
 # batch create_worklogs shares them with the single create_worklog);
 # imported above under the same local names.
@@ -1867,7 +1882,7 @@ async def _handle_generate_report(
         raise ValueError("'username' must be a non-empty string.")
 
     fmt = arguments.get("format", "txt")
-    include_dropped = bool(arguments.get("include_dropped", False))
+    include_dropped = _strict_bool(arguments, "include_dropped", default=False)
     dropped: list[str] = []
     path = await generate_weekly_report(
         client,
@@ -1938,7 +1953,7 @@ async def _handle_generate_team_report(
         )
 
     fmt = arguments.get("format", "txt")
-    include_dropped = bool(arguments.get("include_dropped", False))
+    include_dropped = _strict_bool(arguments, "include_dropped", default=False)
     result = await generate_team_report(
         client,
         config,
@@ -2068,7 +2083,7 @@ async def _handle_preview_report_template(
     if profile not in ("default", "minimal", "empty"):
         raise ValueError(f"'sample_data' must be one of default, minimal, empty — got {profile!r}.")
 
-    live = bool(arguments.get("live", False))
+    live = _strict_bool(arguments, "live", default=False)
 
     registry = build_registry(config)
     template = registry.get(template_name)
@@ -2216,7 +2231,7 @@ async def _handle_list_issues_by_jql(
     max_results = arguments.get("max_results", 50)
     if not isinstance(max_results, int) or max_results < 1:
         raise ValueError("'max_results' must be a positive integer.")
-    include_description = bool(arguments.get("include_description", False))
+    include_description = _strict_bool(arguments, "include_description", default=False)
 
     issues = await client.search_issues(
         jql, fields=fields, max_results=max_results, include_description=include_description
@@ -2266,7 +2281,7 @@ async def _handle_generate_tasks_report(
             )
     users = [str(u) for u in users]
 
-    active_only = bool(arguments.get("active_only", False))
+    active_only = _strict_bool(arguments, "active_only", default=False)
 
     out_dir = None
     if raw_dir := arguments.get("output_dir"):
@@ -2294,7 +2309,7 @@ async def _handle_health_check(
     exception CLASS name only (error bodies can echo response payloads).
     """
     _reject_unknown_keys(arguments, ("probe_apis",))
-    probe_apis = bool(arguments.get("probe_apis", False))
+    probe_apis = _strict_bool(arguments, "probe_apis", default=False)
 
     mcp_version = "unknown"
     with contextlib.suppress(importlib_metadata.PackageNotFoundError):
