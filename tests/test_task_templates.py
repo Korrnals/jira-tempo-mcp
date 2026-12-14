@@ -263,18 +263,20 @@ class TestBuiltinTaskTemplates:
         assert len(tpl.tasks) == 15
         for child in tpl.tasks:
             assert child.estimate_hours in bucket_hours, child.summary
+            # The «Сложность» custom field must carry a real bucket option whose
+            # hour count equals the estimate (owner rule: no off-bucket values).
+            value = child.fields.get("customfield_17609", {}).get("value", "")
+            m = re.fullmatch(r"[A-Z]+ \((\d+) час\w*\)", value)
+            assert m is not None, child.summary
+            assert int(m.group(1)) == int(child.estimate_hours), child.summary
 
+        # The file text carries the confirmed field id once per child.
         yaml_path = (
             Path(__file__).resolve().parents[1]
             / "src" / "jira_tempo_mcp" / "templates" / "tasks" / "stand-preparation.yaml"
         )
         text = yaml_path.read_text(encoding="utf-8")
-        pairs = re.findall(
-            r'# Сложность: "[A-Z]+ \((\d+) час\w*\)"\s*\n\s+estimate_hours: (\d+)', text
-        )
-        assert len(pairs) == 15
-        for bucket, estimate in pairs:
-            assert int(estimate) == int(bucket)
+        assert len(re.findall(r"^    fields: \{\"customfield_17609\"", text, re.M)) == 15
 
 
 # --- Jinja2 rendering ---------------------------------------------------------

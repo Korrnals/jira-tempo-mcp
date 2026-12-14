@@ -6,20 +6,17 @@ description: >-
   {{ today }}.
 parent_issuetype: Task
 child_issuetype: Sub-task
-# --- Parent custom fields (TODO: real customfield IDs unknown yet) ----------
-# Discovery against jira-app.komus.net returned HTTP 401 (stale PAT), so the
-# customfield_* IDs are NOT confirmed. Discover them with
-# `list_jira_fields` (custom_only=true) and fill the mapping below, e.g.
-#   fields: {"customfield_10100": {"value": "..."}, ...}
-# Intended parent values (field name -> raw passthrough value):
-#   Классификатор -> {"value": "Создание и развитие решений автоматизации"}
-#   ИТ-сервис     -> {"value": "Сайт komus.ru (ИМК, komus.com)"}
-#   Основание     -> {"value": "Создание и развитие стендов"}
-#   Детализация   -> {"value": "Подготовка стенда"}
-fields: {}
-# --- Child custom field «Сложность» ------------------------------------------
-# Every child below also needs (TODO: same customfield ID discovery):
-#   Сложность -> {"value": "<exact bucket value from its comment>"}
+# --- Parent custom fields (IDs confirmed live 2026-12-14) ---------------------
+# Классификатор=customfield_23207  ИТ-сервис=customfield_10205
+# Основание=customfield_11301      Детализация=customfield_17211
+# Сложность=customfield_17609 (per-child; see buckets below)
+fields:
+  customfield_23207: {"value": "Создание и развитие решений автоматизации"}
+  customfield_10205: {"value": "Сайт komus.ru (ИМК, komus.com)"}
+  customfield_11301: {"value": "Создание и развитие стендов"}
+  customfield_17211: {"value": "Подготовка стенда"}
+# --- Child custom field «Сложность» = customfield_17609 -----------------------
+# Every child carries: fields: {"customfield_17609": {"value": "<bucket>"}}.
 #
 # --- «Сложность» buckets (Jira options; estimate = bucket hours) -------------
 #   S (2 часа)=2h   S (8 часов)=8h    S (16 часов)=16h
@@ -33,75 +30,75 @@ tasks:
   - tag: "[terraform]"
     summary: "Подготовить IaC-манифесты для нового стенда"
     description: "Создать и проверить Terraform-манифесты для ландшафта «{{ summary }}»."
-    # Сложность: "L (32 часа)"
     estimate_hours: 32
+    fields: {"customfield_17609": {"value": "L (32 часа)"}}
   - tag: "[terraform]"
     summary: "Проверить план применения IaC и внести правки"
     description: "Прогнать terraform plan для «{{ summary }}», разобрать расхождения и внести правки."
-    # Сложность: "M (16 часов)"
     estimate_hours: 16
+    fields: {"customfield_17609": {"value": "M (16 часов)"}}
   - tag: "[ansible]"
     summary: "Обновить роли Ansible под новый ландшафт"
     description: "Актуализировать переменные и роли Ansible для стенда «{{ summary }}»."
-    # Сложность: "M (16 часов)"
     estimate_hours: 16
+    fields: {"customfield_17609": {"value": "M (16 часов)"}}
   - tag: "[ansible]"
     summary: "Отработать прогон Ansible на стенде"
     description: "Выполнить playbook-прогон на «{{ summary }}» и убедиться в идемпотентности."
-    # Сложность: "M (8 часов)"
     estimate_hours: 8
+    fields: {"customfield_17609": {"value": "M (8 часов)"}}
   - tag: "[jenkins]"
     summary: "Настроить job для сборки стенда"
     description: "Создать и настроить Jenkins job для сборки «{{ summary }}»."
-    # Сложность: "M (16 часов)"
     estimate_hours: 16
+    fields: {"customfield_17609": {"value": "M (16 часов)"}}
   - tag: "[bitbucket]"
     summary: "Завести репозиторий и права доступа"
     description: "Создать репозиторий в Bitbucket и выдать права команде по «{{ summary }}»."
-    # Сложность: "S (2 часа)"
     estimate_hours: 2
+    fields: {"customfield_17609": {"value": "S (2 часа)"}}
   - tag: "[helpdesk]"
     summary: "Оформить заявки на доступы"
     description: "Создать заявки в HelpDesk на доступы, необходимые для «{{ summary }}»."
-    # Сложность: "S (2 часа)"
     estimate_hours: 2
+    fields: {"customfield_17609": {"value": "S (2 часа)"}}
   - tag: "[kubernetes]"
     summary: "Создать namespace и базовые ресурсы"
     description: "Развернуть namespace и базовые манифесты для «{{ summary }}»."
-    # Сложность: "S (8 часов)"
     estimate_hours: 8
+    fields: {"customfield_17609": {"value": "S (8 часов)"}}
   - tag: "[kubernetes]"
     summary: "Настроить лимиты и квоты namespace"
     description: "Задать ResourceQuota и LimitRange для namespace стенда «{{ summary }}»."
-    # Сложность: "S (2 часа)"
     estimate_hours: 2
+    fields: {"customfield_17609": {"value": "S (2 часа)"}}
   - tag: "[argocd]"
     summary: "Завести приложение ArgoCD"
     description: "Создать Application в ArgoCD для «{{ summary }}» и проверить синхронизацию."
-    # Сложность: "M (8 часов)"
     estimate_hours: 8
+    fields: {"customfield_17609": {"value": "M (8 часов)"}}
   - tag: "[hybris]"
     summary: "Подготовить окружение Hybris"
     description: "Настроить окружение Hybris под «{{ summary }}» (конфиги, деплой-параметры)."
-    # Сложность: "L (32 часа)"
     estimate_hours: 32
+    fields: {"customfield_17609": {"value": "L (32 часа)"}}
   - tag: "[hybris-jenkins]"
     summary: "Настроить пайплайн сборки Hybris"
     description: "Настроить Jenkins-пайплайн сборки Hybris для «{{ summary }}»."
-    # Сложность: "M (16 часов)"
     estimate_hours: 16
+    fields: {"customfield_17609": {"value": "M (16 часов)"}}
   - tag: "[IMK-Services]"
     summary: "Проверить интеграцию IMK-Services"
     description: "Проверить связность и настройки IMK-Services для «{{ summary }}»."
-    # Сложность: "S (8 часов)"
     estimate_hours: 8
+    fields: {"customfield_17609": {"value": "S (8 часов)"}}
   - tag: "[стабилизация]"
     summary: "Стабилизировать стенд после развёртывания"
     description: "Проверить работоспособность «{{ summary }}», собрать замечания и стабилизировать."
-    # Сложность: "L (32 часа)"
     estimate_hours: 32
+    fields: {"customfield_17609": {"value": "L (32 часа)"}}
   - tag: "[тестирование]"
     summary: "Прогнать smoke-тесты на стенде"
     description: "Выполнить smoke-проверки «{{ summary }}» и зафиксировать результаты."
-    # Сложность: "S (8 часов)"
     estimate_hours: 8
+    fields: {"customfield_17609": {"value": "S (8 часов)"}}
