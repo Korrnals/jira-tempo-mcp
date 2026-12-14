@@ -11,12 +11,20 @@
 flowchart TD
     S[server.py<br/>MCP-сервер + 25 инструментов + валидация] --> C[client.py<br/>HTTP-клиент Jira + Tempo]
     S --> R[report.py<br/>Генератор еженедельного отчёта]
+    S --> TR[team_report.py<br/>Командный отчёт + rate-limiting]
+    S --> T[templates/<br/>Система шаблонов отчётов]
     S --> U[utils.py<br/>Разбор длительности, форматирование, tz]
     S --> CFG[config.py<br/>Загрузка env, модель Config, секреты замаскированы]
     C --> CFG
     R --> C
     R --> CFG
     R --> U
+    R --> T
+    TR --> C
+    TR --> CFG
+    TR --> T
+    T --> CFG
+    T --> U
 ```
 
 | Слой | Файл | Ответственность |
