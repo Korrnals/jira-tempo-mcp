@@ -84,24 +84,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `+ ? «<summary>» (created, key missing (id=…) — not linked)` so it stays
   locatable by its Jira id and recognizable by its summary.
 - **`estimate_hours` validation unified** — one shared validator (moved to
-  `utils`) for the client and the server: real numbers only (bools
-  rejected), finite, > 0, and at least one minute (`hours × 60 ≥ 1`; a
-  huge `10**400` yields an actionable «too large» error instead of an
-  `OverflowError` leak). Server-side rejections surface as
-  `Invalid input: …` instead of the catch-all API-error text.
+  `utils`) for the client, the server AND the template layer: real numbers
+  only (bools rejected), finite, > 0, at least one minute (`hours × 60 ≥ 1`)
+  and at most 1,000,000 hours (a huge `10**400` int or a finite `1e308`
+  float — whose minutes conversion would overflow to inf — yield an
+  actionable «too large» error instead of an `OverflowError` leak).
+  Server-side rejections surface as `Invalid input: …` instead of the
+  catch-all API-error text.
 - **`extra_fields` identity keys rejected** — `project`, `issuetype`,
   `parent` in `extra_fields` fail with an explicit «use the dedicated
   parameter» error before any HTTP call; content keys (`summary`,
   `description`, `timetracking`) stay overridable (last-wins).
 - **Strict boolean arguments** — `link_children`, `custom_only`,
-  `include_custom_fields` accept real booleans only: stringy `"false"` /
-  `"true"` values raise `Invalid input` instead of being coerced by truthiness.
+  `include_custom_fields`, `include_dropped` (weekly and team generators),
+  `live`, `include_description`, `active_only` and `probe_apis` accept
+  real booleans only: stringy `"false"` / `"true"` values raise
+  `Invalid input` instead of being coerced by truthiness.
 - **Shipped-layer anonymization (owner rule)** — the repository no longer
   carries org-specific strings in shipped paths: the builtin report
   template description and docs examples use generic wording, the
   `default` template description reads «Canonical weekly report — …», and
-  docs examples use `customfield_XXXXX` / `Example Service` placeholders.
-  Operator values live outside the repository.
+  docs examples use `customfield_XXXXX` / `Example Service` placeholders —
+  the classification values and real field ids are not shipped; the
+  per-bucket hour options (S/M/L) remain the feature contract.
+  Operator values live outside the repository. Wave-2 purge: the author
+  placeholder in the builtin description reads `[Author]`, remaining
+  personal-name, home-path and 5-digit org issue-key mentions are removed
+  from docs and integration notes, and the anonymity guard now also
+  enforces surname patterns (cyrillic + latin, case-insensitive) and
+  `DEVOPS-<5+ digits>` over the shipped template YAML, builtin template
+  modules and both `JTM_AGENT.md` copies (meta-guarded).
 
 ## [0.9.0] — 2026-12-11
 

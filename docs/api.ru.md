@@ -329,8 +329,8 @@ Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
 Estimate: 32h
 Custom fields:
-  customfield_10100: L (32 часа)
-  customfield_10101: Example Service (portal, example.com)
+  customfield_XXXXX: L (32 часа)
+  customfield_YYYYY: Example Service (portal, example.com)
 ```
 
 Строка `Estimate:` появляется только при `include_custom_fields=true` и
@@ -358,7 +358,7 @@ Custom fields:
 | `issuetype` | string | нет | Тип задачи (напр. `Task`, `Sub-task`). По умолчанию `Task`. |
 | `parent_key` | string | нет | Ключ родительской задачи (напр. `DEVOPS-100`) для подзадач или связи с эпиком. Если задан, в payload добавляется поле `parent`. |
 | `estimate_hours` | number | нет | Положительная оценка в часах для `timetracking.originalEstimate` (`4` → `4h`, `1.5` → `90m`). Отвергается на клиенте, если это не настоящее число (bool отвергается), не конечное, не > 0, меньше одной минуты (`hours × 60 ≥ 1`) или больше 1 000 000 часов. |
-| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые в payload `fields` последними (last-wins поверх базовых ключей). Ключи — id полей Jira по маске `^[a-zA-Z][a-zA-Z0-9_.]*$` (напр. `customfield_10100`); значения — скаляры или плоские dict из скаляров (`{"value": ...}` / `{"name": ...}`). Identity-ключи `project` / `issuetype` / `parent` отвергаются — используйте отведённые им параметры (контентные ключи вроде `summary` остаются переопределяемыми). id открываются через [`list_jira_fields`](#-list_jira_fields). |
+| `extra_fields` | object | нет | Сырые кастомные поля, вливаемые в payload `fields` последними (last-wins поверх базовых ключей). Ключи — id полей Jira по маске `^[a-zA-Z][a-zA-Z0-9_.]*$` (напр. `customfield_XXXXX`); значения — скаляры или плоские dict из скаляров (`{"value": ...}` / `{"name": ...}`). Identity-ключи `project` / `issuetype` / `parent` отвергаются — используйте отведённые им параметры (контентные ключи вроде `summary` остаются переопределяемыми). id открываются через [`list_jira_fields`](#-list_jira_fields). |
 
 **Пример вызова:**
 
@@ -371,7 +371,7 @@ Custom fields:
     "description": "Сьют случайно падает на CI.",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_10100": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
   }
 }
 ```
@@ -460,7 +460,7 @@ Jira отвечает 201 с пустым телом, поэтому id ссыл
 
 ```text
 Jira fields (1):
-- customfield_10100 — Сложность
+- customfield_XXXXX — Сложность
 ```
 
 Без `search` вывод покрывает все подходящие поля (без фильтра:

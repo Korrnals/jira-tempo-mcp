@@ -18,8 +18,10 @@ Templates are YAML files. The file below shows every supported field:
 ```yaml
 name: stand-preparation          # slug, unique in the registry: ^[a-z0-9][a-z0-9_-]*$
 title: "{{ summary }}"           # parent summary, jinja2-rendered
-description: >-                  # parent description, jinja2-rendered;
-  Подготовка нового стенда.{%- if user_description %} Контекст:  # empty -> duplicates the rendered title
+# NOTE: an empty description duplicates the rendered title. Keep comments
+# OUTSIDE block scalars — a "#" line inside a ">-" block is scalar TEXT.
+description: >-                  # parent description, jinja2-rendered
+  Подготовка нового стенда.{%- if user_description %} Контекст:
   {{ user_description }}.{% endif %}
 parent_issuetype: Task           # parent issue type (default Task)
 child_issuetype: Sub-task        # child issue type (default Sub-task)
@@ -34,7 +36,7 @@ tasks:                           # ordered child subtasks (at least one)
     description: "Создать и проверить Terraform-манифесты для ландшафта «{{ summary }}»."
     estimate_hours: 32           # positive hours -> child timetracking.originalEstimate "32h"
     fields:                      # child custom fields — same raw passthrough contract
-      customfield_10101:
+      customfield_XXXXX:
         value: "L (32 часа)"
   - summary: "Прогнать smoke-тесты на стенде"  # no description -> duplicates the summary
 ```
@@ -50,7 +52,7 @@ tasks:                           # ordered child subtasks (at least one)
 | `parent_issuetype` / `child_issuetype` | Optional; default `Task` / `Sub-task` |
 | `child_link_type` | Optional link type name from child to parent; default is EMPTY — children are NOT linked unless the template sets a non-empty name (the shipped `stand-preparation` sets `Blocks`) |
 | `estimate_hours` (child) | Optional; must be a positive, finite number (no bools, no numeric strings). Rendered into the child payload as `timetracking.originalEstimate` (whole hours `4` → `4h`, fractional `1.5` → `90m`) |
-| `fields` (parent and child) | Optional dict; keys match `^[a-zA-Z][a-zA-Z0-9_.]*$` (Jira field ids, e.g. `customfield_10100`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). Lists, `None`, nested dicts rejected. Values are **raw passthrough — never jinja2-rendered** |
+| `fields` (parent and child) | Optional dict; keys match `^[a-zA-Z][a-zA-Z0-9_.]*$` (Jira field ids, e.g. `customfield_XXXXX`); values are scalars or flat dicts of scalars (`{"value": ...}` / `{"name": ...}`). Lists, `None`, nested dicts rejected. Values are **raw passthrough — never jinja2-rendered** |
 
 All new keys are optional with defaults: a legacy template without
 `estimate_hours` / `fields` / `child_link_type` keeps loading unchanged
