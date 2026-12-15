@@ -147,7 +147,7 @@ python install.py --uninstall-agent
 ```bash
 # Опция A — docker run с .env-файлом (chmod 600, добавлен в .gitignore):
 cp .env.example .env  # впишите JIRA_BASE_URL, JIRA_USER, JIRA_PAT
-docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.6.3
+docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.0
 
 # Опция B — docker compose (использует docker-compose.yml в корне репо):
 docker compose up -d
@@ -156,7 +156,7 @@ docker compose logs -f jira-tempo-mcp
 docker compose run --rm -T jira-tempo-mcp
 ```
 
-Образ публикуется в ghcr для каждого релиза: `ghcr.io/korrnals/jira-tempo-mcp:<version>` и `:latest`. Пиньте к тегу версии (например `:0.6.3`) для воспроизводимости; `:latest` отслеживает новейший релиз.
+Образ публикуется в ghcr для каждого релиза: `ghcr.io/korrnals/jira-tempo-mcp:<version>` и `:latest`. Пиньте к тегу версии (например `:0.10.0`) для воспроизводимости; `:latest` отслеживает новейший релиз.
 
 > ⚠️ **Внимание:** URL установочного скрипта заработает, когда репозиторий
 > станет публичным. До этого — клонируйте вручную и запустите `python install.py`.
