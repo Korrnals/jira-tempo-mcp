@@ -12,6 +12,7 @@ MCP-сервер для **самохостинг-инстанса Jira (Server /
 
 | Тема | Документ | Что вы узнаете |
 | --- | --- | --- |
+| ⭐ Примеры | [examples-mcp.ru.md](examples-mcp.ru.md) (EN: [examples-mcp.md](examples-mcp.md)) | готовые примеры вызовов инструментов для типовых задач |
 | ✨ Возможности | [features.ru.md](features.ru.md) | карта возможностей — 25 MCP-инструментов по группам, CLI, AI-агент-специалист |
 | 📦 Установка | [installation.ru.md](installation.ru.md) | `python install.py`, pip, Docker, venv |
 | ⚙️ Настройка | [configuration.ru.md](configuration.ru.md) | переменные окружения, `.env.local`, `.env`, примеры |
@@ -29,6 +30,7 @@ MCP-сервер для **самохостинг-инстанса Jira (Server /
 ## 🧭 С чего начать
 
 - **Впервые?** → [installation.ru.md](installation.ru.md) → [configuration.ru.md](configuration.ru.md) → [mcp-integration.ru.md](mcp-integration.ru.md)
+- **Нужны примеры?** → [examples-mcp.ru.md](examples-mcp.ru.md) — типовые вызовы инструментов, готовые к копированию
 - **Уже установлено?** → [api.ru.md](api.ru.md) — полный справочник инструментов
 - **Что-то сломалось?** → [troubleshooting.ru.md](troubleshooting.ru.md)
 
