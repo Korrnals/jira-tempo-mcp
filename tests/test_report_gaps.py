@@ -15,11 +15,12 @@ Offline: fully mocked client + tmp_path fixtures, no HTTP, no .env reads.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
+import pytz
 
 from jira_tempo_mcp.client import JiraTempoClient
 from jira_tempo_mcp.config import Config
@@ -230,7 +231,15 @@ class TestHandleReportGaps:
         )
         assert "clamped" in result
         # The fetch window starts at the clamped boundary, not 2020-01-01.
-        floor = (date.today() - timedelta(weeks=GAP_WINDOW_WEEKS)).isoformat()
+        # The production clamp uses the config timezone, not the process-local
+        # date: with a UTC test pod and a Europe/Moscow config the two dates
+        # diverge between 21:00-24:00 UTC, so the floor must be computed on the
+        # same clock the handler uses (otherwise the gate flakes daily for 3h).
+        floor = (
+            datetime.now(pytz.timezone(cast(str, config.timezone)))
+            .date()
+            - timedelta(weeks=GAP_WINDOW_WEEKS)
+        ).isoformat()
         assert mock.search_worklogs.await_args.args[0] == floor
 
     async def test_bad_since_no_network(self, tmp_path: Any) -> None:
