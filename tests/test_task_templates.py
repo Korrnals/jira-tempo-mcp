@@ -20,11 +20,12 @@ import os
 import re
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 
+import jira_tempo_mcp.task_templates as tt
 from jira_tempo_mcp.client import JiraTempoClient, JiraTempoError
 from jira_tempo_mcp.config import Config
 from jira_tempo_mcp.server import (
@@ -1932,27 +1933,32 @@ class TestDuplicateKeysAndDeterminism:
         unique-key loader as the override path. Feeds a dup-key file through
         importlib.resources.files (mocked to a tmp dir) — a regression to
         yaml.safe_load would silently keep the last duplicate."""
-        from unittest.mock import patch
-        import jira_tempo_mcp.task_templates as tt
 
         dup = tmp_path / "zz-dup.yaml"
         dup.write_text(
-            "name: zz-dup
-"
-            "title: "one"
-"
-            "name: zz-dup
-"
-            "tasks:
-"
-            "  - summary: "One"
-",
+            "name: zz-dup\n"
+            'title: "one"\n'
+            "name: zz-dup\n"
+            "tasks:\n"
+            '  - summary: "One"\n',
             encoding="utf-8",
         )
-        fake_root = type("R", (), {"__truediv__": lambda self, sub: tmp_path, "is_dir": lambda self: True})
-        with patch.object(tt.resources, "files", return_value=fake_root()):
-            with pytest.raises(ValueError, match="duplicate mapping key"):
-                tt.load_builtin_task_templates()
+
+        class FakeRoot:
+            def __truediv__(self, sub):
+                return tmp_path
+
+            def is_dir(self):
+                return True
+
+            def iterdir(self):
+                return iter([dup])
+
+        with (
+            patch.object(tt.resources, "files", return_value=FakeRoot()),
+            pytest.raises(ValueError, match="duplicate mapping key"),
+        ):
+            tt.load_builtin_task_templates()
 
     def test_parent_description_falls_back_to_title(self):
         tpl = parse_task_template(
