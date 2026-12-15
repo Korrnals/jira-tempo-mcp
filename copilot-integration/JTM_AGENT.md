@@ -37,7 +37,7 @@ The two generators have **different period signatures** — do not mix them:
 
 | Template name | Produces |
 |---------------|----------|
-| `default` | Detailed report with day-by-day breakdown, task metadata, and hour sums. |
+| `default` | Detailed issue-grouped report with stable sections and hour sums (header `[Author] Отчет работы за неделю`, Mon–Fri window). |
 | `weekly_summary` | Short report grouped by tasks, no day breakdown. |
 | `team_report` | Collective report for multiple users in one file. |
 
