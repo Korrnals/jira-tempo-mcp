@@ -1706,6 +1706,45 @@ tasks:
             await client.aclose()
         assert calls == []  # rejected before any HTTP call
 
+    async def test_created_child_hostile_key_id_flattened_in_report(self, tmp_path: Any) -> None:
+        """QA wave-9: the created-child key/id echoed from the Jira response
+        cannot forge report lines with CR/LF (same class as the summary
+        echo) — both must be flattened to a single line."""
+        yaml_ok = """
+name: hostile-key-demo
+title: "P {{ summary }}"
+child_link_type: ""
+tasks:
+  - summary: "Legit child"
+"""
+        (tmp_path / "hostile-key-demo.yaml").write_text(yaml_ok, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if b"Legit child" in request.content:
+                # hostile key/id: CR/LF from the Jira response must be
+                # neutralized in the report echo (QA wave-9 mutation class).
+                hostile_key = "DEVOPS-800\r  + FAKE-99 (created)"
+                hostile_id = "9\n  + FAKE-99 (created)"
+                return httpx.Response(
+                    201,
+                    json={"id": hostile_id, "key": hostile_key, "self": "u"},
+                )
+            return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            result = await _handle_create_issue_from_template(
+                {"template": "hostile-key-demo", "project_key": "DEVOPS", "summary": "S"},
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        assert "\n  + FAKE-99 (created)" not in result
+        assert "\r" not in result
+        assert "FAKE-99 (created)" in result  # value preserved, one line
+
     async def test_bad_parent_key_rejected_no_http(self) -> None:
         """E2: parent_key 'bad key!' in template mode -> ValueError, 0 HTTP."""
         calls: list[str] = []
@@ -1887,6 +1926,33 @@ class TestDuplicateKeysAndDeterminism:
                 )
             )
         mock_client.create_issue.assert_not_called()
+
+    def test_builtin_loader_rejects_duplicate_keys(self, tmp_path):
+        """QA wave-9 mutation guard: the BUILTIN path must use the same
+        unique-key loader as the override path. Feeds a dup-key file through
+        importlib.resources.files (mocked to a tmp dir) — a regression to
+        yaml.safe_load would silently keep the last duplicate."""
+        from unittest.mock import patch
+        import jira_tempo_mcp.task_templates as tt
+
+        dup = tmp_path / "zz-dup.yaml"
+        dup.write_text(
+            "name: zz-dup
+"
+            "title: "one"
+"
+            "name: zz-dup
+"
+            "tasks:
+"
+            "  - summary: "One"
+",
+            encoding="utf-8",
+        )
+        fake_root = type("R", (), {"__truediv__": lambda self, sub: tmp_path, "is_dir": lambda self: True})
+        with patch.object(tt.resources, "files", return_value=fake_root()):
+            with pytest.raises(ValueError, match="duplicate mapping key"):
+                tt.load_builtin_task_templates()
 
     def test_parent_description_falls_back_to_title(self):
         tpl = parse_task_template(

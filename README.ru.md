@@ -148,6 +148,7 @@ python install.py --uninstall-agent
 # Опция A — docker run с .env-файлом (chmod 600, добавлен в .gitignore):
 cp .env.example .env  # впишите JIRA_BASE_URL, JIRA_USER, JIRA_PAT
 docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.0
+> **Примечание (контейнеры):** образы ghcr остановились на **0.8.1** — основные каналы установки PyPI и npm; пины выше — примеры, а не опубликованные теги.
 
 # Опция B — docker compose (использует docker-compose.yml в корне репо):
 docker compose up -d

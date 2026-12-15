@@ -145,6 +145,7 @@ The full uninstall removes the VS Code `mcp.json` entry, the Copilot Chat agent 
 # Option A — docker run with an .env file (chmod 600, gitignored):
 cp .env.example .env  # fill in JIRA_BASE_URL, JIRA_USER, JIRA_PAT
 docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.0
+> **Note (containers):** ghcr images are paused at **0.8.1** — the primary install channels are PyPI and npm; the compose/image pins above are examples, not published tags.
 
 # Option B — docker compose (uses docker-compose.yml at repo root):
 docker compose up -d
