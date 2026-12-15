@@ -748,8 +748,8 @@ directory. Since v0.3.0 the `format` parameter selects output: `txt`
 **Returns:**
 
 ```text
-Team report: 3 users, 24h total. Written to /home/user/.mcp/jira-tempo-mcp/reports/team_2026-06-15_2026-06-19_a1b2c3.md
-Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
+Team report written: /home/user/.mcp/jira-tempo-mcp/reports/team_2026-06-15_2026-06-19_a1b2c3.md
+Grand total: 24h across 3 users.
 ```
 
 ---
@@ -783,8 +783,7 @@ parameter selects output: `md` (Markdown, default), `txt`, or `json`.
 **Returns:**
 
 ```text
-Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_jdoe_2026-06-19.md
-Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
+Tasks report generated: /home/user/.mcp/jira-tempo-mcp/reports/tasks_jdoe_2026-06-19.md (6 tasks, fmt=md)
 ```
 
 ---

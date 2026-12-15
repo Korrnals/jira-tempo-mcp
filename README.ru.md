@@ -383,7 +383,7 @@ jira-tempo-mcp install-specialist --remove   # удаление
 
 | Harness | MCP-инструменты | Документ знаний | Picker UI |
 |---|---|---|---|
-| VS Code Copilot Chat | авто-регистрация через `install.py` | авто-установка в `~/.copilot/agents/` | `vscode_askQuestions` (графический) |
+| VS Code Copilot Chat | авто-регистрация через `install.py` | авто-установка в `~/.copilot/skills/jira-tempo-reports/` | `vscode_askQuestions` (графический) |
 | Cursor | добавить `jira-tempo` в `.cursor/mcp.json` (та же запись сервера, что и в mcp.json для VS Code) | указать в Cursor rules на `JTM_AGENT.md` | текстовые вопросы (без GUI-пикера) |
 | Claude Code | добавить `jira-tempo` в `~/.claude/mcp.json` | ссылка на `JTM_AGENT.md` в `CLAUDE.md` | текстовые вопросы |
 | Continue | добавить `jira-tempo` в секцию MCP `~/.continue/config.json` | ссылка на `JTM_AGENT.md` в конфиге | текстовые вопросы |

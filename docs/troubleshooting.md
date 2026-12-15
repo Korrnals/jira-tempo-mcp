@@ -68,7 +68,7 @@ Config resolution order: **process env → `.env.local` (`envFile`) → repo
 | --- | --- |
 | Server missing from the MCP panel | 1 (process) |
 | `Failed to read envFile '~/...'` | 3 (envFile chain) |
-| `ConfigError` / `JIRA_BASE_URL or JIRA_PAT missing` | 3 (credentials) |
+| `ConfigError` / ``JIRA_BASE_URL … не найден в окружении.`` | 3 (credentials) |
 | `.env.local` edited, but the old values still apply | 3 (stale env gotcha) |
 | `ModuleNotFoundError` on startup | 2 (launch command) |
 | Tool calls time out | 4 (network) |
@@ -152,10 +152,10 @@ in VS Code secret storage. See
 
 ---
 
-## ❌ `JIRA_BASE_URL or JIRA_PAT missing`
+## ❌ `ConfigError`: required variable missing
 
 **🩺 Symptom:** the server exits immediately with
-`JIRA_BASE_URL or JIRA_PAT missing` (`ConfigError` with backend-specific
+`ConfigError` with backend-specific
 remediation).
 
 **🔍 Cause:** the required env vars are not visible to the server process.

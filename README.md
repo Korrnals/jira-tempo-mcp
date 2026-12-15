@@ -380,7 +380,7 @@ The universal knowledge doc `JTM_AGENT.md` (in `copilot-integration/`) is IDE-ag
 
 | Harness | MCP tools | Knowledge doc | Picker UI |
 |---|---|---|---|
-| VS Code Copilot Chat | auto-registered via `install.py` | auto-installed into `~/.copilot/agents/` | `vscode_askQuestions` (graphical) |
+| VS Code Copilot Chat | auto-registered via `install.py` | auto-installed into `~/.copilot/skills/jira-tempo-reports/` | `vscode_askQuestions` (graphical) |
 | Cursor | add `jira-tempo` to `.cursor/mcp.json` (same server entry as VS Code mcp.json) | point Cursor rules at `JTM_AGENT.md` | prose questions (no GUI picker) |
 | Claude Code | add `jira-tempo` to `~/.claude/mcp.json` | reference `JTM_AGENT.md` in `CLAUDE.md` | prose questions |
 | Continue | add `jira-tempo` to `~/.continue/config.json` MCP section | reference `JTM_AGENT.md` in config | prose questions |

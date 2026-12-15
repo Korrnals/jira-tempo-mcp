@@ -790,8 +790,7 @@ Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
 **Возвращает:**
 
 ```text
-Tasks report for 1 user(s) written to /home/user/.mcp/jira-tempo-mcp/reports/tasks_jdoe_2026-06-19.md
-Reports directory: /home/user/.mcp/jira-tempo-mcp/reports
+Tasks report generated: /home/user/.mcp/jira-tempo-mcp/reports/tasks_jdoe_2026-06-19.md (6 tasks, fmt=md)
 ```
 
 ---
