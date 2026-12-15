@@ -1928,13 +1928,14 @@ class TestDuplicateKeysAndDeterminism:
             )
         mock_client.create_issue.assert_not_called()
 
-    def test_builtin_loader_rejects_duplicate_keys(self, tmp_path):
+    def test_builtin_loader_rejects_duplicate_keys(self, tmp_path, caplog):
         """QA wave-9 mutation guard: the BUILTIN path must use the same
         unique-key loader as the override path. Feeds a dup-key file through
         importlib.resources.files (mocked to a tmp dir) — a regression to
         yaml.safe_load would silently keep the last duplicate."""
 
-        dup = tmp_path / "zz-dup.yaml"
+        dup = tmp_path / "tasks" / "zz-dup.yaml"
+        dup.parent.mkdir(parents=True, exist_ok=True)
         dup.write_text(
             "name: zz-dup\n"
             'title: "one"\n'
@@ -1944,21 +1945,40 @@ class TestDuplicateKeysAndDeterminism:
             encoding="utf-8",
         )
 
-        class FakeRoot:
+        class FakeDir:
+            """Minimal Traversable over a real directory (stands in for the
+            package namespace; joinpath resolves the tasks/ subdir)."""
+
+            def __init__(self, base):
+                self.base = base
+
+            def joinpath(self, sub):
+                return FakeDir(self.base / sub)
+
             def __truediv__(self, sub):
-                return tmp_path
+                return FakeDir(self.base / sub)
 
             def is_dir(self):
                 return True
 
             def iterdir(self):
-                return iter([dup])
+                return iter(sorted(self.base.iterdir()))
 
+            def read_text(self, encoding="utf-8"):
+                return (self.base).read_text(encoding=encoding)
+
+        fake_package_root = FakeDir(tmp_path)
+        # The builtin loader degrades loudly (log + skip) instead of crashing
+        # the server; the mutation this test kills is a regression to
+        # yaml.safe_load, which would silently KEEP the last duplicate —
+        # then zz-dup would appear in the registry with title "one" (last).
         with (
-            patch.object(tt.resources, "files", return_value=FakeRoot()),
-            pytest.raises(ValueError, match="duplicate mapping key"),
+            patch.object(tt.resources, "files", return_value=fake_package_root),
+            caplog.at_level(logging.WARNING),
         ):
-            tt.load_builtin_task_templates()
+            registry = tt.load_builtin_task_templates()
+        assert "zz-dup" not in registry
+        assert "duplicate mapping key" in caplog.text
 
     def test_parent_description_falls_back_to_title(self):
         tpl = parse_task_template(
