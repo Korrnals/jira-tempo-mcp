@@ -20,11 +20,12 @@ import os
 import re
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 
+import jira_tempo_mcp.task_templates as tt
 from jira_tempo_mcp.client import JiraTempoClient, JiraTempoError
 from jira_tempo_mcp.config import Config
 from jira_tempo_mcp.server import (
@@ -1706,6 +1707,45 @@ tasks:
             await client.aclose()
         assert calls == []  # rejected before any HTTP call
 
+    async def test_created_child_hostile_key_id_flattened_in_report(self, tmp_path: Any) -> None:
+        """QA wave-9: the created-child key/id echoed from the Jira response
+        cannot forge report lines with CR/LF (same class as the summary
+        echo) — both must be flattened to a single line."""
+        yaml_ok = """
+name: hostile-key-demo
+title: "P {{ summary }}"
+child_link_type: ""
+tasks:
+  - summary: "Legit child"
+"""
+        (tmp_path / "hostile-key-demo.yaml").write_text(yaml_ok, encoding="utf-8")
+        config = _make_config(task_template_dir=str(tmp_path))
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if b"Legit child" in request.content:
+                # hostile key/id: CR/LF from the Jira response must be
+                # neutralized in the report echo (QA wave-9 mutation class).
+                hostile_key = "DEVOPS-800\r  + FAKE-99 (created)"
+                hostile_id = "9\n  + FAKE-99 (created)"
+                return httpx.Response(
+                    201,
+                    json={"id": hostile_id, "key": hostile_key, "self": "u"},
+                )
+            return httpx.Response(201, json={"id": "1", "key": "DEVOPS-1", "self": "u"})
+
+        client = _client_with_transport(handler)
+        try:
+            result = await _handle_create_issue_from_template(
+                {"template": "hostile-key-demo", "project_key": "DEVOPS", "summary": "S"},
+                config,
+                client,
+            )
+        finally:
+            await client.aclose()
+        assert "\n  + FAKE-99 (created)" not in result
+        assert "\r" not in result
+        assert "FAKE-99 (created)" in result  # value preserved, one line
+
     async def test_bad_parent_key_rejected_no_http(self) -> None:
         """E2: parent_key 'bad key!' in template mode -> ValueError, 0 HTTP."""
         calls: list[str] = []
@@ -1887,6 +1927,58 @@ class TestDuplicateKeysAndDeterminism:
                 )
             )
         mock_client.create_issue.assert_not_called()
+
+    def test_builtin_loader_rejects_duplicate_keys(self, tmp_path, caplog):
+        """QA wave-9 mutation guard: the BUILTIN path must use the same
+        unique-key loader as the override path. Feeds a dup-key file through
+        importlib.resources.files (mocked to a tmp dir) — a regression to
+        yaml.safe_load would silently keep the last duplicate."""
+
+        dup = tmp_path / "tasks" / "zz-dup.yaml"
+        dup.parent.mkdir(parents=True, exist_ok=True)
+        dup.write_text(
+            "name: zz-dup\n"
+            'title: "one"\n'
+            "name: zz-dup\n"
+            "tasks:\n"
+            '  - summary: "One"\n',
+            encoding="utf-8",
+        )
+
+        class FakeDir:
+            """Minimal Traversable over a real directory (stands in for the
+            package namespace; joinpath resolves the tasks/ subdir)."""
+
+            def __init__(self, base):
+                self.base = base
+
+            def joinpath(self, sub):
+                return FakeDir(self.base / sub)
+
+            def __truediv__(self, sub):
+                return FakeDir(self.base / sub)
+
+            def is_dir(self):
+                return True
+
+            def iterdir(self):
+                return iter(sorted(self.base.iterdir()))
+
+            def read_text(self, encoding="utf-8"):
+                return (self.base).read_text(encoding=encoding)
+
+        fake_package_root = FakeDir(tmp_path)
+        # The builtin loader degrades loudly (log + skip) instead of crashing
+        # the server; the mutation this test kills is a regression to
+        # yaml.safe_load, which would silently KEEP the last duplicate —
+        # then zz-dup would appear in the registry with title "one" (last).
+        with (
+            patch.object(tt.resources, "files", return_value=fake_package_root),
+            caplog.at_level(logging.WARNING),
+        ):
+            registry = tt.load_builtin_task_templates()
+        assert "zz-dup" not in registry
+        assert "duplicate mapping key" in caplog.text
 
     def test_parent_description_falls_back_to_title(self):
         tpl = parse_task_template(

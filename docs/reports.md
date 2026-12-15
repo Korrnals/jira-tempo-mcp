@@ -158,7 +158,7 @@ rate limit, concurrent requests are bounded by a semaphore:
 | `TEMPO_MAX_RETRIES` | `3` | Retry attempts on HTTP 429 (exponential backoff: 1s, 2s, 4s) |
 | `REPORT_TEAM_OUTPUT_DIR` | empty | Output dir for team reports (empty = use `REPORT_OUTPUT_DIR`) |
 
-> 💡 **Tip:** Users without worklogs are listed in the summary under "Without tracked time".
+> 💡 **Tip:** Users without worklogs are listed in the summary line `Users without worklogs: …`.
 
 ### 📝 Example team report
 

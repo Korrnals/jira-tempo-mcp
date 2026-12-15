@@ -58,7 +58,7 @@
 ## References
 
 - Vesma decision: id `50b0eae2` (project:jira-tempo-mcp, тег committee)
-- Протокол АрхКома: `2026-10-30-jtm-feedback-wave.md`
-- Контракт волны: `2026-10-30-jtm-feedback-wave-contract.md`
+- Протокол АрхКома: сессия АрхКома от 2026-10-30 (протокол вне репо — vesma-архив)
+- Контракт волны: сессия АрхКома от 2026-10-30 (контракт вне репо — vesma-архив)
 - Спецификация: `copilot-integration/spec-jtm-feedback-2026-10-30.md`
 - Фидбек специалиста JTM: `copilot-integration/agent-feedback-JTM-2026-10-30.md`

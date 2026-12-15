@@ -167,7 +167,7 @@ that scope.
 | Server not in MCP panel | VS Code did not reload | Ctrl+Shift+P → Developer: Reload Window |
 | `Failed to read envFile '~/...'` | `~` not resolved in sandbox | use absolute path |
 | `ModuleNotFoundError: No module named 'pytz'` | venv not activated / wrong python | use `${workspaceFolder}/.venv/bin/python` |
-| `JIRA_BASE_URL or JIRA_PAT missing` | `.env.local` not loaded | check `envFile` path and contents |
+| `JIRA_BASE_URL … не найден в окружении` (`ConfigError`) | `.env.local` not loaded | check `envFile` path and contents |
 | `401 Unauthorized` | invalid or expired PAT | rotate the PAT in Jira |
 | `400 Authorization header badly formatted` | `${env:...}` in HTTP headers | use `${input:...}` |
 

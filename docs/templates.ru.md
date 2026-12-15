@@ -30,9 +30,7 @@ Jinja2 — рекомендуемый путь. Шаблон `.py` исполь�
 
 | ОС | Путь по умолчанию |
 | --- | --- |
-| **Linux** | `~/.config/jira-tempo-mcp/templates/` |
-| **macOS** | `~/Library/Application Support/jira-tempo-mcp/templates/` |
-| **Windows** | `%APPDATA%\jira-tempo-mcp\templates\` |
+| **все платформы** | `~/.config/jira-tempo-mcp/templates/` (единый дефолт, строится из `Path.home()`) |
 
 > По умолчанию путь строится от `Path.home()`, поэтому на любой ОС это
 > `~/.config/jira-tempo-mcp/templates/`. Переопределите переменной
@@ -95,7 +93,7 @@ REPORT_TEMPLATE_PATH  →  REPORT_TEMPLATE / параметр template  →  "de
 | `format_date(d)` | callable | Дата в формате `DD.MM.YYYY`, например `format_date(monday)` → `"08.06.2026"`. |
 
 > **Важно:** как вызываемые объекты внедряются только `format_seconds` и
-> `format_date`. Разделяемые хелперы `format_date_short`, `week_range`,
+> `format_date`. Разделяемые хелперы `week_range`,
 > `extract_issue_key_or_none`, `extract_seconds` **не** доступны внутри `.j2` —
 > используйте фильтры Jinja2 или шаблоны Python, если они нужны.
 

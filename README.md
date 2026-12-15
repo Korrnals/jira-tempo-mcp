@@ -16,9 +16,14 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 
 | Document | Description |
 |----------|---------|
-| [Features](docs/features.md) | Capability map — what the 25 MCP tools, the CLI, and the agent do |
-| [API Reference](docs/api.md) | Full MCP tool reference with parameters and examples |
+| ⭐ **[Examples of working with MCP](docs/examples-mcp.md)** | **Ready-to-copy examples of typical tool calls — the fastest way to see the server in action** |
+| [Quick start](#-quick-start) | Install and generate the first report in under a minute (below in this README) |
 | [Installation](docs/installation.md) | Setup and installation guide |
+| [API Reference](docs/api.md) | Full MCP tool reference with parameters and examples |
+| [Agent docs (JTM_AGENT.md)](copilot-integration/JTM_AGENT.md) | The JTM report agent: 7-type report matrix, scenarios, rules |
+| [Deployment](docs/deployment.md) | Docker and deployment options |
+| [CHANGELOG](CHANGELOG.md) | Release history |
+| [Features](docs/features.md) | Capability map — what the 25 MCP tools, the CLI, and the agent do |
 | [Configuration](docs/configuration.md) | Environment variables reference |
 | [Reports](docs/reports.md) | Report formats (txt, md, json) and templates |
 | [Templates](docs/templates.md) | Custom report templates reference (Jinja2 + Python) |
@@ -27,7 +32,6 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 | [CLI](docs/cli.md) | Command-line interface reference |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues and solutions |
 | [MCP Integration](docs/mcp-integration.md) | Integration with MCP clients (VS Code, etc.) |
-| [Deployment](docs/deployment.md) | Docker and deployment options |
 
 ---
 
@@ -144,7 +148,8 @@ The full uninstall removes the VS Code `mcp.json` entry, the Copilot Chat agent 
 ```bash
 # Option A — docker run with an .env file (chmod 600, gitignored):
 cp .env.example .env  # fill in JIRA_BASE_URL, JIRA_USER, JIRA_PAT
-docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.0
+docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.1
+> **Note (containers):** the ghcr container channel is active again — **0.10.1** and **latest** were published to ghcr on 2026-12-15; primary install channels remain PyPI and npm. On upgrade, pull the newer image tag.
 
 # Option B — docker compose (uses docker-compose.yml at repo root):
 docker compose up -d
@@ -153,7 +158,7 @@ docker compose logs -f jira-tempo-mcp
 docker compose run --rm -T jira-tempo-mcp
 ```
 
-The image is published to ghcr for every release: `ghcr.io/korrnals/jira-tempo-mcp:<version>` and `:latest`. Pin to a version tag (e.g. `:0.10.0`) for reproducibility; use `:latest` to track the newest release.
+The image is published to ghcr for every release: `ghcr.io/korrnals/jira-tempo-mcp:<version>` and `:latest`. Pin to a version tag (e.g. `:0.10.1`) for reproducibility; use `:latest` to track the newest release.
 
 > ⚠️ **Warning:** The install script URL works once the repository is public.
 > Until then, clone manually and run `python install.py`.
@@ -379,7 +384,7 @@ The universal knowledge doc `JTM_AGENT.md` (in `copilot-integration/`) is IDE-ag
 
 | Harness | MCP tools | Knowledge doc | Picker UI |
 |---|---|---|---|
-| VS Code Copilot Chat | auto-registered via `install.py` | auto-installed into `~/.copilot/agents/` | `vscode_askQuestions` (graphical) |
+| VS Code Copilot Chat | auto-registered via `install.py` | auto-installed into `~/.copilot/skills/jira-tempo-reports/` | `vscode_askQuestions` (graphical) |
 | Cursor | add `jira-tempo` to `.cursor/mcp.json` (same server entry as VS Code mcp.json) | point Cursor rules at `JTM_AGENT.md` | prose questions (no GUI picker) |
 | Claude Code | add `jira-tempo` to `~/.claude/mcp.json` | reference `JTM_AGENT.md` in `CLAUDE.md` | prose questions |
 | Continue | add `jira-tempo` to `~/.continue/config.json` MCP section | reference `JTM_AGENT.md` in config | prose questions |

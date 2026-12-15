@@ -167,7 +167,7 @@ VS Code MCP-host загружает этот файл и подставляет 
 | Сервера нет в MCP-панели | VS Code не перезагрузился | Ctrl+Shift+P → Developer: Reload Window |
 | `Failed to read envFile '~/...'` | `~` не разворачивается в sandbox | используйте абсолютный путь |
 | `ModuleNotFoundError: No module named 'pytz'` | venv не активирован / неверный python | используйте `${workspaceFolder}/.venv/bin/python` |
-| `JIRA_BASE_URL or JIRA_PAT missing` | `.env.local` не загружен | проверьте путь `envFile` и содержимое |
+| `JIRA_BASE_URL … не найден в окружении` (`ConfigError`) | `.env.local` не загружен | проверьте путь `envFile` и содержимое |
 | `401 Unauthorized` | невалидный или истёкший PAT | перевыпустите PAT в Jira |
 | `400 Authorization header badly formatted` | `${env:...}` в HTTP-заголовках | используйте `${input:...}` |
 

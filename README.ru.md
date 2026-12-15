@@ -16,9 +16,14 @@ MCP-сервер для **самохостинг-инстанса Jira (Server /
 
 | Документ | Описание |
 |----------|---------|
-| [Возможности](docs/features.ru.md) | Карта возможностей — что делают 25 MCP-инструментов, CLI и агент |
-| [API-справочник](docs/api.ru.md) | Полное описание MCP-инструментов с параметрами и примерами |
+| ⭐ **[Примеры работы с MCP](docs/examples-mcp.ru.md)** (EN: [docs/examples-mcp.md](docs/examples-mcp.md)) | **Готовые примеры типовых вызовов инструментов — самый быстрый способ увидеть сервер в деле** |
+| [Быстрый старт](#-быстрый-старт) | Установка и первый отчёт меньше чем за минуту (ниже в этом README) |
 | [Установка](docs/installation.ru.md) | Установка и настройка |
+| [API-справочник](docs/api.ru.md) | Полное описание MCP-инструментов с параметрами и примерами |
+| [Документация агента (JTM_AGENT.md)](copilot-integration/JTM_AGENT.md) | Агент отчётов JTM: матрица 7 типов отчётов, сценарии, правила |
+| [Развёртывание](docs/deployment.ru.md) | Docker и варианты развёртывания |
+| [CHANGELOG](CHANGELOG.md) | История изменений |
+| [Возможности](docs/features.ru.md) | Карта возможностей — что делают 25 MCP-инструментов, CLI и агент |
 | [Конфигурация](docs/configuration.ru.md) | Переменные окружения |
 | [Отчёты](docs/reports.ru.md) | Форматы отчётов (txt, md, json) и шаблоны |
 | [Шаблоны](docs/templates.ru.md) | Справочник по своим шаблонам отчётов (Jinja2 + Python) |
@@ -27,7 +32,6 @@ MCP-сервер для **самохостинг-инстанса Jira (Server /
 | [CLI](docs/cli.ru.md) | Командная строка |
 | [Решение проблем](docs/troubleshooting.ru.md) | Частые проблемы и решения |
 | [MCP-интеграция](docs/mcp-integration.ru.md) | Интеграция с MCP-клиентами (VS Code и др.) |
-| [Развёртывание](docs/deployment.ru.md) | Docker и варианты развёртывания |
 
 ---
 
@@ -147,7 +151,8 @@ python install.py --uninstall-agent
 ```bash
 # Опция A — docker run с .env-файлом (chmod 600, добавлен в .gitignore):
 cp .env.example .env  # впишите JIRA_BASE_URL, JIRA_USER, JIRA_PAT
-docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.0
+docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.1
+> **Примечание (контейнеры):** канал контейнеров ghcr снова активен — **0.10.1** и **latest** опубликованы в ghcr 2026-12-15; основные каналы установки остаются PyPI и npm. При обновлении подтягивайте более свежий тег образа.
 
 # Опция B — docker compose (использует docker-compose.yml в корне репо):
 docker compose up -d
@@ -156,7 +161,7 @@ docker compose logs -f jira-tempo-mcp
 docker compose run --rm -T jira-tempo-mcp
 ```
 
-Образ публикуется в ghcr для каждого релиза: `ghcr.io/korrnals/jira-tempo-mcp:<version>` и `:latest`. Пиньте к тегу версии (например `:0.10.0`) для воспроизводимости; `:latest` отслеживает новейший релиз.
+Образ публикуется в ghcr для каждого релиза: `ghcr.io/korrnals/jira-tempo-mcp:<version>` и `:latest`. Пиньте к тегу версии (например `:0.10.1`) для воспроизводимости; `:latest` отслеживает новейший релиз.
 
 > ⚠️ **Внимание:** URL установочного скрипта заработает, когда репозиторий
 > станет публичным. До этого — клонируйте вручную и запустите `python install.py`.
@@ -382,7 +387,7 @@ jira-tempo-mcp install-specialist --remove   # удаление
 
 | Harness | MCP-инструменты | Документ знаний | Picker UI |
 |---|---|---|---|
-| VS Code Copilot Chat | авто-регистрация через `install.py` | авто-установка в `~/.copilot/agents/` | `vscode_askQuestions` (графический) |
+| VS Code Copilot Chat | авто-регистрация через `install.py` | авто-установка в `~/.copilot/skills/jira-tempo-reports/` | `vscode_askQuestions` (графический) |
 | Cursor | добавить `jira-tempo` в `.cursor/mcp.json` (та же запись сервера, что и в mcp.json для VS Code) | указать в Cursor rules на `JTM_AGENT.md` | текстовые вопросы (без GUI-пикера) |
 | Claude Code | добавить `jira-tempo` в `~/.claude/mcp.json` | ссылка на `JTM_AGENT.md` в `CLAUDE.md` | текстовые вопросы |
 | Continue | добавить `jira-tempo` в секцию MCP `~/.continue/config.json` | ссылка на `JTM_AGENT.md` в конфиге | текстовые вопросы |
