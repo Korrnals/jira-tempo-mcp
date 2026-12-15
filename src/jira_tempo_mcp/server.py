@@ -1283,9 +1283,7 @@ async def _handle_create_worklog(
     if seconds <= 0:
         # Same guard as the batch path (worklog_batch): a zero/negative
         # duration would create an empty worklog entry on the write path.
-        raise ValueError(
-            f"time_spent {time_spent!r} parses to {seconds}s — must be positive."
-        )
+        raise ValueError(f"time_spent {time_spent!r} parses to {seconds}s — must be positive.")
     date_started = arguments.get("date_started") or iso_now(config.timezone)
     # Bug 1: Tempo API expects YYYY-MM-DD, not full ISO datetime.
     # Tolerant parse: handles "+0300" (no colon), trailing Z, and microseconds —

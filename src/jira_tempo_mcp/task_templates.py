@@ -62,6 +62,7 @@ def _validated_template_fields(v: dict[str, Any]) -> dict[str, Any]:
             )
     return validated
 
+
 # Identity fields (project/issuetype/parent — see utils.IDENTITY_FIELD_KEYS)
 # are owned by the template settings and the tool parameters
 # (project_key, parent_issuetype/child_issuetype, parent_key) — a `fields:`
