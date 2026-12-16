@@ -189,3 +189,7 @@ merge/релиза. См. [deployment.ru.md](deployment.ru.md#-cicd).
 - 🌐 [api.ru.md](api.ru.md) — 25 MCP-инструментов
 - 🐳 [deployment.ru.md](deployment.ru.md) — Docker, CI/CD, релизы
 - ⚙️ [configuration.ru.md](configuration.ru.md) — переменные окружения и обработка секретов
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](architecture.md)

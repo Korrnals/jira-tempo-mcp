@@ -1188,3 +1188,7 @@ exception trace). Common error patterns:
 - 📝 [reports.md](reports.md) — weekly report customization
 - ⚙️ [configuration.md](configuration.md) — env vars that affect tool behavior
 - 🏗️ [architecture.md](architecture.md) — how tools are dispatched
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](api.ru.md)

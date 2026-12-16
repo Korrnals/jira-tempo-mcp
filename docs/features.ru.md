@@ -175,3 +175,7 @@ git clone не нужен.
   карта, а не справочник
 - 📦 [installation.ru.md](installation.ru.md) — режимы установки и walkthrough
 - ⚙️ [configuration.ru.md](configuration.ru.md) — переменные окружения
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](features.md)

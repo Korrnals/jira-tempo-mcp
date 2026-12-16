@@ -103,6 +103,12 @@ without any extra configuration.
 See [reports.md#custom-templates](reports.md#-custom-templates) for details on
 custom templates.
 
+### 🧩 Task templates (optional)
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `JTM_TEMPLATES_DIR` | no | empty | Directory scanned for user task templates (YAML). A user file whose `name` equals a built-in template overrides it. Full format and example: [task-templates.md](task-templates.md). |
+
 ### 🛠️ Dotenv source (optional)
 
 | Variable | Required | Default | Description |
@@ -271,3 +277,7 @@ See [architecture.md](architecture.md#-security) for the full security model.
 - 🔌 [mcp-integration.md](mcp-integration.md) — wire the server into VS Code
 - 📝 [reports.md](reports.md) — weekly report customization
 - 🐛 [troubleshooting.md](troubleshooting.md) — config-related errors
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](configuration.ru.md)

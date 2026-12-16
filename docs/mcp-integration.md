@@ -275,3 +275,7 @@ preview_report_template(template_name="standup", sample_data="minimal")
 - 🌐 [api.md](api.md) — MCP tools reference
 - ⚙️ [configuration.md](configuration.md) — all environment variables
 - 🐛 [troubleshooting.md](troubleshooting.md) — common errors
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](mcp-integration.ru.md)

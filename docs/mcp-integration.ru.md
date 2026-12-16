@@ -274,3 +274,7 @@ preview_report_template(template_name="standup", sample_data="minimal")
 - 🌐 [api.ru.md](api.ru.md) — справочник MCP-инструментов
 - ⚙️ [configuration.ru.md](configuration.ru.md) — все переменные окружения
 - 🐛 [troubleshooting.ru.md](troubleshooting.ru.md) — частые ошибки
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](mcp-integration.md)

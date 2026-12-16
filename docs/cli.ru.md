@@ -319,7 +319,7 @@ jira-tempo-mcp doctor
 == Runtime ==
 python 3.12.3 (requires-python >=3.11): OK
 executable: /home/user/.local/share/jira-tempo-mcp/.venv/bin/python (venv)
-package: jira-tempo-mcp 0.9.0 (editable repo checkout)
+package: jira-tempo-mcp 0.10.1 (editable repo checkout)
 origin: file:///home/user/src/jira-tempo-mcp
 расположение: официальная установка инсталлера (dedicated venv)
 
@@ -379,3 +379,7 @@ python install.py uninstall            # uninstall
 - 🌐 [api.ru.md](api.ru.md) — MCP-инструменты, которые открывает `serve`
 - 📦 [installation.ru.md](installation.ru.md) — пошаговое описание установщика
 - ⚙️ [configuration.ru.md](configuration.ru.md) — переменные окружения при запуске
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](cli.md)

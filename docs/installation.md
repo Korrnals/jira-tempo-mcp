@@ -70,9 +70,9 @@ pip install jira-tempo-mcp
 npm i -g jira-tempo-mcp
 ```
 
-> 💡 **Tip:** the PyPI and npm listings go live with the next release cut.
-> Until publishing is enabled, `pip install` may 404 — fall back to the
-> interactive installer (Path 1), source (Path 3), or Docker (Path 4).
+> 💡 **Tip:** the package is published to PyPI and npm — both indexes are the
+> primary install channels. A specific version can be pinned:
+> `pip install jira-tempo-mcp==0.10.1`.
 
 > ⚠️ **Supported runtime:** the dedicated venv created by
 > `scripts/install.sh` (Path 1) is the only supported runtime. A pipx or
@@ -221,3 +221,7 @@ JSON-RPC from stdin and writes to stdout.
 - ⚙️ [configuration.md](configuration.md) — all environment variables
 - 🔌 [mcp-integration.md](mcp-integration.md) — wire the server into VS Code
 - 🖥️ [cli.md](cli.md) — CLI commands reference
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](installation.ru.md)

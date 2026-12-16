@@ -302,3 +302,7 @@ export REPORT_TEMPLATE_ALLOW_PY=1
 - 📝 [reports.ru.md](reports.ru.md) — форматы отчётов (txt/md/json), карта секций, примеры.
 - ⚙️ [configuration.ru.md](configuration.ru.md) — все переменные окружения.
 - 🔌 [mcp-integration.ru.md](mcp-integration.ru.md) — инструменты MCP для работы с шаблонами.
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](templates.md)

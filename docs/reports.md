@@ -267,3 +267,7 @@ with an explicit error.
 - 🌐 [api.md#generate_weekly_report](api.md#-generate_weekly_report) — tool parameters
 - ⚙️ [configuration.md](configuration.md#-weekly-report-optional) — all report env vars
 - 🐛 [troubleshooting.md](troubleshooting.md) — report-related errors
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](reports.ru.md)

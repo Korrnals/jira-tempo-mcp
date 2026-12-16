@@ -273,3 +273,7 @@ path traversal. Разрешённый путь должен быть внутр
 - 🌐 [api.ru.md#generate_weekly_report](api.ru.md#-generate_weekly_report) — параметры инструмента
 - ⚙️ [configuration.ru.md](configuration.ru.md#-еженедельный-отчёт-опциональные) — все переменные отчёта
 - 🐛 [troubleshooting.ru.md](troubleshooting.ru.md) — ошибки, связанные с отчётом
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](reports.md)
