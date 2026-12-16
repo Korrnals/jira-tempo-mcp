@@ -305,3 +305,7 @@ These are always available; custom templates are added alongside them. See
 - 📝 [reports.md](reports.md) — report formats (txt/md/json), section mapping, examples.
 - ⚙️ [configuration.md](configuration.md) — all environment variables.
 - 🔌 [mcp-integration.md](mcp-integration.md) — template-related MCP tools.
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](templates.ru.md)

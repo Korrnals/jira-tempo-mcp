@@ -1194,3 +1194,7 @@ API probes:
 - 📝 [reports.ru.md](reports.ru.md) — настройка еженедельного отчёта
 - ⚙️ [configuration.ru.md](configuration.ru.md) — переменные окружения, влияющие на инструменты
 - 🏗️ [architecture.ru.md](architecture.ru.md) — как диспетчеризуются инструменты
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](api.md)

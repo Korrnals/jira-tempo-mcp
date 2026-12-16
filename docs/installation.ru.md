@@ -149,9 +149,9 @@ pip install jira-tempo-mcp
 npm i -g jira-tempo-mcp
 ```
 
-> 💡 **Совет:** листинги на PyPI и npm появляются со следующим срезом релиза.
-> Пока публикация не включена, `pip install` может вернуть 404 — используйте
-> интерактивный установщик (Путь 1), исходники (Путь 3) или Docker (Путь 4).
+> 💡 **Совет:** пакет опубликован на PyPI и npm — оба индекса являются
+> основными каналами установки. Конкретную версию можно запиннить:
+> `pip install jira-tempo-mcp==0.10.1`.
 
 > ⚠️ **Поддерживаемый рантайм:** dedicated venv из `scripts/install.sh`
 > (Путь 1) — единственный поддерживаемый рантайм. Установка Python-пакета
@@ -302,3 +302,7 @@ JSON-RPC из stdin и пишет в stdout.
 - ⚙️ [configuration.ru.md](configuration.ru.md) — все переменные окружения
 - 🔌 [mcp-integration.ru.md](mcp-integration.ru.md) — подключение сервера к VS Code
 - 🖥️ [cli.ru.md](cli.ru.md) — справочник CLI-команд
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](installation.md)

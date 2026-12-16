@@ -270,3 +270,7 @@ This is a path-traversal guard.
 - 🔌 [mcp-integration.md](mcp-integration.md) — MCP config details
 - ⚙️ [configuration.md](configuration.md) — all env vars
 - 🌐 [api.md](api.md#-error-handling) — error messages reference
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Русская версия](troubleshooting.ru.md)

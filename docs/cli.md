@@ -319,7 +319,7 @@ messages (see `config.py`). Example output (trimmed):
 == Runtime ==
 python 3.12.3 (requires-python >=3.11): OK
 executable: /home/user/.local/share/jira-tempo-mcp/.venv/bin/python (venv)
-package: jira-tempo-mcp 0.9.0 (editable repo checkout)
+package: jira-tempo-mcp 0.10.1 (editable repo checkout)
 origin: file:///home/user/src/jira-tempo-mcp
 расположение: официальная установка инсталлера (dedicated venv)
 
@@ -379,3 +379,7 @@ python install.py uninstall            # uninstall
 - 🌐 [api.md](api.md) — MCP tools exposed by `serve`
 - 📦 [installation.md](installation.md) — installer walkthrough
 - ⚙️ [configuration.md](configuration.md) — env vars read at startup
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](cli.ru.md)

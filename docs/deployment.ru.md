@@ -1,6 +1,6 @@
 # 🐳 Развёртывание
 
-Сборка Docker, CI/CD-пайплайны и процесс релиза.
+Сборка Docker и варианты развёртывания, CI-гейты, заметки о релизах.
 
 ---
 
@@ -68,145 +68,46 @@ docker run -i --rm \
 
 ## 🔄 CI/CD
 
-В репозитории два workflow GitHub Actions:
+Workflow-файлы GitHub Actions в репозитории есть (`.github/workflows/ci.yml`,
+`release.yml`), но **намеренно отключены** (`if: false`) — они не запускаются
+ни при push, ни по тегу `v*`.
 
-| Workflow | Триггер | Что делает |
-| --- | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | push / PR в `main` | `ruff check` + `ruff format --check` + `mypy src/` + `pytest tests/ -v` на Python 3.12 |
-| [`release.yml`](../.github/workflows/release.yml) | git-тег `v*` | Сборка wheel, сборка и push Docker-образа в `ghcr.io/korrnals/jira-tempo-mcp:<tag>`, создание GitHub Release |
-
-> 💡 **Совет:** CI использует конфигурацию ruff / mypy / pytest из `pyproject.toml`
-> — без дублирования. Зависимости pip кэшируются через `actions/setup-python` по
-> ключу `pyproject.toml`.
-
-> ⚠️ **Внимание — Actions отключены в этом окружении:** описанные выше workflow
-> **намеренно отключены** (биллинг GitHub Actions заблокирован, раннеры
-> `runs-on: self-hosted` не развёрнуты — поэтому ни `ci.yml`, ни `release.yml`
-> не запускаются ни при push, ни по тегу `v*`). **Каноническая CI-проверка —
-> `make ci`**: локально запускает `ruff` + `mypy` + `pytest` и повторяет то, что
-> делал бы `ci.yml`. Сигнал к merge/релизу — зелёный `make ci`, а не зелёная
-> отметка Actions.
-
-### 📊 Детали CI-пайплайна
+**Канонический CI-гейт — локальный `make ci`**: линтер, тайпчекер, тесты и
+сборка одной командой. Сигнал к мержу — зелёный `make ci`:
 
 ```mermaid
 flowchart LR
-    A[push / PR в main] --> B[checkout]
-    B --> C[setup-python 3.12<br/>cache: pip]
-    C --> D[pip install -e .[dev]]
-    D --> E[ruff check]
-    D --> F[ruff format --check]
-    D --> G[mypy src/]
-    D --> H[pytest tests/ -v]
+    A[make ci] --> B[ruff check]
+    A --> C[ruff format --check]
+    A --> D[mypy src/]
+    A --> E[pytest -q]
+    A --> F[python -m build]
 ```
 
-> 💡 **Совет:** Конкурентность: `ci-${{ github.ref }}` с `cancel-in-progress: true`
-> — новый push отменяет предыдущий прогон на той же ветке.
+SDK-минимум проверяется отдельно через `make ci-sdk-floor` — полный прогон
+против `mcp==2.0` в одноразовом venv. Заметки для контрибьюторов о гейтах:
+[../NOTES.md](../NOTES.md).
 
 ---
 
-## 🏷️ Процесс релиза
+## 🏷️ Релизы
 
-```bash
-# 1. Поднять версию в pyproject.toml
-# 2. Коммит + push в main (CI должен быть зелёным)
-# 3. Тег и push
-git tag v0.4.1
-git push origin v0.4.1
-```
+Релиз = поднятие версии в `pyproject.toml` + запись в CHANGELOG + git-тег.
+Сам выпуск — публикация wheel в PyPI, npm-обёртки и образов контейнеров в
+ghcr — выполняется приватным конвейером сопровождающего и здесь не
+описывается.
 
-Далее release-workflow запускается автоматически:
+### 🏷️ Теги опубликованных образов
 
-1. 📦 **Сборка wheel** — `python -m build` создаёт wheel + sdist, загружается
-   как артефакт workflow.
-2. 📤 **Публикация в PyPI** — wheel публикуется в
-   [pypi.org/project/jira-tempo-mcp](https://pypi.org/project/jira-tempo-mcp/)
-   через Trusted Publishing (OIDC). API-токен не хранится в репозитории.
-3. 🐳 **Сборка и push Docker-образа** — многостадийная сборка пушится в
-   `ghcr.io/korrnals/jira-tempo-mcp` с semver-тегами (см.
-   [Теги Docker-образа](#-теги-docker-образа)).
-4. 📝 **Создание GitHub Release** — автогенерированные заметки с wheel как
-   вложением.
+Опубликованные образы в ghcr следуют semver-схеме тегов:
 
-> ⚠️ **Внимание — публикация в PyPI сейчас отключена:** job `pypi-publish` в
-> `release.yml` защищён `if: false` (см. комментарий `# DISABLED`), а runtime
-> Actions в этом окружении и так отключён. **Пакет не публикуется в PyPI**, поэтому
-> `pip install jira-tempo-mcp` завершится ошибкой. Пока Trusted Publishing не
-> настроен, а Actions не включены, релизы выходят только как GitHub Release +
-> Docker-образ в `ghcr.io`; ставьте из исходников или через Docker (см.
-> [installation.ru.md](installation.ru.md)).
-
-### 📊 Детали release-пайплайна
-
-```mermaid
-flowchart LR
-    A[тег v* запушен] --> B[job build-wheel]
-    B --> D[python -m build]
-    D --> E[upload artifact]
-    E --> J[job pypi-publish<br/>Trusted Publishing OIDC]
-    A --> C[job docker]
-    C --> F[docker/buildx-action]
-    F --> G[login в ghcr.io]
-    G --> H[build + push образа<br/>semver-теги]
-    E --> I[создать GitHub Release]
-    H --> I
-```
-
-### 🔐 Права, требуемые `release.yml`
-
-| Право | Зачем |
+| Релиз | Теги образа в ghcr |
 | --- | --- |
-| `contents: write` | создание GitHub Release + загрузка wheel |
-| `packages: write` | push образа в ghcr.io |
-| `id-token: write` | PyPI Trusted Publishing (OIDC) — ограничено job `pypi-publish` |
+| `0.10.1` | `0.10.1`, `0.10`, `0`, `latest` |
+| `0.11.0-rc.1` (pre-release) | только `0.11.0-rc.1` — без `latest`, без коротких semver-тегов |
 
----
-
-### 🔑 Настройка PyPI Trusted Publishing
-
-Job `pypi-publish` использует **Trusted Publishing (OIDC)** — долгоживущий
-API-токен не хранится в секретах GitHub. Это рекомендуемая модель публикации
-в PyPI.
-
-Для включения перед первым релизом:
-
-1. Зайдите на <https://pypi.org/manage/account/publishing/> (нужен аккаунт
-   PyPI с включённой 2FA).
-2. **Add a publisher** с параметрами:
-   - Publisher: **GitHub**
-   - Owner: `Korrnals`
-   - Repository: `jira-tempo-mcp`
-   - Workflow: `release.yml`
-   - Environment: `pypi`
-3. Сохраните. Первый push тега `v*` опубликует пакет в PyPI автоматически.
-
-> ⚠️ **Внимание — fallback для первого релиза:** если Trusted Publishing ещё не
-> настроен, можно временно использовать API-токен. Добавьте `PYPI_API_TOKEN` как
-> секрет репозитория и переключите job `pypi-publish` на
-> `password: ${{ secrets.PYPI_API_TOKEN }}`. После настройки publisher
-> вернитесь к OIDC — токен имеет больший blast radius, чем OIDC.
-
----
-
-### 🏷️ Теги Docker-образа
-
-`docker/metadata-action` создаёт следующие теги из git-тега:
-
-| Git-тег | Docker-теги |
-| --- | --- |
-| `v0.1.0` | `0.1.0`, `0.1`, `0`, `latest` |
-| `v0.2.3` | `0.2.3`, `0.2`, `0`, `latest` |
-| `v0.1.0-rc.1` | `0.1.0-rc.1` (без `latest`, без коротких semver-тегов) |
-| `v1.0.0` | `1.0.0`, `1.0`, `1`, `latest` |
-
-Правила:
-
-- `type=ref,event=tag` — raw git-тег (например `v0.1.0`).
-- `type=semver,pattern={{version}}` — полная версия (`0.1.0`).
-- `type=semver,pattern={{major}}.{{minor}}` — минорный трек (`0.1`).
-- `type=semver,pattern={{major}}` — мажорный трек (`0`).
-- `type=raw,value=latest` — только если в теге **нет** `-` (pre-release-теги
-  вида `v0.1.0-rc.1` **не** получают `latest`).
+Пиньте полный тег версии для воспроизводимости; `:latest` отслеживает
+новейший стабильный релиз.
 
 ---
 
@@ -236,3 +137,7 @@ pre-commit install
 - 📦 [installation.ru.md](installation.ru.md) — способы локальной установки
 - 🏗️ [architecture.ru.md](architecture.ru.md#-безопасность-сборки-docker) — модель безопасности Docker
 - ⚙️ [configuration.ru.md](configuration.ru.md) — переменные окружения для контейнера
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](deployment.md)

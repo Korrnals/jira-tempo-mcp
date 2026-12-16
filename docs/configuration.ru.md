@@ -102,6 +102,12 @@ JIRA_PAT (Jira Personal Access Token (PAT)) не найден в окружен�
 Подробнее о пользовательских шаблонах — в
 [reports.ru.md#пользовательские-шаблоны](reports.ru.md#-пользовательские-шаблоны).
 
+### 🧩 Шаблоны задач (опциональные)
+
+| Переменная | Обяз. | По умолч. | Описание |
+| --- | --- | --- | --- |
+| `JTM_TEMPLATES_DIR` | нет | пусто | Каталог, сканируемый на предмет пользовательских шаблонов задач (YAML). Пользовательский файл, чьё `name` совпадает со встроенным шаблоном, переопределяет его. Полный формат и пример: [task-templates.ru.md](task-templates.ru.md). |
+
 ### 🛠️ Источники dotenv (опционально)
 
 | Переменная | Обяз. | По умолч. | Описание |
@@ -268,3 +274,7 @@ containment-проверкой — см. [api.ru.md](api.ru.md#-generate_weekly_
 - 🔌 [mcp-integration.ru.md](mcp-integration.ru.md) — подключение сервера к VS Code
 - 📝 [reports.ru.md](reports.ru.md) — настройка еженедельного отчёта
 - 🐛 [troubleshooting.ru.md](troubleshooting.ru.md) — ошибки конфигурации
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](configuration.md)

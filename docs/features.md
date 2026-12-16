@@ -173,3 +173,7 @@ harness table in [cli.md](cli.md#-install-specialist).
   not the reference
 - 📦 [installation.md](installation.md) — install modes and walkthrough
 - ⚙️ [configuration.md](configuration.md) — environment variables
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](features.ru.md)

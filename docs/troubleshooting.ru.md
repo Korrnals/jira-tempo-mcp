@@ -272,3 +272,7 @@ HTTP-серверов.
 - 🔌 [mcp-integration.ru.md](mcp-integration.ru.md) — детали MCP-конфигурации
 - ⚙️ [configuration.ru.md](configuration.ru.md) — все переменные окружения
 - 🌐 [api.ru.md](api.ru.md#-обработка-ошибок) — справочник сообщений об ошибках
+
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [English version](troubleshooting.md)

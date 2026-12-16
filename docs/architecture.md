@@ -189,3 +189,7 @@ floor is `>=3.11` (`pyproject.toml`); formatting is gated separately via
 - 🌐 [api.md](api.md) — the 25 MCP tools
 - 🐳 [deployment.md](deployment.md) — Docker, CI/CD, release
 - ⚙️ [configuration.md](configuration.md) — env vars and secret handling
+
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](architecture.ru.md)

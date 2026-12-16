@@ -200,3 +200,6 @@ to plain text — pass them back wrapped in `{"value": "<text>"}`.
 - [API reference — `create_issue_link`](api.md#-create_issue_link)
 - [API reference — `list_jira_fields`](api.md#-list_jira_fields)
 - [Custom report templates](templates.md) (a separate, report-side system)
+---
+
+> 🧭 [⬅ Documentation index](README.md) · [⭐ Examples](examples/README.md) · [API](api.md) · [Configuration](configuration.md) · [Troubleshooting](troubleshooting.md) · [Русская версия](task-templates.ru.md)

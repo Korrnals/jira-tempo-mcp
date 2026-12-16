@@ -204,3 +204,6 @@ staging», отрендеренное описание) плюс три посл
 - [Справочник API — `create_issue_link`](api.ru.md#-create_issue_link)
 - [Справочник API — `list_jira_fields`](api.ru.md#-list_jira_fields)
 - [Пользовательские шаблоны отчётов](templates.ru.md) (отдельная система для отчётов)
+---
+
+> 🧭 [⬅ Индекс документации](README.ru.md) · [⭐ Примеры](examples/README.ru.md) · [API](api.ru.md) · [Конфигурация](configuration.ru.md) · [Решение проблем](troubleshooting.ru.md) · [English version](task-templates.md)
