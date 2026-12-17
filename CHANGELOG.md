@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.2] - 2026-12-17
+
+### Fixed
+
+- **VS Code agent tools grammar is current** — `copilot-integration/jtm-jira-tempo-reports.agent.md`
+  carried two vintage tool names VS Code silently ignores: `todos` (the
+  current built-in alias is `todo`) and a bare `vscode` (invalid under the
+  current custom-agent grammar — only qualified `vscode/<tool>` references
+  are legal; the bare entry was the legacy UI grant behind the
+  `vscode_askQuestions` picker flow, which stays prose-described with its
+  prose-question fallback). Valid grants `read`, `search`, `jira-tempo/*`
+  are unchanged; the grammar is pinned by a comment in the frontmatter and
+  by `tests/test_agent_grammar.py` (legacy names fail the suite). Same
+  defect class GCW fixed in its VS Code converter (v0.56.1).
+
 ## [0.10.1] - 2026-12-15
 
 ### Fixed
