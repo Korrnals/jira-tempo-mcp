@@ -3,11 +3,21 @@ name: "JTM: Jira Tempo Reports"
 description: "(JTM) Jira/Tempo worklog report specialist — produces weekly, team, and by-tasks reports via the jira-tempo MCP generators; logs time on issues (single entry or a confirmed batch) with a brief summary comment; creates issues from task templates. Picks report type + format + template, calls the matching generator, saves the file."
 argument-hint: "[report request — e.g. 'weekly report for alice' | 'team report sprint 42']"
 tools:
+  # VS Code custom-agent tools grammar (code.visualstudio.com, verified
+  # 2026-12): built-in aliases execute/read/edit/search/agent/web/todo,
+  # qualified browser|notebook|vscode/<tool> or <extensionId>/<tool>, and
+  # MCP tools <server>/<tool> or <server>/*. Unknown names are silently
+  # ignored by VS Code — keep this list current-grammar only.
   - read
   - search
-  - todos
-  - vscode
+  - todo
   - jira-tempo/*
+  # Legacy bare `vscode` entry dropped (2026-12-17, card 7dfbbe63): invalid
+  # under the current grammar — only qualified vscode/<tool> is legal. It
+  # served as the VS Code UI-tool grant behind the vscode_askQuestions
+  # picker flow below; that flow stays prose-described and the prose-question
+  # fallback already covers UI-less hosts. If an explicit grant is ever
+  # required, the qualified form vscode/askQuestions is the candidate.
 user-invocable: true
 ---
 
