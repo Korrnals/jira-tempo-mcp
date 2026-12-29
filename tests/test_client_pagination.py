@@ -890,6 +890,68 @@ async def test_list_jira_fields_search_finds_target_beyond_400_cap() -> None:
     assert empty == []
 
 
+@pytest.mark.asyncio
+async def test_list_jira_fields_array_item_types_distinguished() -> None:
+    """F-6: the client normalizes array schemas to array<items> labels so an
+    option-array multi-select is distinguishable from labels/components and a
+    bare array with no items info stays 'array'. Scalar types pass through."""
+    fields = [
+        {
+            "id": "customfield_10100",
+            "name": "Team Pick",
+            "custom": True,
+            "schema": {"type": "array", "items": "option"},
+        },
+        {
+            "id": "labels",
+            "name": "Labels",
+            "custom": False,
+            "schema": {"type": "array", "items": "string", "system": "labels"},
+        },
+        {
+            "id": "components",
+            "name": "Components",
+            "custom": False,
+            "schema": {"type": "array", "items": "json", "system": "components"},
+        },
+        {
+            "id": "customfield_10101",
+            "name": "Bare array",
+            "custom": True,
+            "schema": {"type": "array"},
+        },
+        {
+            "id": "customfield_10102",
+            "name": "Difficulty",
+            "custom": True,
+            "schema": {"type": "option"},
+        },
+        {
+            "id": "customfield_10103",
+            "name": "Dict items",
+            "custom": True,
+            "schema": {"type": "array", "items": {"type": "user"}},
+        },
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fields)
+
+    client = _client_with_transport(handler)
+    try:
+        result = await client.list_jira_fields(custom_only=False)
+    finally:
+        await client.aclose()
+    assert {f["id"]: f["type"] for f in result} == {
+        "customfield_10100": "array<option>",
+        "labels": "array<string>",
+        "components": "array<json>",
+        "customfield_10101": "array",
+        "customfield_10102": "option",
+        "customfield_10103": "array<user>",
+    }
+
+
 # --- get_issue: include_custom_fields flag -----------------------------------
 
 

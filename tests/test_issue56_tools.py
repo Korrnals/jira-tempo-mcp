@@ -41,6 +41,8 @@ from jira_tempo_mcp.server import (
     _handle_update_worklog,
 )
 from jira_tempo_mcp.utils import (
+    _EXTRA_FIELD_KEY_RE,
+    FIELD_ID_RE,
     validate_field_id,
     validate_project_key,
     validate_tempo_worklog_id,
@@ -224,20 +226,32 @@ class TestUpdateWorklogClient:
             "attributes": {"_Format_": {"value": "Remote"}},
         }
 
-    async def test_empty_change_set_never_hits_network(self) -> None:
-        calls: list[str] = []
+    async def test_empty_change_set_is_handler_gated_not_client_duplicated(self) -> None:
+        # test-change: cause B — R-11 dedup removed the client-side empty-payload
+        # raise (it duplicated the server handler's "needs at least one change"
+        # ValueError with a divergent wording). The handler guard is now the
+        # single source of truth (pinned by test_no_changes_rejected below,
+        # unreachable-through assertion mock.update_worklog.assert_not_awaited).
+        # This test pins the OTHER half: the client stays pure transport, so the
+        # deleted guard must NOT come back.
+        # TL verdict: APPROVED (2026-12-30, tech-lead) — handler path is the only
+        # caller of client.update_worklog; validate_worklog_attributes rejects {},
+        # so an empty payload is unreachable through the MCP surface and
+        # test_no_changes_rejected keeps full rejection power (raises + assert_not_awaited).
+        seen: dict[str, Any] = {}
 
         def handler(request: httpx.Request) -> httpx.Response:
-            calls.append(str(request.url))
+            seen["method"] = request.method
+            seen["json"] = _json_body(request)
             return httpx.Response(200, json={})
 
         client = _client_with_transport(handler)
         try:
-            with pytest.raises(JiraTempoError, match="at least one"):
-                await client.update_worklog("55")
+            await client.update_worklog("55")
         finally:
             await client.aclose()
-        assert calls == []
+        assert seen["method"] == "PUT"
+        assert seen["json"] == {}
 
     async def test_list_response_tolerated(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
@@ -663,6 +677,49 @@ class TestListJiraFieldsTypeSuffix:
             "- customfield_10001 — Difficulty [type=option]\n"
             "- customfield_10002 — Plain"
         )
+
+    async def test_option_array_differs_from_labels_components(self) -> None:
+        """F-6 (real client normalization + handler rendering): a multi-select
+        must read [type=array<option>] while labels/components read their own
+        item types — the old bare [type=array] collided the three."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "customfield_10100",
+                        "name": "Team Pick",
+                        "custom": True,
+                        "schema": {"type": "array", "items": "option"},
+                    },
+                    {
+                        "id": "labels",
+                        "name": "Labels",
+                        "custom": False,
+                        "schema": {"type": "array", "items": "string", "system": "labels"},
+                    },
+                    {
+                        "id": "components",
+                        "name": "Components",
+                        "custom": False,
+                        "schema": {"type": "array", "items": "json", "system": "components"},
+                    },
+                ],
+            )
+
+        client = _client_with_transport(handler)
+        try:
+            result = await _handle_list_jira_fields({"custom_only": False}, _make_config(), client)
+        finally:
+            await client.aclose()
+        assert result == (
+            "Jira fields (3):\n"
+            "- components — Components [system] [type=array<json>]\n"
+            "- labels — Labels [system] [type=array<string>]\n"
+            "- customfield_10100 — Team Pick [type=array<option>]"
+        )
+        assert "[type=array]" not in result
 
 
 # --- #6 JQL rows + get_issue ----------------------------------------------------
@@ -1406,6 +1463,19 @@ class TestValidatorBoundaryUnits:
     def test_field_id_invalid(self, raw: Any, needle: str) -> None:
         with pytest.raises(ValueError, match=needle):
             validate_field_id(raw)
+
+    def test_field_id_re_decoupled_from_extra_field_key_re(self) -> None:
+        """R-9: FIELD_ID_RE is its own anchored constant. The old alias
+        ``FIELD_ID_RE = _EXTRA_FIELD_KEY_RE`` let the field-id gate silently
+        follow every extra_fields validator change; re-aliasing must stay red."""
+        assert FIELD_ID_RE is not _EXTRA_FIELD_KEY_RE
+        assert FIELD_ID_RE.pattern != _EXTRA_FIELD_KEY_RE.pattern
+        assert FIELD_ID_RE.pattern.startswith("^")
+        assert FIELD_ID_RE.pattern.endswith("$")
+        # Anchored + fullmatch keeps the documented ValueError shape literal;
+        # behaviour is unchanged (the parameterized tables above prove it).
+        assert FIELD_ID_RE.fullmatch("customfield_10001")
+        assert not FIELD_ID_RE.fullmatch("custom field!")
 
     @pytest.mark.parametrize(
         ("raw", "expected"),

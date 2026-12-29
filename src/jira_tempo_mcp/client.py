@@ -50,6 +50,35 @@ def _int_or_none(value: Any) -> int | None:
     return None
 
 
+def _field_schema_label(schema_obj: Any) -> str:
+    """Readable Jira field-schema label for list_jira_fields entries (F-6).
+
+    Scheme (fixed here, consumed by the ``[type=...]`` marker in
+    server._handle_list_jira_fields):
+
+    - non-array schema types pass through verbatim (``option`` for
+      single selects/radios, ``string``, ``date``, …);
+    - ``array`` fields carry their item type: ``array<option>`` for
+      multi-selects (option-bearing — list_field_options applies),
+      ``array<string>`` for labels, ``array<json>`` for components, etc.;
+    - a bare ``array`` with no usable items info stays ``array``;
+    - a missing/blank schema stays ``""`` (no marker is rendered).
+
+    Jira ships ``items`` as a plain string (``{"type": "array", "items":
+    "string"}``); a dict shape (``{"type": ...}``) is tolerated too.
+    """
+    if not isinstance(schema_obj, dict):
+        return ""
+    schema_type = str(schema_obj.get("type", "") or "")
+    if schema_type != "array":
+        return schema_type
+    items = schema_obj.get("items")
+    if isinstance(items, dict):
+        items = items.get("type")
+    items_type = str(items or "").strip()
+    return f"array<{items_type}>" if items_type else "array"
+
+
 class JiraTempoError(Exception):
     """Raised on API errors. Message never contains tokens or full URLs with auth.
 
@@ -515,11 +544,14 @@ class JiraTempoClient:
         """List Jira field definitions via GET /rest/api/2/field.
 
         Returns one ``{"id", "name", "custom", "type"}`` dict per field, in
-        the order Jira returns them. ``type`` is the raw schema type
-        (``option`` for single selects/radios, ``array`` for multi-selects,
-        ``string``, ``date``, …; empty when Jira omits the schema). Option
-        values for ``option``/option-array fields are discovered per project
-        and issue type via :meth:`get_field_options`. With ``custom_only=True``
+        the order Jira returns them. ``type`` is a readable schema label
+        (:func:`_field_schema_label`, F-6): ``option`` for single
+        selects/radios, ``array<option>`` for multi-selects,
+        ``array<string>``/``array<json>`` for labels/components, the raw
+        scalar type (``string``, ``date``, …; empty when Jira omits the
+        schema). Option values for ``option``/``array<option>`` fields are
+        discovered per project and issue type via :meth:`get_field_options`.
+        With ``custom_only=True``
         (the default) only custom fields (``customfield_*``) are listed —
         that is the discovery surface for :meth:`create_issue` ``extra_fields``
         keys.
@@ -544,8 +576,7 @@ class JiraTempoClient:
             custom = bool(item.get("custom", False))
             if custom_only and not custom:
                 continue
-            schema_obj = item.get("schema")
-            schema_type = str(schema_obj.get("type", "")) if isinstance(schema_obj, dict) else ""
+            schema_type = _field_schema_label(item.get("schema"))
             entry: dict[str, Any] = {
                 "id": str(item.get("id", "")),
                 "name": str(item.get("name", "")),
@@ -840,8 +871,11 @@ class JiraTempoClient:
 
         ``attributes`` keys use the same internal ``_Attribute Name_`` form
         as :meth:`create_worklog`; values are wrapped as ``{"value": ...}``.
-        At least one field must be provided (checked by the caller; the
-        payload is never sent empty). Returns the updated worklog dict.
+        At least one field must be provided — the check lives in the ONLY
+        caller, the ``update_worklog`` handler guard in server.py (R-11:
+        handler owns validation, single source of truth; this client is
+        pure transport like :meth:`delete_worklog`, whose SEC-1 id gate is
+        likewise handler-side). Returns the updated worklog dict.
         """
         payload: dict[str, Any] = {}
         if time_spent_seconds is not None:
@@ -852,10 +886,6 @@ class JiraTempoClient:
             payload["started"] = date_started
         if attributes:
             payload["attributes"] = {k: {"value": v} for k, v in attributes.items()}
-        if not payload:
-            raise JiraTempoError(
-                "update_worklog requires at least one of: time_spent, comment, date_started, attributes."
-            )
         url = f"{self._config.tempo_api_base}/worklogs/{worklog_id}"
         data = await self._request("PUT", url, self._tempo_headers(), json=payload)
         # The documented response is the updated worklog object; some Tempo

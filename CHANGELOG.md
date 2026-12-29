@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **`list_jira_fields`** (F-6) — array fields now carry their item type:
+  multi-selects read `array<option>` (option-bearing — `list_field_options`
+  applies), labels/components `array<string>`/`array<json>`; a bare
+  `array` stays only when Jira ships no items info.
+- **`update_worklog`** (R-11) — the empty-change-set check is owned by the
+  server handler alone: the client's duplicate error was dropped, the
+  client is pure transport (like `delete_worklog`).
+- **`update_worklog` description + docs** (F-3/F-4) — split/move ordering
+  (shrink the source entry FIRST, create the counterpart only after it
+  succeeds; the reverse order over-books the day) and absolute-value retry
+  safety are now in the tool description, `docs/api`,
+  `docs/examples/recipes` and the shipped agent/skill docs (EN + RU).
+- Internal: `utils.FIELD_ID_RE` is its own anchored constant, decoupled
+  from the `extra_fields` validator (R-9); pytest-asyncio's default
+  fixture loop scope is pinned (deprecation warning gone).
+
+### Fixed
+
+- **`docs/deployment`** (EN/RU) — the image-tag table promised ghcr tags
+  `0.11`/`0` that the registry never published; the table and prose now
+  state the actual convention: full `X.Y.Z` + `latest` only, no short
+  rolling tags, pre-releases carry no `latest`.
+
 ## [0.11.0] - 2026-12-29
 
 Two waves of the live tracking-session findings — issues #56 (tool gaps

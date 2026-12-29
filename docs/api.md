@@ -322,7 +322,15 @@ the same day) without touching the UI.
 > moved** — Tempo rejects that; to re-assign time to a *different* issue,
 > update the existing entry to the new duration (or delete it after
 > confirmation) and create the counterpart with
-> [`create_worklog`](#-create_worklog).
+> [`create_worklog`](#-create_worklog). When splitting or moving time,
+> always apply the shrink to the source entry FIRST and only after it
+> succeeds create the counterpart entry. If the counterpart fails, the day
+> ends under-booked and is recoverable; the reverse order leaves the day
+> over-booked — the exact #56 item-4 defect this ordering prevents.
+> `update_worklog` writes absolute values, not deltas: a failed or
+> ambiguous update is safe to re-issue with the same values once the current
+> state is confirmed. This contrasts with batched worklog creation, which
+> must never be blindly retried.
 
 **Parameters:**
 
@@ -542,7 +550,7 @@ List Jira field definitions (read-only discovery). Maps to
 `GET /rest/api/2/field`. Returns `<id> — <name> [type=<schema>]` lines
 sorted by name — the discovery surface for `extra_fields` keys before
 creating issues. Since issue #56 every line carries the field's schema
-type; option-bearing fields (`type=option`, or `type=array` for
+type; option-bearing fields (`type=option`, or `type=array<option>` for
 multi-selects) get their allowed values from
 [`list_field_options`](#-list_field_options).
 
