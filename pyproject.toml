@@ -85,4 +85,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# pytest-asyncio deprecation warning removal: fixtures get function-scoped
+# loops (same as tests), no implicit event_loop-policy fallback.
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]

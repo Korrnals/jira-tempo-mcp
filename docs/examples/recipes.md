@@ -269,6 +269,15 @@ entry in place and add the counterpart:
 - The worker and the issue **cannot** be moved by an update (Tempo's limit);
   re-attributing to another issue is update-to-new-duration + a
   `create_worklog` on the target, exactly the flow above.
+- **Order:** when splitting or moving time, always apply the shrink to the
+  source entry FIRST and only after it succeeds create the counterpart
+  entry. If the counterpart fails, the day ends under-booked and is
+  recoverable; the reverse order leaves the day over-booked — the exact #56
+  item-4 defect this ordering prevents.
+- **Retry:** `update_worklog` writes absolute values, not deltas: a failed
+  or ambiguous update is safe to re-issue with the same values once the
+  current state is confirmed. This contrasts with batched worklog creation,
+  which must never be blindly retried.
 - Confirmation is the gate: show the id/issue/date/duration before/after and
   get an explicit yes before writing.
 

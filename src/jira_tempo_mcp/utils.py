@@ -225,10 +225,14 @@ def validate_issue_key(key: str) -> str:
 
 # Jira project keys: uppercase letters/digits, starting with a letter
 # (instance-configurable in practice; this is the conservative common shape).
-# Field ids: same grammar the extra_fields validator uses (customfield_XXXXX,
-# summary, progress, …).
+# Field ids: the customfield_XXXXX / summary / progress grammar. OWN constant,
+# decoupled from _EXTRA_FIELD_KEY_RE on purpose (R-9) — the extra_fields
+# validator above may evolve independently and must not silently move this
+# gate. Anchored ^...$ to mirror the shape documented in the ValueError text;
+# usage is fullmatch-only (validate_field_id below), where the anchors are
+# behaviour-neutral (fullmatch already pins both ends).
 PROJECT_KEY_RE = re.compile(r"[A-Z][A-Z0-9_]{1,31}")
-FIELD_ID_RE = _EXTRA_FIELD_KEY_RE
+FIELD_ID_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_.]*$")
 
 
 def validate_project_key(project_key: Any) -> str:

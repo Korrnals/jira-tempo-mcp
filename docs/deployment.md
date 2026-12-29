@@ -100,12 +100,14 @@ pipeline, not documented here.
 
 ### 🏷️ Published image tags
 
-Published ghcr images follow semver-derived tags:
+Published ghcr images carry exactly two kinds of tags: the full release
+version `X.Y.Z` and `latest`. The registry publishes no short rolling tags
+(`X.Y`, `X`).
 
 | Release | Image tags on ghcr |
 | --- | --- |
-| `0.11.0` | `0.11.0`, `0.11`, `0`, `latest` |
-| `0.11.0-rc.1` (pre-release) | `0.11.0-rc.1` only — no `latest`, no semver short tags |
+| `0.11.0` | `0.11.0`, `latest` |
+| `0.11.0-rc.1` (pre-release) | `0.11.0-rc.1` only — no `latest` |
 
 Pin a full version tag for reproducibility; `:latest` tracks the newest
 stable release.

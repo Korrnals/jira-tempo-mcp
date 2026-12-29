@@ -184,7 +184,16 @@ island. Reference, don't restate:
    the numbers), never as a silent overage inside `Time Spent`. Fixes
    of already-written entries go through `update_worklog` (or
    `delete_worklog` when an update cannot express the correction) —
-   both behind the Scenario 8 confirmation gate.
+   both behind the Scenario 8 confirmation gate. When splitting or
+   moving time, always apply the shrink to the source entry FIRST and
+   only after it succeeds create the counterpart entry. If the
+   counterpart fails, the day ends under-booked and is recoverable;
+   the reverse order leaves the day over-booked — the exact #56 item-4
+   defect this ordering prevents. `update_worklog` writes absolute
+   values, not deltas: a failed or ambiguous update is safe to
+   re-issue with the same values once the current state is confirmed.
+   This contrasts with batched worklog creation, which must never be
+   blindly retried.
 
 ## Hard rules
 
