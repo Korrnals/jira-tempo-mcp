@@ -773,15 +773,18 @@ async def test_create_issue_link_api_error_propagates() -> None:
 # --- list_jira_fields: GET /rest/api/2/field ---------------------------------
 
 
-def _field(fid: str, name: str, custom: bool) -> dict[str, Any]:
-    return {"id": fid, "name": name, "custom": custom}
+def _field(fid: str, name: str, custom: bool, schema_type: str | None = None) -> dict[str, Any]:
+    item: dict[str, Any] = {"id": fid, "name": name, "custom": custom}
+    if schema_type:
+        item["schema"] = {"type": schema_type}
+    return item
 
 
 @pytest.mark.asyncio
 async def test_list_jira_fields_custom_only_default() -> None:
     fields = [
         _field("summary", "Summary", False),
-        _field("customfield_10100", "Сложность", True),
+        _field("customfield_10100", "Сложность", True, schema_type="option"),
         _field("customfield_10101", "Классификатор", True),
     ]
 
@@ -794,9 +797,10 @@ async def test_list_jira_fields_custom_only_default() -> None:
         result = await client.list_jira_fields()
     finally:
         await client.aclose()
+    # Issue #56: every entry carries the schema type ("" when Jira omits it).
     assert result == [
-        {"id": "customfield_10100", "name": "Сложность", "custom": True},
-        {"id": "customfield_10101", "name": "Классификатор", "custom": True},
+        {"id": "customfield_10100", "name": "Сложность", "custom": True, "type": "option"},
+        {"id": "customfield_10101", "name": "Классификатор", "custom": True, "type": ""},
     ]
 
 
@@ -851,8 +855,8 @@ async def test_list_jira_fields_search_filters_by_id_and_name_case_insensitive()
         by_id = await client.list_jira_fields(search="CustomField_10250")  # mixed-case needle
     finally:
         await client.aclose()
-    assert by_name == [{"id": "customfield_10100", "name": "Сложность", "custom": True}]
-    assert by_id == [{"id": "customfield_10250", "name": "ИТ-сервис", "custom": True}]
+    assert by_name == [{"id": "customfield_10100", "name": "Сложность", "custom": True, "type": ""}]
+    assert by_id == [{"id": "customfield_10250", "name": "ИТ-сервис", "custom": True, "type": ""}]
 
 
 @pytest.mark.asyncio
@@ -872,7 +876,9 @@ async def test_list_jira_fields_search_finds_target_beyond_400_cap() -> None:
     finally:
         await client.aclose()
     assert len(unfiltered) == 406  # the raw payload is NOT capped client-side
-    assert filtered == [target]
+    assert filtered == [
+        {"id": "customfield_99999", "name": "Сложность", "custom": True, "type": ""}
+    ]
     # A needle matching nothing yields an empty list, not an error.
     client2 = _client_with_transport(handler)
     try:

@@ -41,6 +41,10 @@ class ValidatedEntry:
     seconds: int
     comment: str
     date_started: str  # normalized YYYY-MM-DD (Tempo date field)
+    # Issue #56: per-entry Tempo work attributes (internal ``_Name_`` keys).
+    # None means "send none" — instances with required attributes reject the
+    # entry at write time with the same hint the single path produces.
+    attributes: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -91,7 +95,7 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
     if not isinstance(entries, list) or isinstance(entries, str):
         raise ValueError(
             "'entries' must be an array of worklog objects "
-            "{issue_key, time_spent, comment?, date_started?}."
+            "{issue_key, time_spent, comment?, date_started?, attributes?}."
         )
     if not entries:
         raise ValueError("'entries' must contain at least one worklog entry.")
@@ -145,6 +149,31 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
             problems.append(f"{label}: {exc}")
             date_started = ""
 
+        attributes = entry.get("attributes")
+        if attributes is not None:
+            if not isinstance(attributes, dict) or not attributes:
+                problems.append(
+                    f"{label}: 'attributes' must be a non-empty object of "
+                    'string values, e.g. {"_Attribute A_": "Devops"}.'
+                )
+            else:
+                bad_keys = [k for k in attributes if not isinstance(k, str) or not k.strip()]
+                bad_vals = [
+                    k
+                    for k, v in attributes.items()
+                    if isinstance(k, str) and k.strip() and not isinstance(v, str)
+                ]
+                if bad_keys:
+                    problems.append(
+                        f"{label}: attribute keys must be non-empty strings — "
+                        f"got: {', '.join(repr(str(k)) for k in bad_keys)}."
+                    )
+                if bad_vals:
+                    problems.append(
+                        f"{label}: attribute values must be strings — "
+                        f"non-string value for: {', '.join(repr(k) for k in bad_vals)}."
+                    )
+
         if issue_key is not None and seconds > 0 and date_started:
             validated.append(
                 ValidatedEntry(
@@ -152,6 +181,9 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
                     seconds=seconds,
                     comment=comment,
                     date_started=date_started,
+                    attributes=dict(attributes)
+                    if isinstance(attributes, dict) and attributes
+                    else None,
                 )
             )
 

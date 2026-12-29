@@ -223,6 +223,44 @@ def validate_issue_key(key: str) -> str:
     return key
 
 
+# Jira project keys: uppercase letters/digits, starting with a letter
+# (instance-configurable in practice; this is the conservative common shape).
+# Field ids: same grammar the extra_fields validator uses (customfield_XXXXX,
+# summary, progress, …).
+PROJECT_KEY_RE = re.compile(r"[A-Z][A-Z0-9_]{1,31}")
+FIELD_ID_RE = _EXTRA_FIELD_KEY_RE
+
+
+def validate_project_key(project_key: Any) -> str:
+    """Validate a Jira project key (case-insensitive input, upper() output).
+
+    Raises ``ValueError`` with an actionable message — handlers surface it
+    as ``Invalid input:`` instead of a confusing indirect JQL/Jira error.
+    """
+    if not isinstance(project_key, str) or not project_key.strip():
+        raise ValueError("'project_key' must be a non-empty string (e.g. 'PROJECT').")
+    candidate = project_key.strip().upper()
+    if not PROJECT_KEY_RE.fullmatch(candidate):
+        raise ValueError(
+            f"Invalid project key {project_key!r}. Expected 2-32 letters/digits/underscores, "
+            "starting with a letter (e.g. 'PROJECT')."
+        )
+    return candidate
+
+
+def validate_field_id(field_id: Any) -> str:
+    """Validate a Jira field id (e.g. ``customfield_XXXXX`` or ``summary``)."""
+    if not isinstance(field_id, str) or not field_id.strip():
+        raise ValueError("'field_id' must be a non-empty string (e.g. 'customfield_XXXXX').")
+    candidate = field_id.strip()
+    if not FIELD_ID_RE.fullmatch(candidate):
+        raise ValueError(
+            f"Invalid field id {field_id!r}. Field ids must match "
+            "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. 'customfield_XXXXX', 'priority')."
+        )
+    return candidate
+
+
 # Matches a numeric timezone offset WITHOUT a colon at end of string,
 # e.g. "...+0300" or "...-0500". Used to normalise such offsets so that
 # datetime.fromisoformat accepts them (it requires "+03:00").

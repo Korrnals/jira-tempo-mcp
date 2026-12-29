@@ -32,6 +32,17 @@ def _retry_backoff_seconds(attempt: int) -> float:
     return float(min(0.5 * (2**attempt), 30.0))
 
 
+def _int_or_none(value: Any) -> int | None:
+    """Coerce a Jira seconds field (int, numeric string, None) to int|None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return None
+
+
 class JiraTempoError(Exception):
     """Raised on API errors. Message never contains tokens or full URLs with auth.
 
@@ -352,7 +363,7 @@ class JiraTempoClient:
             params = {
                 "fields": (
                     "summary,status,project,issuetype,priority,assignee,duedate,"
-                    "components,description"
+                    "components,description,created,updated,timetracking"
                 )
             }
         data = await self._request("GET", url, self._jira_headers(), params=params)
@@ -495,10 +506,15 @@ class JiraTempoClient:
     ) -> list[dict[str, Any]]:
         """List Jira field definitions via GET /rest/api/2/field.
 
-        Returns one ``{"id", "name", "custom"}`` dict per field, in the order
-        Jira returns them. With ``custom_only=True`` (the default) only
-        custom fields (``customfield_*``) are listed — that is the discovery
-        surface for :meth:`create_issue` ``extra_fields`` keys.
+        Returns one ``{"id", "name", "custom", "type"}`` dict per field, in
+        the order Jira returns them. ``type`` is the raw schema type
+        (``option`` for single selects/radios, ``array`` for multi-selects,
+        ``string``, ``date``, …; empty when Jira omits the schema). Option
+        values for ``option``/option-array fields are discovered per project
+        and issue type via :meth:`get_field_options`. With ``custom_only=True``
+        (the default) only custom fields (``customfield_*``) are listed —
+        that is the discovery surface for :meth:`create_issue` ``extra_fields``
+        keys.
 
         ``search``: optional case-insensitive substring filter applied to the
         field id AND name (e.g. ``"Example field"`` or ``"customfield_101"``).
@@ -520,15 +536,156 @@ class JiraTempoClient:
             custom = bool(item.get("custom", False))
             if custom_only and not custom:
                 continue
+            schema_obj = item.get("schema")
+            schema_type = str(schema_obj.get("type", "")) if isinstance(schema_obj, dict) else ""
             entry: dict[str, Any] = {
                 "id": str(item.get("id", "")),
                 "name": str(item.get("name", "")),
                 "custom": custom,
+                "type": schema_type,
             }
             if needle and needle not in entry["id"].lower() and needle not in entry["name"].lower():
                 continue
             out.append(entry)
         return out
+
+    async def list_projects(self) -> list[dict[str, Any]]:
+        """List projects visible to the token owner via GET /rest/api/2/project.
+
+        Returns one ``{"key", "id", "name", "projectTypeKey"}`` dict per
+        project, in Jira's order. Raises :class:`JiraTempoError` on API
+        errors and on an unexpected response shape.
+        """
+        url = f"{self._config.jira_api_base}/project"
+        data = await self._request("GET", url, self._jira_headers())
+        if not isinstance(data, list):
+            raise JiraTempoError("Unexpected response shape from /rest/api/2/project")
+        out: list[dict[str, Any]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            out.append(
+                {
+                    "key": str(item.get("key", "")),
+                    "id": str(item.get("id", "")),
+                    "name": str(item.get("name", "")),
+                    "projectTypeKey": str(item.get("projectTypeKey", "")),
+                }
+            )
+        return out
+
+    async def get_project_issue_types(self, project_key: str) -> list[dict[str, Any]]:
+        """List issue types offered by a project via GET /rest/api/2/project/{key}/statuses.
+
+        Returns deduplicated ``{"id", "name", "description"}`` dicts (the
+        statuses payload groups issue types under status blocks; the same
+        type appears once). Raises :class:`JiraTempoError` for an unknown
+        project key (404 from Jira) or an unexpected response shape.
+        """
+        url = f"{self._config.jira_api_base}/project/{project_key}/statuses"
+        data = await self._request("GET", url, self._jira_headers())
+        if not isinstance(data, list):
+            raise JiraTempoError(
+                f"Unexpected response shape from /rest/api/2/project/{project_key}/statuses"
+            )
+        seen: set[str] = set()
+        out: list[dict[str, Any]] = []
+        for status_block in data:
+            if not isinstance(status_block, dict):
+                continue
+            issue_types = status_block.get("issueTypes")
+            if not isinstance(issue_types, list):
+                continue
+            for it in issue_types:
+                if not isinstance(it, dict):
+                    continue
+                name = str(it.get("name", ""))
+                type_id = str(it.get("id", ""))
+                if not name or name in seen:
+                    continue
+                seen.add(name)
+                out.append(
+                    {
+                        "id": type_id,
+                        "name": name,
+                        "description": str(it.get("description", "")),
+                    }
+                )
+        return out
+
+    async def get_field_options(
+        self, field_id: str, project_key: str, issue_type: str
+    ) -> list[dict[str, Any]]:
+        """List allowed values of a field for a project/issue-type via create-meta.
+
+        ``GET /rest/api/2/issue/create-meta?projects={key}&issuetypes={type}``
+        is the documented source of ``allowedValues`` for option-bearing
+        custom fields (select, radio, multi-select, …) — the same values
+        ``create_issue(extra_fields=…)`` accepts as ``{"value": ...}``.
+
+        Returns ``{"id", "value"}`` dicts in Jira's order; an empty list
+        means the field exposes no option list for that project/issue type
+        (wrong field kind, or the field is absent from the create screen).
+        Handles both response shapes the DC/Cloud lineages emit (a
+        ``projects`` dict keyed by project with ``issues[].fields``, and the
+        legacy list-of-projects with ``issuetypes[].fields``). Raises
+        :class:`JiraTempoError` on API errors.
+        """
+        url = f"{self._config.jira_api_base}/issue/create-meta"
+        params = {"projects": project_key, "issuetypes": issue_type}
+        data = await self._request("GET", url, self._jira_headers(), params=params)
+        if not isinstance(data, dict):
+            raise JiraTempoError("Unexpected response shape from /rest/api/2/issue/create-meta")
+        fields_by_screen = self._extract_createmeta_fields(data, project_key)
+        field_def = fields_by_screen.get(field_id)
+        if not isinstance(field_def, dict):
+            return []
+        allowed = field_def.get("allowedValues")
+        if not isinstance(allowed, list):
+            return []
+        out: list[dict[str, Any]] = []
+        for item in allowed:
+            if not isinstance(item, dict):
+                continue
+            value = str(item.get("value", item.get("name", "")))
+            if value:
+                out.append({"id": str(item.get("id", "")), "value": value})
+        return out
+
+    @staticmethod
+    def _extract_createmeta_fields(data: dict[str, Any], project_key: str) -> dict[str, Any]:
+        """Pull the merged field-definition map out of a create-meta payload.
+
+        Both shapes are normalized; fields from multiple issue screens are
+        merged first-seen-wins. A malformed payload yields ``{}`` rather
+        than an error — the caller reports "no options" honestly.
+        """
+        merged: dict[str, Any] = {}
+
+        def _absorb(fields_map: Any) -> None:
+            if isinstance(fields_map, dict):
+                for fid, fdef in fields_map.items():
+                    merged.setdefault(str(fid), fdef)
+
+        projects = data.get("projects")
+        if isinstance(projects, dict):
+            # DC 8+/platform shape: {"KEY": {"issues": [{"fields": {...}}]}}
+            project_data: Any = projects.get(project_key) or next(iter(projects.values()), {})
+            if isinstance(project_data, dict):
+                for screen in project_data.get("issues", []) or []:
+                    if isinstance(screen, dict):
+                        _absorb(screen.get("fields"))
+        elif isinstance(projects, list):
+            # Legacy shape: [{"key": "KEY", "issuetypes": [{"fields": {...}}]}]
+            for project in projects:
+                if not isinstance(project, dict):
+                    continue
+                if str(project.get("key", "")).upper() != project_key.upper():
+                    continue
+                for issuetype in project.get("issuetypes", []) or []:
+                    if isinstance(issuetype, dict):
+                        _absorb(issuetype.get("fields"))
+        return merged
 
     async def add_issue_comment(self, issue_key: str, comment: str) -> dict[str, Any]:
         """Add a comment to a Jira issue via POST /rest/api/2/issue/{key}/comment.
@@ -649,6 +806,52 @@ class JiraTempoClient:
         """Delete a Tempo worklog by id."""
         url = f"{self._config.tempo_api_base}/worklogs/{worklog_id}"
         await self._request("DELETE", url, self._tempo_headers())
+
+    async def update_worklog(
+        self,
+        worklog_id: str,
+        *,
+        time_spent_seconds: int | None = None,
+        comment: str | None = None,
+        date_started: str | None = None,
+        attributes: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Update an existing Tempo worklog via PUT {tempo}/worklogs/{worklogId}.
+
+        Partial by contract (``TimesheetWorklogUpdateBean``): only the keys
+        actually provided are sent — omitted fields keep their stored values.
+        Tempo's own limits apply: the worker and the issue cannot be changed
+        ("you would have to delete the existing worklog and create a new
+        one"), so this corrects time, comment, date and attributes — which
+        covers redistributing hours within a fixed daily budget.
+
+        ``attributes`` keys use the same internal ``_Attribute Name_`` form
+        as :meth:`create_worklog`; values are wrapped as ``{"value": ...}``.
+        At least one field must be provided (checked by the caller; the
+        payload is never sent empty). Returns the updated worklog dict.
+        """
+        payload: dict[str, Any] = {}
+        if time_spent_seconds is not None:
+            payload["timeSpentSeconds"] = time_spent_seconds
+        if comment is not None:
+            payload["comment"] = comment
+        if date_started is not None:
+            payload["started"] = date_started
+        if attributes:
+            payload["attributes"] = {k: {"value": v} for k, v in attributes.items()}
+        if not payload:
+            raise JiraTempoError(
+                "update_worklog requires at least one of: time_spent, comment, date_started, attributes."
+            )
+        url = f"{self._config.tempo_api_base}/worklogs/{worklog_id}"
+        data = await self._request("PUT", url, self._tempo_headers(), json=payload)
+        # The documented response is the updated worklog object; some Tempo
+        # builds answer with a one-item list (same quirk as POST /worklogs).
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            return data[0]
+        if isinstance(data, dict):
+            return data
+        return {}
 
     # --- Tempo work attribute definitions ---
 
@@ -1053,6 +1256,11 @@ class JiraTempoClient:
             raise JiraTempoError("jql must be a non-empty string.")
         if include_description:
             fields = f"{fields},description"
+        # Time-tracking triple is ALWAYS requested (issue #56): rows render
+        # spent-vs-planned and created/updated so an agent can tell new work
+        # from recurring work without re-reading each issue. Extra names in
+        # ``fields`` still reach Jira; only the supported set is mapped out.
+        fields = f"{fields},timespent,timeoriginalestimate,progress"
         # Cap the TOTAL result size at 100, but page through startAt/total
         # so the cap is honoured without early truncation on large result sets.
         capped_max = min(max_results, 100)
@@ -1086,6 +1294,9 @@ class JiraTempoClient:
             assignee_obj = fields_obj.get("assignee", {})
             if not isinstance(assignee_obj, dict):
                 assignee_obj = {}
+            progress_obj = fields_obj.get("progress", {})
+            if not isinstance(progress_obj, dict):
+                progress_obj = {}
             mapped: dict[str, Any] = {
                 "key": issue.get("key", ""),
                 "summary": fields_obj.get("summary", ""),
@@ -1098,6 +1309,11 @@ class JiraTempoClient:
                 "projectKey": project_obj.get("key", ""),
                 "created": fields_obj.get("created", ""),
                 "updated": fields_obj.get("updated", ""),
+                # Issue #56: the time-tracking triple, always present so the
+                # renderer can show spent-vs-planned per row.
+                "timeSpentSeconds": _int_or_none(fields_obj.get("timespent")),
+                "timeOriginalEstimateSeconds": _int_or_none(fields_obj.get("timeoriginalestimate")),
+                "progressPercent": progress_obj.get("percent"),
             }
             if include_description:
                 mapped["description"] = fields_obj.get("description", "")

@@ -63,6 +63,8 @@ from .utils import (
     strict_bool,
     validate_estimate_hours,
     validate_extra_fields,
+    validate_field_id,
+    validate_project_key,
 )
 from .utils import (
     parse_iso_datetime as _parse_iso_datetime,  # noqa: F401 — re-export alias
@@ -146,7 +148,10 @@ TOOLS: list[Tool] = [
             "Provide issue key, duration (e.g. '1h 30m', '2h', '45m'), and optional comment. "
             "The worklog is attributed to the token owner unless author_account_id is given. "
             "On some Tempo installations, `attributes` with `_Attribute A_` is **required**. "
-            "If you get a VALIDATION_FAILED error, provide "
+            "Attribute keys are the INTERNAL attribute names wrapped in underscores "
+            "(display names are rejected) — discover the exact keys, types and legal "
+            "values with list_work_attributes; get_worklog shows an attribute as "
+            "'Name (_Internal_Name_)'. If you get a VALIDATION_FAILED error, provide "
             '`attributes: {"_Attribute A_": "<value>", "_Attribute B_": "<value>"}`.'
         ),
         input_schema={
@@ -182,13 +187,19 @@ TOOLS: list[Tool] = [
         name="create_worklogs",
         description=(
             "Track SEVERAL time entries in one batch call (P7). "
-            "entries: array of {issue_key, time_spent, comment?, date_started?}, "
-            "max 20. ALL entries are validated BEFORE the first write — if any "
-            "entry is invalid, NOTHING is written. Valid entries are then "
-            "written sequentially with NO retries (retries could duplicate "
-            "hours); one entry's failure does not stop the rest. The response "
-            "lists each entry as OK (worklog ID) or FAILED (reason) plus a "
-            "written/failed summary."
+            "entries: array of {issue_key, time_spent, comment?, date_started?, "
+            "attributes?}, max 20. ALL entries are validated BEFORE the first "
+            "write — if any entry is invalid, NOTHING is written. Valid entries "
+            "are then written sequentially with NO retries (retries could "
+            "duplicate hours); one entry's failure does not stop the rest. The "
+            "response lists each entry as OK (worklog ID) or FAILED (reason) "
+            "plus a written/failed summary. "
+            "On installations with REQUIRED Tempo work attributes, pass them "
+            'per entry: attributes: {"_Attribute A_": "<value>"} — keys are '
+            "the INTERNAL attribute names wrapped in underscores (discover "
+            "them with list_work_attributes; get_worklog shows 'Name "
+            "(_Internal_Name_)'). If entries fail with 'Work attribute ... is "
+            "required', the response lists the required keys to add."
         ),
         input_schema={
             "type": "object",
@@ -222,6 +233,19 @@ TOOLS: list[Tool] = [
                                     "2026-06-19T10:00:00+03:00). Defaults to today."
                                 ),
                             },
+                            "attributes": {
+                                "type": "object",
+                                "description": (
+                                    "Optional Tempo work attributes for this entry "
+                                    '(e.g. {"_Attribute A_": "Devops", '
+                                    '"_Attribute B_": "Удаленно"}). Keys must be the '
+                                    "internal attribute names wrapped in underscores "
+                                    "— discover keys and legal values with "
+                                    "list_work_attributes. Required on installations "
+                                    "that enforce mandatory attributes."
+                                ),
+                                "additionalProperties": {"type": "string"},
+                            },
                         },
                         "required": ["issue_key", "time_spent"],
                     },
@@ -233,7 +257,12 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         name="delete_worklog",
-        description="Delete a Tempo worklog by its ID. Use for undo/correction of mis-tracked time.",
+        description=(
+            "Delete a Tempo worklog by its ID. Use for undo/correction of mis-tracked "
+            "time. Destructive: only call after the owner has confirmed the exact "
+            "worklog (id, issue, date, duration) in this conversation — prefer "
+            "update_worklog when the entry only needs correcting."
+        ),
         input_schema={
             "type": "object",
             "properties": {
@@ -243,13 +272,69 @@ TOOLS: list[Tool] = [
         },
     ),
     Tool(
+        name="update_worklog",
+        description=(
+            "Correct an existing Tempo worklog (issue #56): change time, comment, "
+            "date and/or attributes without deleting the entry. Partial update — "
+            "only the provided fields change. time_spent uses the same format as "
+            "create_worklog ('1h 30m'). The worker and the issue CANNOT be moved — "
+            "Tempo rejects that; to re-assign time to another issue, update the "
+            "existing entry to the new duration (or delete it after owner "
+            "confirmation) and create the counterpart with create_worklog. "
+            "Attribute keys are the internal underscore-wrapped names "
+            "(e.g. '_Attribute A_') — discover them with list_work_attributes. "
+            "Destructive-class write: show the owner the before/after table and "
+            "get confirmation BEFORE calling."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "worklog_id": {"type": "string", "description": "Tempo worklog ID to update"},
+                "time_spent": {
+                    "type": "string",
+                    "description": "New total duration for this entry: '1h 30m', '2h', '45m'.",
+                },
+                "comment": {
+                    "type": "string",
+                    "description": "New worklog comment (empty string clears it).",
+                },
+                "date_started": {
+                    "type": "string",
+                    "description": "New date in YYYY-MM-DD (or full ISO datetime).",
+                },
+                "attributes": {
+                    "type": "object",
+                    "description": (
+                        'New Tempo work attributes, same internal "_Name_" key form '
+                        'as create_worklog (e.g. {"_Attribute A_": "Devops"}).'
+                    ),
+                    "additionalProperties": {"type": "string"},
+                },
+            },
+            "required": ["worklog_id"],
+        },
+    ),
+    Tool(
+        name="list_work_attributes",
+        description=(
+            "List Tempo work attribute definitions (read-only discovery, issue #56): "
+            "the exact keys to pass in create_worklog/create_worklogs/update_worklog "
+            "'attributes' (internal names are underscore-wrapped, e.g. "
+            "'_Attribute A_'), whether each is required, its type, and the allowed "
+            "values for fixed-list attributes. Call it BEFORE writing worklogs on "
+            "any unfamiliar instance."
+        ),
+        input_schema={"type": "object", "properties": {}, "required": []},
+    ),
+    Tool(
         name="get_issue",
         description=(
-            "Get Jira issue metadata: summary, description, status, project, priority, "
-            "assignee, duedate, issuetype, components. "
-            "With include_custom_fields=true the response also carries an "
-            "'Estimate:' line (timetracking.originalEstimate, when present) "
-            "and a 'Custom fields:' section (customfield_* entries) — use it "
+            "Get Jira issue metadata: summary, description, status, project, "
+            "priority, assignee, duedate, issuetype, components, and "
+            "Created/Updated dates (issue #56). An 'Estimate:' line appears "
+            "whenever timetracking.originalEstimate is set. "
+            "With include_custom_fields=true the response also carries a "
+            "'Custom fields:' section (customfield_* entries) — use it "
             "to discover extra_fields keys before creating issues."
         ),
         input_schema={
@@ -501,9 +586,12 @@ TOOLS: list[Tool] = [
         name="list_jira_fields",
         description=(
             "List Jira field definitions (read-only discovery). Returns "
-            "'<id> — <name>' lines sorted by name. By default only custom "
-            "fields (customfield_*) are listed; with custom_only=false system "
-            "fields appear too, marked '[system]'. Optional search narrows "
+            "'<id> — <name> [type=<schema>]' lines sorted by name. By default "
+            "only custom fields (customfield_*) are listed; with custom_only=false "
+            "system fields appear too, marked '[system]'. The type shows the "
+            "schema kind: option-bearing fields (select/radio/multi-select) read "
+            "type=option or type=array — get their allowed values with "
+            "list_field_options. Optional search narrows "
             "the list with a case-insensitive substring match on the field "
             "id or name (applied before sorting and before the 400-line cap) "
             "— use it to find a field by its human name on large instances. "
@@ -532,6 +620,71 @@ TOOLS: list[Tool] = [
                 },
             },
             "required": [],
+        },
+    ),
+    Tool(
+        name="list_field_options",
+        description=(
+            "List the allowed values of a Jira field for one project/issue-type "
+            "(read-only discovery, issue #56) via create-meta. Returns "
+            "'<value> (id=<n>)' lines — exactly the option values "
+            "create_issue(extra_fields=...) and the task decomposition flow "
+            "need, so classification fields ('Сложность', classifier-like "
+            "custom selects) can be pinned from data instead of screenshots. "
+            "Discover field_id first with list_jira_fields (select/radio/multi-"
+            "select fields read type=option or type=array in that listing); "
+            "discover project and type with list_projects / list_issue_types. "
+            "An empty result means the field exposes no option list for that "
+            "project/issue type."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "field_id": {
+                    "type": "string",
+                    "description": "Jira field id (e.g. customfield_XXXXX).",
+                },
+                "project_key": {
+                    "type": "string",
+                    "description": "Project key whose create screen defines the options (e.g. PROJECT).",
+                },
+                "issue_type": {
+                    "type": "string",
+                    "description": "Issue type name as listed by list_issue_types (e.g. 'Task').",
+                },
+            },
+            "required": ["field_id", "project_key", "issue_type"],
+        },
+    ),
+    Tool(
+        name="list_projects",
+        description=(
+            "List Jira projects visible to the token owner (read-only discovery, "
+            "issue #56). Returns '- KEY: Name (type)' lines capped at 200 with a "
+            "truncation notice. Use it to verify a project key exists BEFORE "
+            "create_issue or a project-scoped JQL — a wrong key otherwise only "
+            "surfaces as an indirect JQL 400."
+        ),
+        input_schema={"type": "object", "properties": {}, "required": []},
+    ),
+    Tool(
+        name="list_issue_types",
+        description=(
+            "List issue types offered by a project (read-only discovery, "
+            "issue #56) via project statuses. Returns '- Name (id=N)' lines. "
+            "Use before create_issue/create_issue_from_template when the "
+            "instance uses non-default type names, and as the issue_type input "
+            "of list_field_options."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "project_key": {
+                    "type": "string",
+                    "description": "Project key (e.g. PROJECT).",
+                },
+            },
+            "required": ["project_key"],
         },
     ),
     Tool(
@@ -796,7 +949,11 @@ TOOLS: list[Tool] = [
         description=(
             "Search Jira issues by JQL query (read-only). "
             "Returns a formatted list of issues with key, summary, status, priority, "
-            "duedate, assignee, issuetype, and project. Max 100 results. "
+            "duedate, assignee — plus created/updated dates and a "
+            "spent=Xh/est=Yh time-tracking pair on every row (issue #56), so new "
+            "work is distinguishable from recurring work without get_issue. "
+            "Max 100 results. 'fields' adds names to the Jira request; the "
+            "rendered row columns are the fixed supported set listed above. "
             "Set include_description=true to also return each issue's description."
         ),
         input_schema={
@@ -1392,6 +1549,7 @@ async def _handle_create_worklogs(
                 date_started=entry.date_started,
                 comment=entry.comment,
                 author_account_id=worker,
+                attributes=entry.attributes,
             )
             wl_id = str(created.get("tempoWorklogId") or created.get("id") or "?")
             results.append(
@@ -1432,7 +1590,32 @@ async def _handle_create_worklogs(
                 entry.date_started,
                 reason,
             )
-    return render_batch_results(results)
+    text = render_batch_results(results)
+    # Issue #56: when failures look like missing required attributes, append
+    # the exact attribute keys/values to add — the single-create hint, batch
+    # edition. A "required"-bearing error is the trigger; one read at most.
+    if any(not r.ok and r.error and "required" in r.error.lower() for r in results):
+        attr_defs: list[dict[str, Any]] = []
+        with contextlib.suppress(JiraTempoError):
+            attr_defs = await client.get_work_attributes()
+        required_attrs = [a for a in attr_defs if a.get("required")]
+        if required_attrs:
+            req_lines = []
+            for a in required_attrs:
+                line = f"  - {a['key']} ({a['name']}): type={a.get('type', '?')}"
+                values = a.get("values") or []
+                if values:
+                    line += f", values: [{', '.join(values)}]"
+                req_lines.append(line)
+            text += (
+                "\n\nRequired Tempo work attributes — add them to the FAILED entries via "
+                "the per-entry 'attributes' object (keys as listed, underscore form), "
+                'e.g. attributes: {"_Attribute A_": "<value>"}:\n'
+                + "\n".join(req_lines)
+                + "\nRetry ONLY the failed entries — the OK ones are already written "
+                "(re-writing them would duplicate hours)."
+            )
+    return text
 
 
 async def _handle_delete_worklog(
@@ -1441,6 +1624,179 @@ async def _handle_delete_worklog(
     wl_id = arguments["worklog_id"]
     await client.delete_worklog(wl_id)
     return f"Deleted worklog {wl_id}."
+
+
+async def _handle_update_worklog(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #56: partial correction of an existing Tempo worklog.
+
+    Confirmation lives in the agent ritual (tool description + JTM_AGENT):
+    the owner sees a before/after table BEFORE this handler runs. The server
+    validates loudly (zero-duration, bad date, empty change set) and echoes
+    exactly what changed.
+    """
+    wl_id = arguments["worklog_id"]
+    if not isinstance(wl_id, str) or not wl_id.strip():
+        raise ValueError("'worklog_id' must be a non-empty string.")
+    wl_id = wl_id.strip()
+
+    seconds: int | None = None
+    raw_time = arguments.get("time_spent")
+    if raw_time is not None:
+        if not isinstance(raw_time, str) or not raw_time.strip():
+            raise ValueError("'time_spent' must be a non-empty duration string (e.g. '1h 30m').")
+        seconds = parse_duration_to_seconds(raw_time)
+        if seconds <= 0:
+            raise ValueError(f"time_spent {raw_time!r} parses to {seconds}s — must be positive.")
+
+    comment = arguments.get("comment")
+    if comment is not None and not isinstance(comment, str):
+        raise ValueError("'comment' must be a string.")
+
+    date_started = arguments.get("date_started")
+    if date_started is not None:
+        if not isinstance(date_started, str) or not date_started.strip():
+            raise ValueError("'date_started' must be a non-empty ISO string (YYYY-MM-DD).")
+        date_started = date_started.strip()
+        if "T" in date_started:
+            date_started = _parse_iso_datetime(date_started).strftime("%Y-%m-%d")
+        _validate_date(date_started, "date_started")
+
+    attributes = arguments.get("attributes")
+    if attributes is not None:
+        if not isinstance(attributes, dict) or not attributes:
+            raise ValueError(
+                "'attributes' must be a non-empty object of string values "
+                '(e.g. {"_Attribute A_": "Devops"}).'
+            )
+        for k, v in attributes.items():
+            if not isinstance(k, str) or not k.strip() or not isinstance(v, str):
+                raise ValueError(
+                    "'attributes' must map non-empty string keys to string values — "
+                    f"offending pair: {k!r}: {v!r}."
+                )
+
+    if seconds is None and comment is None and date_started is None and attributes is None:
+        raise ValueError(
+            "update_worklog needs at least one change: time_spent, comment, "
+            "date_started or attributes."
+        )
+
+    updated = await client.update_worklog(
+        wl_id,
+        time_spent_seconds=seconds,
+        comment=comment,
+        date_started=date_started,
+        attributes=attributes,
+    )
+    changed: list[str] = []
+    if seconds is not None:
+        changed.append(f"time → {format_seconds_to_human(seconds)}")
+    if comment is not None:
+        changed.append("comment → (set)" if comment else "comment → (cleared)")
+    if date_started is not None:
+        changed.append(f"date → {date_started}")
+    if attributes is not None:
+        attr_keys = ", ".join(sorted(attributes))
+        changed.append(f"attributes → {{{attr_keys}}}")
+    msg = f"Updated worklog {wl_id}: " + ", ".join(changed)
+    logger.info("Worklog %s updated: %s", wl_id, ", ".join(changed))
+    if updated:
+        msg += "\n---\nWorklog details:\n" + _format_worklog_details(updated)
+    return msg
+
+
+async def _handle_list_work_attributes(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #56: expose the tempo work-attributes discovery endpoint."""
+    attrs = await client.get_work_attributes()
+    if not attrs:
+        return (
+            "No Tempo work attributes found — the endpoint is unavailable on this "
+            "instance or none are configured. Worklogs here do not need an "
+            "'attributes' value."
+        )
+    lines = [f"Tempo work attributes ({len(attrs)}):"]
+    for a in attrs:
+        req = "required" if a.get("required") else "optional"
+        line = f"- {a.get('key', '?')} — {a.get('name', '?')} [{a.get('type', '?')}, {req}]"
+        values = a.get("values") or []
+        if values:
+            line += f" values: [{', '.join(values)}]"
+        lines.append(line)
+    lines.append(
+        "Pass the listed keys verbatim in create_worklog / create_worklogs / "
+        "update_worklog 'attributes' (they already carry the internal "
+        "underscore form)."
+    )
+    return "\n".join(lines)
+
+
+async def _handle_list_field_options(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #56: allowed values of a select-type field via create-meta."""
+    field_id = validate_field_id(arguments.get("field_id"))
+    project_key = validate_project_key(arguments.get("project_key"))
+    issue_type = arguments.get("issue_type")
+    if not isinstance(issue_type, str) or not issue_type.strip():
+        raise ValueError("'issue_type' must be a non-empty string (e.g. 'Task').")
+    issue_type = issue_type.strip()
+
+    options = await client.get_field_options(field_id, project_key, issue_type)
+    if not options:
+        return (
+            f"Field {field_id!r} exposes no option list for {project_key}/{issue_type}. "
+            "Either it is not an option-bearing field (check its [type=...] line in "
+            "list_jira_fields), or it is absent from that project's create screen for "
+            "this issue type. Try another issue_type or list_issue_types first."
+        )
+    cap = 200
+    lines = [f"Options for {field_id} ({project_key}/{issue_type}) — {len(options)} value(s):"]
+    for opt in options[:cap]:
+        id_part = f" (id={opt['id']})" if opt.get("id") else ""
+        lines.append(f"- {opt['value']}{id_part}")
+    if len(options) > cap:
+        lines.append(f"... and {len(options) - cap} more (truncated at {cap}).")
+    return "\n".join(lines)
+
+
+async def _handle_list_projects(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #56: project-key discovery (verify a key before create_issue/JQL)."""
+    projects = await client.list_projects()
+    if not projects:
+        return "No projects are visible to this token owner."
+    cap = 200
+    projects_sorted = sorted(projects, key=lambda p: str(p.get("key", "")).lower())
+    lines = [f"Jira projects ({len(projects_sorted)}):"]
+    for p in projects_sorted[:cap]:
+        ptype = f" ({p['projectTypeKey']})" if p.get("projectTypeKey") else ""
+        lines.append(f"- {p.get('key', '?')}: {p.get('name', '?')}{ptype}")
+    if len(projects_sorted) > cap:
+        lines.append(f"... and {len(projects_sorted) - cap} more (truncated at {cap}).")
+    return "\n".join(lines)
+
+
+async def _handle_list_issue_types(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #56: which issue types a project offers."""
+    project_key = validate_project_key(arguments.get("project_key"))
+    issue_types = await client.get_project_issue_types(project_key)
+    if not issue_types:
+        return (
+            f"Project {project_key} exposes no issue types to this user "
+            "(or the key is wrong — check list_projects)."
+        )
+    lines = [f"Issue types for {project_key} ({len(issue_types)}):"]
+    for it in issue_types:
+        id_part = f" (id={it['id']})" if it.get("id") else ""
+        lines.append(f"- {it['name']}{id_part}")
+    return "\n".join(lines)
 
 
 def _format_custom_field_value(value: Any) -> str | None:
@@ -1506,14 +1862,22 @@ async def _handle_get_issue(
     lines.append(f"Assignee: {assignee or '—'}")
     lines.append(f"Due date: {duedate}")
     lines.append(f"Issue type: {issuetype or '—'}")
+    # Issue #56: creation/update stamps are part of the compact contract —
+    # style analysis needs to tell new work from recurring work.
+    created_date = str(fields.get("created", ""))[:10]
+    updated_date = str(fields.get("updated", ""))[:10]
+    if created_date:
+        lines.append(f"Created: {created_date}")
+    if updated_date:
+        lines.append(f"Updated: {updated_date}")
     lines.append(f"Components: {components or '—'}")
     lines.append(f"Description: {description}")
+    # Original Estimate lives in the timetracking block — the compact field
+    # list requests it since issue #56, so Estimate shows in both modes.
+    timetracking = fields.get("timetracking")
+    if isinstance(timetracking, dict) and timetracking.get("originalEstimate"):
+        lines.append(f"Estimate: {timetracking['originalEstimate']}")
     if include_custom_fields:
-        # Original Estimate lives in the timetracking block (dropped by the
-        # compact 9-field request, so only surfaced with the opt-in flag).
-        timetracking = fields.get("timetracking")
-        if isinstance(timetracking, dict) and timetracking.get("originalEstimate"):
-            lines.append(f"Estimate: {timetracking['originalEstimate']}")
         lines.append("Custom fields:")
         shown = 0
         for field_id in sorted(fields):
@@ -1642,7 +2006,11 @@ async def _handle_list_jira_fields(
     lines = [f"Jira fields ({len(fields_sorted)}):"]
     for field in fields_sorted[:cap]:
         marker = "" if field.get("custom") else " [system]"
-        lines.append(f"- {field.get('id', '?')} — {field.get('name', '?')}{marker}")
+        # Issue #56: schema type surfaces here — option-bearing fields
+        # (option / array of options) feed list_field_options.
+        ftype = str(field.get("type", "")).strip()
+        type_part = f" [type={ftype}]" if ftype else ""
+        lines.append(f"- {field.get('id', '?')} — {field.get('name', '?')}{marker}{type_part}")
     if len(fields_sorted) > cap:
         lines.append(f"... and {len(fields_sorted) - cap} more (truncated at {cap} entries).")
     return "\n".join(lines)
@@ -2296,15 +2664,32 @@ async def _handle_list_issues_by_jql(
     if not issues:
         return f"No issues found for JQL: {jql}"
 
+    def _hours(value: Any) -> str:
+        return format_seconds_to_human(value) if isinstance(value, int) else "—"
+
     lines = [f"Issues matching JQL ({len(issues)}):"]
     for issue in issues:
         due = issue.get("duedate", "") or "—"
         priority = issue.get("priority", "") or "—"
         assignee = issue.get("assignee", "") or "—"
-        lines.append(
+        row = (
             f"- [{issue['key']}] {issue['summary']} | {issue['status']} | "
             f"priority={priority} | due={due} | assignee={assignee}"
         )
+        # Issue #56: created/updated and the time-tracking triple are always
+        # fetched and rendered so "new work" vs "recurring work" is visible
+        # without re-reading each issue.
+        created = str(issue.get("created", ""))[:10]
+        updated = str(issue.get("updated", ""))[:10]
+        if created:
+            row += f" | created={created}"
+        if updated:
+            row += f" | updated={updated}"
+        spent = issue.get("timeSpentSeconds")
+        estimate = issue.get("timeOriginalEstimateSeconds")
+        if spent is not None or estimate is not None:
+            row += f" | spent={_hours(spent)}/est={_hours(estimate)}"
+        lines.append(row)
         if include_description:
             description = str(issue.get("description", "") or "—")
             lines.append(f"    Description: {description}")
@@ -2492,10 +2877,15 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "create_worklog": _handle_create_worklog,
     "create_worklogs": _handle_create_worklogs,
     "delete_worklog": _handle_delete_worklog,
+    "update_worklog": _handle_update_worklog,
+    "list_work_attributes": _handle_list_work_attributes,
     "get_issue": _handle_get_issue,
     "create_issue": _handle_create_issue,
     "create_issue_link": _handle_create_issue_link,
     "list_jira_fields": _handle_list_jira_fields,
+    "list_field_options": _handle_list_field_options,
+    "list_projects": _handle_list_projects,
+    "list_issue_types": _handle_list_issue_types,
     "add_issue_comment": _handle_add_issue_comment,
     "list_issue_templates": _handle_list_issue_templates,
     "create_issue_from_template": _handle_create_issue_from_template,
