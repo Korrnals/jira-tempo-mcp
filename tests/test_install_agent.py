@@ -103,12 +103,15 @@ def test_install_copilot_agent_copies_files(
     # Author fake source artefacts in tmp_path (never touch the real repo files).
     src_agent = tmp_path / "src_agent.md"
     src_skill = tmp_path / "src_skill.md"
+    src_profile_skill = tmp_path / "src_profile_skill.md"
     src_jtm = tmp_path / "src_jtm.md"
     src_agent.write_text("# agent body\n", encoding="utf-8")
     src_skill.write_text("# skill body\n", encoding="utf-8")
+    src_profile_skill.write_text("# profile skill body\n", encoding="utf-8")
     src_jtm.write_text("# jtm knowledge\n", encoding="utf-8")
     monkeypatch.setattr(install, "REPO_AGENT_SRC", src_agent)
     monkeypatch.setattr(install, "REPO_SKILL_SRC", src_skill)
+    monkeypatch.setattr(install, "REPO_PROFILE_SKILL_SRC", src_profile_skill)
     monkeypatch.setattr(install, "REPO_JTM_AGENT_MD", src_jtm)
 
     result = install.install_copilot_agent()
@@ -133,6 +136,13 @@ def test_install_copilot_agent_copies_files(
     assert jtm_target.exists()
     assert jtm_target.read_text(encoding="utf-8") == "# jtm knowledge\n"
 
+    # issue #57: the tracking-profile skill is a SECOND skill dir, same layout.
+    profile_dir_target = skills_dir / install.PROFILE_SKILL_DIR_NAME
+    profile_skill_file = profile_dir_target / install.INSTALLED_SKILL_FILE_NAME
+    profile_jtm = profile_dir_target / install.JTM_AGENT_MD_NAME
+    assert profile_skill_file.read_text(encoding="utf-8") == "# profile skill body\n"
+    assert profile_jtm.read_text(encoding="utf-8") == "# jtm knowledge\n"
+
 
 def test_install_copilot_agent_missing_source_warns_and_skips(
     fake_agent_paths: dict[str, Path],
@@ -142,12 +152,14 @@ def test_install_copilot_agent_missing_source_warns_and_skips(
     """Missing source files are a warning, not a failure — install is non-blocking."""
     _reset_options()
 
-    # Point all three sources at non-existent paths.
+    # Point all sources at non-existent paths.
     missing_agent = tmp_path / "missing_agent.md"
     missing_skill = tmp_path / "missing_skill.md"
+    missing_profile = tmp_path / "missing_profile_skill.md"
     missing_jtm = tmp_path / "missing_jtm.md"
     monkeypatch.setattr(install, "REPO_AGENT_SRC", missing_agent)
     monkeypatch.setattr(install, "REPO_SKILL_SRC", missing_skill)
+    monkeypatch.setattr(install, "REPO_PROFILE_SKILL_SRC", missing_profile)
     monkeypatch.setattr(install, "REPO_JTM_AGENT_MD", missing_jtm)
 
     result = install.install_copilot_agent()
@@ -176,12 +188,19 @@ def test_uninstall_copilot_agent_removes_only_jtm_files(
     jtm_agent_file.write_text("# jtm agent\n", encoding="utf-8")
     other_agent_file.write_text("# other agent\n", encoding="utf-8")
 
-    # Pre-seed the skills dir with our skill dir AND a foreign skill dir.
+    # Pre-seed the skills dir with our skill dirs (reports + profile, #57)
+    # AND a foreign skill dir.
     jtm_skill_dir = skills_dir / install.SKILL_DIR_NAME
     jtm_skill_dir.mkdir(parents=True)
     (jtm_skill_dir / install.JTM_AGENT_MD_NAME).write_text("# jtm knowledge\n", encoding="utf-8")
     (jtm_skill_dir / install.INSTALLED_SKILL_FILE_NAME).write_text(
         "# jtm skill\n", encoding="utf-8"
+    )
+    jtm_profile_dir = skills_dir / install.PROFILE_SKILL_DIR_NAME
+    jtm_profile_dir.mkdir(parents=True)
+    (jtm_profile_dir / install.JTM_AGENT_MD_NAME).write_text("# jtm knowledge\n", encoding="utf-8")
+    (jtm_profile_dir / install.INSTALLED_SKILL_FILE_NAME).write_text(
+        "# jtm profile skill\n", encoding="utf-8"
     )
 
     other_skill_dir = skills_dir / "other-skill"
@@ -197,8 +216,9 @@ def test_uninstall_copilot_agent_removes_only_jtm_files(
     assert not jtm_agent_file.exists()
     assert other_agent_file.exists(), "foreign agent must survive uninstall"
 
-    # JTM skill dir removed entirely; foreign skill dir is untouched.
+    # BOTH JTM skill dirs removed entirely; foreign skill dir is untouched.
     assert not jtm_skill_dir.exists()
+    assert not jtm_profile_dir.exists(), "profile skill dir must be removed too"
     assert other_skill_dir.exists(), "foreign skill dir must survive uninstall"
     assert other_skill_file.exists(), "foreign skill file must survive uninstall"
 
@@ -212,3 +232,27 @@ def test_uninstall_copilot_agent_idempotent_when_not_installed(
     assert result is True
     assert fake_agent_paths["agents"].exists()
     assert fake_agent_paths["skills"].exists()
+
+
+# ---------------------------------------------------------------------------
+# R-4 cross-check — install.py skill-dir constants vs the package authority
+# ---------------------------------------------------------------------------
+
+
+def test_skill_dir_constants_match_specialist() -> None:
+    """``install.JTM_SKILL_DIR_NAMES`` and ``specialist.SKILL_DIR_NAMES``
+    must describe ONE set of JTM-owned skill dirs.
+
+    install.py is a bootstrap script that runs BEFORE the package is
+    installed, so it may not import ``jira_tempo_mcp`` — the constants are
+    duplicated on purpose. These tests run inside the venv, where the
+    import IS allowed, so the agreement is pinned here: drift between the
+    two would silently skip cleanup of a skill dir on one of the code
+    paths (install writes a dir uninstall never removes, or vice versa).
+    """
+    from jira_tempo_mcp import specialist  # venv-only import, not bootstrap-safe
+
+    assert tuple(specialist.SKILL_DIR_NAMES) == install.JTM_SKILL_DIR_NAMES
+    # The two skill FILE names must agree too — same artefacts, two views.
+    assert install.SKILL_FILE_NAME == specialist.SKILL_SOURCE_NAME
+    assert install.PROFILE_SKILL_FILE_NAME == specialist.PROFILE_SKILL_SOURCE_NAME

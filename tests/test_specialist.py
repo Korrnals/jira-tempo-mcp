@@ -38,6 +38,9 @@ def fake_artefacts(monkeypatch: pytest.MonkeyPatch) -> dict[str, specialist.Arte
         specialist.SKILL_SOURCE_NAME: specialist.Artefact(
             source_name=specialist.SKILL_SOURCE_NAME, content=b"# skill body\n"
         ),
+        specialist.PROFILE_SKILL_SOURCE_NAME: specialist.Artefact(
+            source_name=specialist.PROFILE_SKILL_SOURCE_NAME, content=b"# profile skill body\n"
+        ),
         specialist.KNOWLEDGE_DOC_NAME: specialist.Artefact(
             source_name=specialist.KNOWLEDGE_DOC_NAME, content=b"# knowledge\n"
         ),
@@ -62,82 +65,122 @@ class TestRegistry:
         assert codex.targets == ()
 
     def test_zcode_gets_agent_and_skill_targets(self) -> None:
-        """zcode: agent md in ~/.zcode/agents/ + skill dir in ~/.zcode/skills/."""
+        """zcode: agent md in ~/.zcode/agents/ + BOTH skill dirs under skills/."""
         plan = specialist.zcode_plan()
-        dests = {t.artefact: t.dest for t in plan.targets}
+        skill_dests = [t.dest for t in plan.targets if t.artefact == specialist.SKILL_SOURCE_NAME]
+        profile_dests = [
+            t.dest for t in plan.targets if t.artefact == specialist.PROFILE_SKILL_SOURCE_NAME
+        ]
         home = Path.home()  # not redirected here — paths are only inspected
+        dests = {t.artefact: t.dest for t in plan.targets}
         assert dests[specialist.AGENT_FILE_NAME] == (
             home / ".zcode" / "agents" / specialist.ZCODE_AGENT_FILE_NAME
         )
-        assert dests[specialist.SKILL_SOURCE_NAME] == (
+        assert len(skill_dests) == 1 and len(profile_dests) == 1
+        assert skill_dests[0] == (
             home / ".zcode" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"
         )
-        assert dests[specialist.KNOWLEDGE_DOC_NAME] == (
-            home / ".zcode" / "skills" / specialist.SKILL_DIR_NAME / specialist.KNOWLEDGE_DOC_NAME
+        assert profile_dests[0] == (
+            home / ".zcode" / "skills" / specialist.PROFILE_SKILL_DIR_NAME / "SKILL.md"
         )
+        # the knowledge doc rides into BOTH skill dirs
+        knowledge_dests = [
+            t.dest for t in plan.targets if t.artefact == specialist.KNOWLEDGE_DOC_NAME
+        ]
+        assert len(knowledge_dests) == 2
+        assert {d.parent.name for d in knowledge_dests} == {
+            specialist.SKILL_DIR_NAME,
+            specialist.PROFILE_SKILL_DIR_NAME,
+        }
 
     def test_pi_is_skills_only(self) -> None:
         """pi has no agent-file convention — skills-only under ~/.pi/agent/skills."""
         plan = specialist.pi_plan()
         dests = {t.artefact: t.dest for t in plan.targets}
         assert specialist.AGENT_FILE_NAME not in dests
-        assert len(plan.targets) == 2  # skill + knowledge doc, no agent file
-        assert dests[specialist.SKILL_SOURCE_NAME] == (
+        # skill + knowledge for BOTH skill dirs, no agent file
+        assert len(plan.targets) == 4
+        skill_dests = [t.dest for t in plan.targets if t.artefact == specialist.SKILL_SOURCE_NAME]
+        assert skill_dests == [
             Path.home() / ".pi" / "agent" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"
-        )
-        assert dests[specialist.KNOWLEDGE_DOC_NAME].parent == (
-            Path.home() / ".pi" / "agent" / "skills" / specialist.SKILL_DIR_NAME
-        )
+        ]
+        knowledge_parents = {
+            t.dest.parent for t in plan.targets if t.artefact == specialist.KNOWLEDGE_DOC_NAME
+        }
+        assert knowledge_parents == {
+            Path.home() / ".pi" / "agent" / "skills" / specialist.SKILL_DIR_NAME,
+            Path.home() / ".pi" / "agent" / "skills" / specialist.PROFILE_SKILL_DIR_NAME,
+        }
 
     def test_hermes_is_skills_only(self) -> None:
         """hermes agents are runtime profiles — skills-only under ~/.hermes/skills."""
         plan = specialist.hermes_plan()
-        dests = {t.artefact: t.dest for t in plan.targets}
-        assert specialist.AGENT_FILE_NAME not in dests
-        assert len(plan.targets) == 2
-        assert dests[specialist.SKILL_SOURCE_NAME] == (
+        assert specialist.AGENT_FILE_NAME not in {t.artefact for t in plan.targets}
+        assert len(plan.targets) == 4
+        skill_dests = [t.dest for t in plan.targets if t.artefact == specialist.SKILL_SOURCE_NAME]
+        assert skill_dests == [
             Path.home() / ".hermes" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"
-        )
-        assert dests[specialist.KNOWLEDGE_DOC_NAME].parent == (
-            Path.home() / ".hermes" / "skills" / specialist.SKILL_DIR_NAME
-        )
+        ]
+        knowledge_parents = {
+            t.dest.parent for t in plan.targets if t.artefact == specialist.KNOWLEDGE_DOC_NAME
+        }
+        assert knowledge_parents == {
+            Path.home() / ".hermes" / "skills" / specialist.SKILL_DIR_NAME,
+            Path.home() / ".hermes" / "skills" / specialist.PROFILE_SKILL_DIR_NAME,
+        }
 
     def test_copilot_matches_install_py_layout(self) -> None:
         """copilot targets replicate install.py: agent -> agents/, skill +
-        knowledge doc -> skills/jira-tempo-reports/ (skill renamed SKILL.md)."""
+        knowledge doc -> skills/jira-tempo-reports/ (skill renamed SKILL.md),
+        plus the issue-#57 profile skill dir."""
         plan = specialist.copilot_plan()
-        dests = {t.artefact: t.dest for t in plan.targets}
         home = Path.home()  # not redirected here — paths are only inspected
-        assert dests[specialist.AGENT_FILE_NAME] == (
+        skill_dests = [t.dest for t in plan.targets if t.artefact == specialist.SKILL_SOURCE_NAME]
+        profile_dests = [
+            t.dest for t in plan.targets if t.artefact == specialist.PROFILE_SKILL_SOURCE_NAME
+        ]
+        assert next(t.dest for t in plan.targets if t.artefact == specialist.AGENT_FILE_NAME) == (
             home / ".copilot" / "agents" / specialist.AGENT_FILE_NAME
         )
-        assert dests[specialist.SKILL_SOURCE_NAME] == (
+        assert skill_dests == [
             home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"
-        )
-        assert dests[specialist.KNOWLEDGE_DOC_NAME] == (
-            home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME / specialist.KNOWLEDGE_DOC_NAME
-        )
+        ]
+        assert profile_dests == [
+            home / ".copilot" / "skills" / specialist.PROFILE_SKILL_DIR_NAME / "SKILL.md"
+        ]
+        knowledge_parents = {
+            t.dest.parent for t in plan.targets if t.artefact == specialist.KNOWLEDGE_DOC_NAME
+        }
+        assert knowledge_parents == {
+            home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME,
+            home / ".copilot" / "skills" / specialist.PROFILE_SKILL_DIR_NAME,
+        }
 
     def test_claude_is_skills_only(self) -> None:
         """No agent target at all: VS Code cross-scans the claude agents dir."""
         plan = specialist.claude_plan()
-        dests = {t.artefact: t.dest for t in plan.targets}
         home = Path.home()
-        assert specialist.AGENT_FILE_NAME not in dests
-        assert dests[specialist.SKILL_SOURCE_NAME] == (
-            home / ".claude" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"
-        )
-        assert dests[specialist.KNOWLEDGE_DOC_NAME] == (
-            home / ".claude" / "skills" / specialist.SKILL_DIR_NAME / specialist.KNOWLEDGE_DOC_NAME
-        )
+        assert specialist.AGENT_FILE_NAME not in {t.artefact for t in plan.targets}
+        skill_dests = [t.dest for t in plan.targets if t.artefact == specialist.SKILL_SOURCE_NAME]
+        assert skill_dests == [home / ".claude" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"]
+        knowledge_parents = {
+            t.dest.parent for t in plan.targets if t.artefact == specialist.KNOWLEDGE_DOC_NAME
+        }
+        assert knowledge_parents == {
+            home / ".claude" / "skills" / specialist.SKILL_DIR_NAME,
+            home / ".claude" / "skills" / specialist.PROFILE_SKILL_DIR_NAME,
+        }
 
     def test_opencode_is_skills_only(self) -> None:
         plan = specialist.opencode_plan()
-        assert len(plan.targets) == 2  # skill + knowledge doc, no agent file
+        # skill + knowledge doc for BOTH skill dirs, no agent file
+        assert len(plan.targets) == 4
+        base = Path.home() / ".config" / "opencode" / "skills"
         for target in plan.targets:
             assert target.dest is not None
-            assert target.dest.parent == (
-                Path.home() / ".config" / "opencode" / "skills" / specialist.SKILL_DIR_NAME
+            assert target.dest.parent in (
+                base / specialist.SKILL_DIR_NAME,
+                base / specialist.PROFILE_SKILL_DIR_NAME,
             )
 
 
@@ -172,6 +215,24 @@ class TestInstallInto:
         assert agent.read_bytes() == b"# agent body\n"
         assert skill.read_bytes() == b"# skill body\n"
         assert knowledge.read_bytes() == b"# knowledge\n"
+        # issue #57: the tracking-profile skill lands in its own dir with
+        # its own copy of the knowledge doc
+        profile_skill = (
+            fake_home
+            / ".copilot"
+            / "skills"
+            / specialist.PROFILE_SKILL_DIR_NAME
+            / specialist.SKILL_INSTALLED_NAME
+        )
+        profile_knowledge = (
+            fake_home
+            / ".copilot"
+            / "skills"
+            / specialist.PROFILE_SKILL_DIR_NAME
+            / specialist.KNOWLEDGE_DOC_NAME
+        )
+        assert profile_skill.read_bytes() == b"# profile skill body\n"
+        assert profile_knowledge.read_bytes() == b"# knowledge\n"
         out = capsys.readouterr().out
         assert "installed" in out
 
@@ -185,8 +246,9 @@ class TestInstallInto:
 
         backup_dir = fake_home / ".copilot" / ".backups"
         backups = list(backup_dir.glob("SKILL.md.bak.*"))
-        assert len(backups) == 1  # one backup per reinstall, content preserved
-        assert backups[0].read_bytes() == b"# skill body\n"
+        # one backup per SKILL.md on disk (reports + profile dir), content kept
+        assert len(backups) == 2
+        assert {b.read_bytes() for b in backups} == {b"# skill body\n", b"# profile skill body\n"}
         # The harness skill dir itself stays clean — no in-tree .bak siblings.
         skill_dir = fake_home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME
         assert {p.name for p in skill_dir.iterdir()} == {
@@ -227,6 +289,13 @@ class TestRemoveFrom:
             fake_home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME
         ).exists() or not any(
             (fake_home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME).iterdir()
+        )
+        # QA-05: the issue-#57 PROFILE skill dir is a remove target too —
+        # after remove_from it must be gone, or at least emptied of every
+        # JTM file (unlink-per-target + rmdir-if-empty).
+        profile_dir = fake_home / ".copilot" / "skills" / specialist.PROFILE_SKILL_DIR_NAME
+        assert profile_dir.exists() is False or not any(profile_dir.iterdir()), (
+            "profile skill dir still holds files after remove_from"
         )
         assert foreign_skill.read_bytes() == b"foreign\n"
 
@@ -373,6 +442,11 @@ class TestClaudeSkillsOnly:
 
         skills_dir = fake_home / ".claude" / "skills" / specialist.SKILL_DIR_NAME
         assert len(list(skills_dir.iterdir())) == 2  # SKILL.md + JTM_AGENT.md
+        profile_dir = fake_home / ".claude" / "skills" / specialist.PROFILE_SKILL_DIR_NAME
+        assert len(list(profile_dir.iterdir())) == 2  # same layout (issue #57)
+        assert (profile_dir / specialist.SKILL_INSTALLED_NAME).read_bytes() == (
+            b"# profile skill body\n"
+        )
         assert not (fake_home / ".claude" / "agents").exists()
 
     def test_remove_claude_purges_legacy_agent_file(
@@ -407,8 +481,9 @@ class TestBackupRelocation:
         assert specialist.install_into(plan, fake_artefacts) is True
 
         backups = list((fake_home / ".copilot" / ".backups").glob("SKILL.md.bak.*"))
-        assert len(backups) == 1
-        assert backups[0].read_bytes() == b"# skill body\n"
+        # two skill dirs -> two SKILL.md backups on reinstall
+        assert len(backups) == 2
+        assert {b.read_bytes() for b in backups} == {b"# skill body\n", b"# profile skill body\n"}
         skills_dir = fake_home / ".claude" / "skills" / specialist.SKILL_DIR_NAME
         assert {p.name for p in skills_dir.iterdir()} == {
             specialist.SKILL_INSTALLED_NAME,

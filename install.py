@@ -49,9 +49,24 @@ SKILL_DIR_NAME = "jira-tempo-reports"
 SKILL_FILE_NAME = "jira-tempo-reports.skill.md"  # consolidated source filename
 INSTALLED_SKILL_FILE_NAME = "SKILL.md"  # VS Code expects this name in the skills dir
 JTM_AGENT_MD_NAME = "JTM_AGENT.md"  # universal knowledge doc, copied next to the agent
+# Issue #57: tracking-style profile — a second skill dir, same layout
+# (SKILL.md + a copy of JTM_AGENT.md next to it).
+PROFILE_SKILL_DIR_NAME = "jira-tempo-tracking-profile"
+PROFILE_SKILL_FILE_NAME = "jira-tempo-tracking-profile.skill.md"
 REPO_AGENT_SRC = PROJECT_ROOT / "copilot-integration" / AGENT_FILE_NAME
 REPO_SKILL_SRC = PROJECT_ROOT / "copilot-integration" / SKILL_FILE_NAME
+REPO_PROFILE_SKILL_SRC = PROJECT_ROOT / "copilot-integration" / PROFILE_SKILL_FILE_NAME
 REPO_JTM_AGENT_MD = PROJECT_ROOT / "copilot-integration" / JTM_AGENT_MD_NAME
+
+# R-4: ONE tuple of the JTM-owned skill dir names. Both the install path
+# (install_copilot_agent) and the cleanup path (uninstall_copilot_agent)
+# below iterate it, so an installed dir can never be skipped by uninstall.
+# The same set is the package-side authority
+# (jira_tempo_mcp.specialist.SKILL_DIR_NAMES). install.py is a bootstrap
+# script that runs BEFORE the package is installed and MUST NOT import it —
+# the agreement is pinned by a cross-check test instead
+# (tests/test_install_agent.py::test_skill_dir_constants_match_specialist).
+JTM_SKILL_DIR_NAMES: tuple[str, ...] = (SKILL_DIR_NAME, PROFILE_SKILL_DIR_NAME)
 
 # Required env vars for non-interactive mode — must come from flag, env,
 # or an existing .env.local. If all three sources are empty for any var,
@@ -1122,6 +1137,11 @@ def print_agent_announcement() -> None:
     print(
         f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} Skill:    {skill_target}"
     )
+    profile_skill_target = COPILOT_SKILLS_DIR / PROFILE_SKILL_DIR_NAME / INSTALLED_SKILL_FILE_NAME
+    if profile_skill_target.exists():
+        print(
+            f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} Skill:    {profile_skill_target}"
+        )
     print(
         f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} Knowledge: {jtm_target}"
     )
@@ -1190,7 +1210,14 @@ def install_copilot_agent() -> bool:
     # Verify source artefacts exist (they are authored in parallel; if any
     # is missing, warn and skip — the agent is optional polish on top of MCP).
     missing = [
-        str(p) for p in (REPO_AGENT_SRC, REPO_SKILL_SRC, REPO_JTM_AGENT_MD) if not p.exists()
+        str(p)
+        for p in (
+            REPO_AGENT_SRC,
+            REPO_SKILL_SRC,
+            REPO_PROFILE_SKILL_SRC,
+            REPO_JTM_AGENT_MD,
+        )
+        if not p.exists()
     ]
     if missing:
         _warn("Copilot Chat agent source files are missing — skipping agent installation.")
@@ -1210,26 +1237,39 @@ def install_copilot_agent() -> bool:
     shutil.copy2(REPO_AGENT_SRC, agent_target)
     _ok(f"Agent installed: {agent_target}")
 
-    # --- skill + knowledge doc (skill dir, not agents dir) ---
+    # --- skill dirs + knowledge doc (skill dirs, not agents dir) ---
     # JTM_AGENT.md lives in the skills dir, NOT the agents dir. VS Code
     # Copilot Chat scans ~/.copilot/agents/ for *.md and would surface
     # JTM_AGENT.md as a second fake agent in the picker. The skills dir
     # is not scanned for agents, so the knowledge doc stays invisible to
     # the agent picker.
-    skill_dir_target = COPILOT_SKILLS_DIR / SKILL_DIR_NAME
-    skill_file_target = skill_dir_target / INSTALLED_SKILL_FILE_NAME
-    jtm_target = skill_dir_target / JTM_AGENT_MD_NAME
-    skill_dir_target.mkdir(parents=True, exist_ok=True)
-    if skill_file_target.exists():
-        backup = _backup_file(skill_file_target)
-        _ok(f"Backed up existing skill file → {backup}")
-    shutil.copy2(REPO_SKILL_SRC, skill_file_target)
-    _ok(f"Skill installed: {skill_file_target}")
-    if jtm_target.exists():
-        backup = _backup_file(jtm_target)
-        _ok(f"Backed up existing knowledge doc → {backup}")
-    shutil.copy2(REPO_JTM_AGENT_MD, jtm_target)
-    _ok(f"Knowledge doc installed: {jtm_target}")
+    # R-4: every JTM-owned skill dir — reports + the issue-#57
+    # tracking-profile — is installed by ONE loop over JTM_SKILL_DIR_NAMES:
+    # SKILL.md from that dir's repo source plus its own copy of
+    # JTM_AGENT.md (each skill references "JTM_AGENT.md next to this
+    # skill file", so every dir carries its own knowledge doc).
+    # The dir -> source mapping is built at call time from the module
+    # constants (not a module-level dict) so tests — and a future
+    # --source-dir style flag — can monkeypatch the REPO_* paths here.
+    skill_sources = {
+        SKILL_DIR_NAME: REPO_SKILL_SRC,
+        PROFILE_SKILL_DIR_NAME: REPO_PROFILE_SKILL_SRC,
+    }
+    for dir_name in JTM_SKILL_DIR_NAMES:
+        skill_dir_target = COPILOT_SKILLS_DIR / dir_name
+        skill_file_target = skill_dir_target / INSTALLED_SKILL_FILE_NAME
+        jtm_target = skill_dir_target / JTM_AGENT_MD_NAME
+        skill_dir_target.mkdir(parents=True, exist_ok=True)
+        if skill_file_target.exists():
+            backup = _backup_file(skill_file_target)
+            _ok(f"Backed up existing skill file → {backup}")
+        shutil.copy2(skill_sources[dir_name], skill_file_target)
+        _ok(f"Skill installed: {skill_file_target}")
+        if jtm_target.exists():
+            backup = _backup_file(jtm_target)
+            _ok(f"Backed up existing knowledge doc → {backup}")
+        shutil.copy2(REPO_JTM_AGENT_MD, jtm_target)
+        _ok(f"Knowledge doc installed: {jtm_target}")
 
     return True
 
@@ -1244,8 +1284,11 @@ def uninstall_copilot_agent() -> bool:
     _info("Remove Copilot Chat agent + skill + knowledge doc.")
 
     agent_target = COPILOT_AGENTS_DIR / AGENT_FILE_NAME
-    skill_dir_target = COPILOT_SKILLS_DIR / SKILL_DIR_NAME
-    # JTM_AGENT.md now lives inside the skill dir, so rmtree below covers it.
+    # R-4: cleanup iterates the same JTM_SKILL_DIR_NAMES tuple the install
+    # path uses — no per-dir literals here, so an installed dir can never
+    # be silently skipped by uninstall.
+    skill_dir_targets = [COPILOT_SKILLS_DIR / name for name in JTM_SKILL_DIR_NAMES]
+    # JTM_AGENT.md lives inside each skill dir, so rmtree covers them.
 
     removed = 0
     if agent_target.exists():
@@ -1256,13 +1299,14 @@ def uninstall_copilot_agent() -> bool:
     else:
         _info(f"No agent file at {agent_target} — already clean.")
 
-    if skill_dir_target.exists():
-        with contextlib.suppress(OSError):
-            shutil.rmtree(skill_dir_target, ignore_errors=False)
-            _ok(f"Removed skill directory: {skill_dir_target}")
-            removed += 1
-    else:
-        _info(f"No skill directory at {skill_dir_target} — already clean.")
+    for skill_dir_target in skill_dir_targets:
+        if skill_dir_target.exists():
+            with contextlib.suppress(OSError):
+                shutil.rmtree(skill_dir_target, ignore_errors=False)
+                _ok(f"Removed skill directory: {skill_dir_target}")
+                removed += 1
+        else:
+            _info(f"No skill directory at {skill_dir_target} — already clean.")
 
     if removed == 0:
         _muted("Nothing to remove — agent was not installed (or already uninstalled).")

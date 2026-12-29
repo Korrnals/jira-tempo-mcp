@@ -261,6 +261,11 @@ def validate_field_id(field_id: Any) -> str:
     return candidate
 
 
+# ASCII-only digits: str.isdigit() also accepts non-ASCII shapes ('١٢', '²')
+# which must never reach the URL interpolation this guard protects.
+_ASCII_DIGITS_RE = re.compile(r"[0-9]+")
+
+
 def validate_tempo_worklog_id(worklog_id: Any) -> str:
     """Validate a Tempo worklog id for safe URL interpolation (SEC-1).
 
@@ -268,10 +273,11 @@ def validate_tempo_worklog_id(worklog_id: Any) -> str:
     GET/PUT/DELETE client methods with the bearer token attached, so a
     non-numeric value is a CWE-22 path-injection vector (``../``, ``?``,
     ``#`` re-target the request). Tempo worklog ids are decimal numbers:
-    the accepted shape is the digits-only string, surrounding whitespace
-    tolerated (returned stripped). Anything else raises ``ValueError``.
+    the accepted shape is an ASCII digits-only string, surrounding
+    whitespace tolerated (returned stripped). Anything else raises
+    ``ValueError``.
     """
-    if not isinstance(worklog_id, str) or not worklog_id.strip().isdigit():
+    if not isinstance(worklog_id, str) or not _ASCII_DIGITS_RE.fullmatch(worklog_id.strip()):
         raise ValueError(f"'worklog_id' must be a numeric Tempo worklog id, got {worklog_id!r}.")
     return worklog_id.strip()
 
@@ -284,7 +290,7 @@ _ATTR_CONTROL_RE = re.compile(r"[\x00-\x1f]")
 # Shape sentence shared by the empty/non-dict rejections so every write tool
 # names the expected shape identically (R-3).
 _ATTR_SHAPE_HINT = (
-    '\'attributes\' must be a non-empty object of string values (e.g. {"_Attribute A_": "Devops"}).'
+    '\'attributes\' must be a non-empty object of string values (e.g. {"_Attribute A_": "Ops"}).'
 )
 
 

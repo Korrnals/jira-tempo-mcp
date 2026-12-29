@@ -52,9 +52,9 @@ The MCP server exposes **30 tools**. The report matrix above uses the generator 
 | Report generators | `generate_weekly_report`, `generate_team_report`, `generate_tasks_report` | Scenarios 1–3 |
 | Report templates | `list_report_templates`, `preview_report_template` | Custom templates (type 7); `preview_report_template` also gates the Scenario 4 fallback |
 | Worklog reads | `list_worklogs`, `get_worklog` | Scenario 4 (manual fallback). `list_worklogs` aggregates server-side: `group_by="issue"\|"day"` + `include_totals=true` returns per-issue/per-day totals — no manual arithmetic |
-| Worklog writes | `create_worklog`, `create_worklogs`, `update_worklog`, `delete_worklog`, `list_work_attributes` | Scenario 5 (`create_worklog` single entry; `create_worklogs` batch — entries carry optional per-entry `attributes`; `list_work_attributes` discovers the required attribute keys/values on unfamiliar instances). `update_worklog` / `delete_worklog` correct already-written entries — allowed only after the owner confirms the exact before/after table (§Hard rules) |
+| Worklog writes & attribute discovery | `create_worklog`, `create_worklogs`, `update_worklog`, `delete_worklog`, `list_work_attributes` | Scenario 5 (`create_worklog` single entry; `create_worklogs` batch — entries carry optional per-entry `attributes`; `list_work_attributes` discovers the required attribute keys/values on unfamiliar instances). `update_worklog` / `delete_worklog` correct already-written entries — allowed only after the owner confirms the exact before/after table (§Hard rules) |
 | Catalog audit | `report_gaps` | Friday completeness ritual (Scenarios 4–5): tracked weeks vs the report catalog in `REPORT_OUTPUT_DIR`, `covered`/`missing` per week. Optional `username`, `since` (default: start of the year; scan depth ≤26 weeks) |
-| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields`, `list_field_options`, `list_projects`, `list_issue_types` | Scenario 4. `get_issue` always returns `description` plus `Created:`/`Updated:` and the `Estimate:` line when present; `list_issues_by_jql` rows always carry `created=… | spent=Xh/est=Yh` (new vs recurring work is visible without `get_issue`), descriptions are opt-in via `include_description=true`. `get_issue(include_custom_fields=true)` adds the `Custom fields:` section; `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) with `[type=…]` on every line; `list_field_options(field_id, project_key, issue_type)` returns the allowed option values for select-type fields (pin «Сложность»-style buckets from data); `list_projects` / `list_issue_types(project_key)` verify project keys and type names before any write |
+| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields`, `list_field_options`, `list_projects`, `list_issue_types` | Scenario 4. `get_issue` always returns `description` plus `Created:`/`Updated:` and the `Estimate:` line when present; `list_issues_by_jql` fetches `created=… / spent=Xh/est=Yh` for every row but renders those segments only when the issue carries the data (new vs recurring work is visible without `get_issue`), descriptions are opt-in via `include_description=true`. `get_issue(include_custom_fields=true)` adds the `Custom fields:` section; `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) with `[type=…]` on every line; `list_field_options(field_id, project_key, issue_type)` returns the allowed option values for select-type fields (pin «Complexity»-style buckets from data); `list_projects` / `list_issue_types(project_key)` verify project keys and type names before any write |
 | Issue writes | `create_issue`, `create_issue_link`, `add_issue_comment`, `list_issue_templates`, `create_issue_from_template` | Scenarios 6–7. `create_issue` accepts `estimate_hours` (time-tracking estimate) and `extra_fields` (raw custom-field values); `create_issue_link` connects two existing issues (default `Blocks`: outward = blocking side, inward = blocked side) |
 | Week status & diagnostics | `week_status`, `health_check` | `week_status` — Scenario 4/5 week check (days tracked, hours vs an 8h day); `health_check` — connectivity and API probes before a live call |
 | Users / helpers | `search_users`, `list_user_tasks`, `get_current_user` | Defaults and enrichment |
@@ -122,7 +122,7 @@ preview_report_template(template_name="default", live=true, target_date=<any dat
 When falling back:
 
 1. Call `list_worklogs` for the requested date range (raw worklogs: issue key, time spent, comment, date). When the request only needs totals («сколько часов по задаче X», daily sums), pass `group_by="issue"` or `group_by="day"` with `include_totals=true` — the server aggregates; do not sum manually.
-2. Call `get_issue(issue_key)` for each unique issue to enrich metadata. `get_issue` always returns `description` (9 fields).
+2. Call `get_issue(issue_key)` for each unique issue to enrich metadata. `get_issue` always returns `description` among its fixed compact field set.
 3. If a JQL filter is needed, call `list_issues_by_jql(jql, max_results)`. Descriptions are opt-in there: pass `include_description=true` to append each issue's description; the default `false` keeps list responses compact.
 4. The agent MAY also use these read-only tools to enrich the report: `get_worklog` (single worklog detail), `list_favorite_issues` (user's favorite issues), `list_user_tasks` (assigned tasks for a user), `search_users` (find user accounts by query). Manual report composition stays read-only — writes (`create_worklog`, issue creation) belong to §Scenario 5–7, never to a report being composed.
 5. Compose the report manually, preserving the structure of the closest built-in template.
@@ -245,29 +245,29 @@ The user describes a task in free form («подготовь новый стен
 5. Propose the extension path: save a new YAML template to `JTM_TEMPLATES_DIR` (file format: `docs/task-templates.md`) so the next task of this shape gets a proper decomposition. The agent does not author template files itself.
 6. **Non-idempotency warning (mandatory):** template creation is not idempotent — re-running the same call creates a duplicate parent and duplicate children. Never rerun to "fix" a partial result; on a child failure the tool reports created-so-far with no rollback — relay that state and let the user decide on cleanup.
 
-### Scenario 7 — Split a task into estimated subtasks («Сложность» buckets)
+### Scenario 7 — Split a task into estimated subtasks («Complexity» buckets)
 
 User: «разбей DEVOPS-100 на подзадачи» (a parent issue with a long description becomes a set of estimated subtasks, each linked to the parent).
 
-1. **Read the parent first:** `get_issue(X, include_custom_fields=true)`. Read the parent's Original Estimate from the `Estimate:` line of the response (present only when the issue carries a time-tracking estimate) — if it is there, the SUM of child estimates must not exceed it (guideline ceiling). Note the parent's custom fields — children inherit the project's classification fields, EXCEPT «Сложность»: every child carries its own value derived from its estimate.
+1. **Read the parent first:** `get_issue(X, include_custom_fields=true)`. Read the parent's Original Estimate from the `Estimate:` line of the response (present only when the issue carries a time-tracking estimate) — if it is there, the SUM of child estimates must not exceed it (guideline ceiling). Note the parent's custom fields — children inherit the project's classification fields, EXCEPT «Complexity»: every child carries its own value derived from its estimate.
 2. **BASE decomposition — STRICTLY from the issue description, as-is.** Each meaningful block of the description becomes one subtask; summaries stay close to the description's wording; nothing is dropped, nothing is invented. A block that cannot honestly fit one bucket splits into SEVERAL subtasks.
-3. **Estimates come ONLY from the «Сложность» buckets.** Discover the exact option values with `list_jira_fields` (the field named «Сложность»). The buckets (hours are part of the option value):
+3. **Estimates come ONLY from the «Complexity» buckets.** Discover the field id with `list_jira_fields` (the field named «Complexity»), then the EXACT option values and ids for the target project/type with `list_field_options(field_id, project_key, issue_type)` — buckets are instance configuration, not constants. The table below illustrates one instance's shape (hours are part of the option value); the live option list always wins:
 
    | Bucket options | Hours |
    |---|---|
-   | S (2 часа), S (8 часов), S (16 часов) | 2 / 8 / 16 |
-   | M (8 часов), M (16 часов), M (32 часа) | 8 / 16 / 32 |
-   | L (16 часов), L (32 часа), L (48 часов), L (64 часа) | 16 / 32 / 48 / 64 |
-   | XL (64 часа), XL (80 часов), XL (96 часов), XL (128 часов) | 64 / 80 / 96 / 128 |
+   | S (2 hours), S (8 hours), S (16 hours) | 2 / 8 / 16 |
+   | M (8 hours), M (16 hours), M (32 hours) | 8 / 16 / 32 |
+   | L (16 hours), L (32 hours), L (48 hours), L (64 hours) | 16 / 32 / 48 / 64 |
+   | XL (64 hours), XL (80 hours), XL (96 hours), XL (128 hours) | 64 / 80 / 96 / 128 |
 
-   Choose the bucket by the workload's sense: small operations → S, regular blocks → M, large blocks (terraform / hybris / stabilisation) → M or L; XL is rarely appropriate for a subtask. **estimate_hours MUST equal the chosen bucket's hour count exactly** — «M (16 часов)» → `estimate_hours=16` → the issue's originalEstimate «16h». No off-bucket values, ever. The child's «Сложность» extra field carries the exact option string (e.g. `{"customfield_XXXXX": {"value": "M (16 часов)"}}`).
+   Choose the bucket by the workload's sense: small operations → S, regular blocks → M, large blocks (terraform / hybris / stabilisation) → M or L; XL is rarely appropriate for a subtask. **estimate_hours MUST equal the chosen bucket's hour count exactly** — «M (16 hours)» → `estimate_hours=16` → the issue's originalEstimate «16h». No off-bucket values, ever. The child's «Complexity» extra field carries the exact option string (e.g. `{"customfield_XXXXX": {"value": "M (16 hours)"}}`).
 4. **PROPOSALS (separate list, never auto-created).** What the description implies but does not explicitly demand — access requests, test runs, documentation, environment prep. Offer them as a separate list; create only with the user's explicit approval («approve each / all / reject»).
-5. **Preview gate (mandatory before ANY write).** Show the plan in two blocks — «Из описания» and «Предложения (создам только с вашего одобрения)» — with per-subtask summary, bucket, estimate and the chosen «Сложность». The same gate applies to template mode: show the selected template, the target parent and the fields that will be written.
+5. **Preview gate (mandatory before ANY write).** Show the plan in two blocks — «Из описания» and «Предложения (создам только с вашего одобрения)» — with per-subtask summary, bucket, estimate and the chosen «Complexity». The same gate applies to template mode: show the selected template, the target parent and the fields that will be written.
 6. **Execution after approval, per subtask:**
-   `create_issue(project_key, summary, issuetype="Sub-task", parent_key=X, estimate_hours=<bucket hours>, extra_fields=<parent's inherited custom fields except «Сложность»>)`.
+   `create_issue(project_key, summary, issuetype="Sub-task", parent_key=X, estimate_hours=<bucket hours>, extra_fields=<parent's inherited custom fields except «Complexity»>)`.
    Wrap every inherited select value back into `{"value": "<text>"}` — `get_issue` flattens select objects to plain text in its Custom fields section, while `create_issue` extra_fields expect the raw Jira select shape `{"value": ...}`,
    then `create_issue_link(link_type="Blocks", inward_issue_key=X, outward_issue_key=<child>)` — the child BLOCKS the parent (inward = blocked side, outward = blocking side).
-7. **Report:** a table — key / summary / estimate / «Сложность» / link status.
+7. **Report:** a table — key / summary / estimate / «Complexity» / link status.
 
 Worked example:
 
@@ -279,18 +279,29 @@ get_issue(DEVOPS-100, include_custom_fields=true):
 
 Plan (preview gate):
   Из описания:
-    1. Подготовить IaC-манифесты — L (32 часа), estimate_hours=32
-    2. Отработать прогон Ansible — M (8 часов), estimate_hours=8
-    3. Стабилизировать стенд — L (32 часа), estimate_hours=32
+    1. Подготовить IaC-манифесты — L (32 hours), estimate_hours=32
+    2. Отработать прогон Ansible — M (8 hours), estimate_hours=8
+    3. Стабилизировать стенд — L (32 hours), estimate_hours=32
   Предложения (создам только с вашего одобрения):
-    - Оформить заявки на доступы — S (2 часа)
+    - Оформить заявки на доступы — S (2 hours)
 
 create_issue(..., issuetype="Sub-task", parent_key="DEVOPS-100",
-             estimate_hours=32, extra_fields={"customfield_XXXXX": {"value": "L (32 часа)"}})
+             estimate_hours=32, extra_fields={"customfield_XXXXX": {"value": "L (32 hours)"}})
 create_issue_link(link_type="Blocks", inward_issue_key="DEVOPS-100", outward_issue_key="<child>")
 
-Reply: table key / summary / estimate / Сложность / link.
+Reply: table key / summary / estimate / Complexity / link.
 ```
+
+### Scenario 8 — Tracking-style profile: collect, reuse, reconcile (issue #57)
+
+User: «затрекай неделю как обычно» / «настрой трекинг под мой стиль» / week-close reconciliation. The full procedure lives in the `jira-tempo-tracking-profile` skill (installed next to this doc); the contract points the agent must honor:
+
+1. **Reuse first.** The profile document `profile-<username>.md` lives in `REPORT_OUTPUT_DIR` and is read/written by the AGENT's own file tools — a shared-filesystem precondition. Resolve the directory value from the `Paths` section of `health_check` (`report_output_dir`). Fresh profile → use it, refresh only the delta (recurring/period issues, option ids); never re-read everything on a rerun. A profile is a cached read of live data: on conflict the live option list (`list_field_options`) wins, and the profile is refreshed at that point. Where the agent has no direct access to `REPORT_OUTPUT_DIR` (e.g. the server runs in Docker), profile reuse degrades — a fresh full collection is the documented fallback, and the profile must never be moved into a repository.
+2. **Collection is read-only and minimal** — exactly the skill's Phase 1 table (`list_worklogs` over 4–8 weeks, `week_status`, `list_favorite_issues` + `list_user_tasks`, `get_worklog` sample + `list_work_attributes`, report-shape preview via `preview_report_template(live=true)`). No writes during collection; no full-history dumps.
+3. **Interview and norms belong to the skill** — the Phase 3 first-run questions (exclusions, per-issue wishes, narrative style chosen from the user's own observed history) are asked, never guessed; the tracking norms (budgets, plan ceiling, comment shapes, per-entry attributes) are per the skill §Phase 4.
+4. **The per-day table is a hard gate** — before any write the owner sees day × issue × hours × comment and confirms. Same discipline as the Scenario 5 batch gate.
+5. **Corrections go through the gate** — `update_worklog` for time/comment/date/attribute fixes (the only way to move hours inside a fixed daily budget); `delete_worklog` only when an update cannot express the fix; both after the before/after table is confirmed (§Hard rules).
+6. **Reconciliation closes the chain** — decomposition → classification → tracking → reconciliation per the skill §Loop: an overran «Complexity» bucket is reported as a decompose-further / re-bucket proposal with the numbers, never left as a silent overage inside `Time Spent`.
 
 ## Clarifying questions
 
@@ -353,7 +364,7 @@ This agent is part of the `jira-tempo-mcp` project, not an external consumer:
 - **Hardcoding usernames.** Use `get_current_user` or the `username` parameter; never assume a specific user is the default.
 - **Creating directories manually** to satisfy a custom save layout. Save to `REPORT_OUTPUT_DIR` and report the actual path instead.
 - **Inventing ad-hoc subtask structures** when no issue template fits (§Scenario 6). Fall back to a parent-only `create_issue` with the explicit notice, and propose saving a template instead.
-- **Off-bucket estimates in Scenario 7** — an estimate that is not exactly the hour count of a «Сложность» bucket option, or a «Сложность» value not present in the Jira field options. Estimates and the field value move together, always (§Scenario 7).
+- **Off-bucket estimates in Scenario 7** — an estimate that is not exactly the hour count of a «Complexity» bucket option, or a «Complexity» value not present in the Jira field options. Estimates and the field value move together, always (§Scenario 7).
 - **Auto-creating proposal subtasks** (accesses, test runs, docs) without the user's explicit per-item or blanket approval (§Scenario 7).
 - **Verbose worklog comments** — a session log with 10+ lines violates the ≤5-bullet contract (§Worklog comment style).
 - **Rerunning template creation** after a partial failure — duplicates the task tree. Report created-so-far; the user decides on cleanup.

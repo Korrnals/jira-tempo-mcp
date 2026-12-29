@@ -203,7 +203,11 @@ Standalone AI-агент, который предсказуемо строит �
 Jira/Tempo, вызывая генераторы MCP-сервера `jira-tempo`. IDE-agnostic знания
 ([copilot-integration/JTM_AGENT.md](copilot-integration/JTM_AGENT.md) —
 матрица из 7 типов отчётов, сценарии, правила), поверх — тонкая обёртка
-для VS Code Copilot Chat.
+для VS Code Copilot Chat. Вместе с агентом ставятся два skill: picker-флоу
+отчётов и **профиль стиля трекинга** (issue #57) — агент учится, как именно
+вы трекаете время (только чтение), сохраняет переиспользуемый
+`profile-<username>.md`, задаёт обязательные первые вопросы и пишет
+worklog'и в вашем стиле за гейтом подтверждения по-дневно.
 
 **Один клик:** откройте Copilot Chat → выберите агента **JTM: Jira Tempo
 Reports** → нажмите **📊 Недельный отчёт (по умолчанию)** (basic + txt +
@@ -227,7 +231,8 @@ jira-tempo-mcp install-specialist --remove   # удаление
 
 - `~/.copilot/agents/jtm-jira-tempo-reports.agent.md` — агент для VS Code Copilot Chat.
 - `~/.copilot/skills/jira-tempo-reports/SKILL.md` — VS Code-специфичный skill (интерактивный picker-флоу).
-- `~/.copilot/skills/jira-tempo-reports/JTM_AGENT.md` — универсальный документ знаний.
+- `~/.copilot/skills/jira-tempo-tracking-profile/SKILL.md` — skill профиля стиля трекинга (issue #57).
+- `~/.copilot/skills/…/JTM_AGENT.md` — универсальный документ знаний (копия лежит рядом с каждым skill).
 
 Полная таблица оболочек и флаги: [docs/cli.ru.md](docs/cli.ru.md#-install-specialist).
 Пропустить агента: `--no-agent`; удалить только агента: `--uninstall-agent`.

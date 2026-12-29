@@ -97,7 +97,7 @@ Issue ID: 10002
 Сначала найдите реальный id поля, затем создавайте:
 
 ```json
-{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Сложность" } }
+{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Complexity" } }
 ```
 
 ```json
@@ -108,7 +108,7 @@ Issue ID: 10002
     "summary": "Migrate Valkey chart",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```
@@ -157,8 +157,8 @@ Issue ID: 10003
 - Отображается на `POST /rest/api/2/issue/{key}/comment`; текст комментария
   сохраняется как есть (простой текст), непустое значение обязательно.
 - Если комментарий должен опираться на реальные детали, сначала прочтите
-  задачу — `get_issue` вернёт сводку из 9 полей,
-  `include_custom_fields=true` добавит оценку и кастомные поля.
+  задачу — `get_issue` вернёт компактный фиксированный набор полей, а
+  `include_custom_fields=true` добавит кастомные поля.
 
 ✅ **Result:**
 

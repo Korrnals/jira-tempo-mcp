@@ -273,7 +273,7 @@ class TestBuiltinTaskTemplates:
 
     def test_stand_preparation_estimates_match_complexity_buckets(self) -> None:
         """Owner amendment: every child estimate equals the hours of its
-        «Сложность» bucket.
+        Complexity bucket.
 
         The guard checks the parsed model: estimates come ONLY from the
         bucket hour counts of the ratified cheat-sheet. The shipped YAML is
@@ -292,7 +292,7 @@ class TestBuiltinTaskTemplates:
         for child in tpl.tasks:
             assert child.estimate_hours in bucket_hours, child.summary
             # Shipped children carry NO custom fields (anonymized); the
-            # operator's «Сложность» mapping is a user override.
+            # operator's Complexity-bucket mapping is a user override.
             assert child.fields == {}, child.summary
         # The shipped template links explicitly (the schema default is empty).
         assert tpl.child_link_type == "Blocks"
@@ -309,9 +309,9 @@ class TestBuiltinTaskTemplates:
         )
         text = yaml_path.read_text(encoding="utf-8")
         for bucket_line in (
-            "S (2 часа)=2h",
-            "M (16 часов)=16h",
-            "XL (128 часов)=128h",
+            "S (2 hours)=2h",
+            "M (16 hours)=16h",
+            "XL (128 hours)=128h",
         ):
             assert bucket_line in text
         assert 'child_link_type: "Blocks"' in text
@@ -396,6 +396,15 @@ class TestTaskTemplateAnonymityGuard:
         paths += sorted((src / "templates" / "builtin").glob("*.py"))
         paths += [src / "integration" / "JTM_AGENT.md"]
         paths += [repo / "copilot-integration" / "JTM_AGENT.md"]
+        # Issue #57: the shipped skill/agent prose surfaces ride the same
+        # generic sweep (both source and packaged copies).
+        for _int_name in (
+            "jira-tempo-reports.skill.md",
+            "jira-tempo-tracking-profile.skill.md",
+            "jtm-jira-tempo-reports.agent.md",
+        ):
+            paths += [repo / "copilot-integration" / _int_name]
+            paths += [src / "integration" / _int_name]
         # Wave-5: the integration feedback notes are shipped surfaces too —
         # the generic sweeps (workspace path, issue keys) cover them.
         paths += [repo / "copilot-integration" / "agent-feedback-JTM-2026-10-30.md"]
@@ -1937,11 +1946,7 @@ class TestDuplicateKeysAndDeterminism:
         dup = tmp_path / "tasks" / "zz-dup.yaml"
         dup.parent.mkdir(parents=True, exist_ok=True)
         dup.write_text(
-            "name: zz-dup\n"
-            'title: "one"\n'
-            "name: zz-dup\n"
-            "tasks:\n"
-            '  - summary: "One"\n',
+            'name: zz-dup\ntitle: "one"\nname: zz-dup\ntasks:\n  - summary: "One"\n',
             encoding="utf-8",
         )
 

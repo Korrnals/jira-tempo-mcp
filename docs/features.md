@@ -71,7 +71,7 @@ builds on.
 
 A **task template** expands into a parent issue and an ordered list of child
 subtasks — a repeatable checklist in one call. The package ships a built-in
-`stand-preparation` template (15 child tasks with «Сложность»-bucket
+`stand-preparation` template (15 child tasks with «Complexity»-bucket
 estimates; the shipped YAML is anonymized — real custom-field values deploy
 via an operator override); your own YAML files override built-ins or add
 new ones via the `JTM_TEMPLATES_DIR` environment variable. Template text
@@ -155,6 +155,14 @@ reports predictably by calling the server's generators. Works in Copilot Chat
 (graphical picker, one-click weekly report), ZCode, Claude Code, pi, Hermes,
 OpenCode, and other MCP-capable harnesses. Ships inside the wheel:
 `(re)install` it any time with `install-specialist`, no git clone needed.
+
+Two domain skills ship with the agent: `jira-tempo-reports` (the interactive
+picker flow) and, since issue #57, `jira-tempo-tracking-profile` — a
+read-only **tracking-style profile** the agent builds once per user, persists
+as `profile-<username>.md` in the reports root, and reuses to write
+worklogs in the user's own comment style, enforce the 8h/40h + per-issue-plan
+norms, gate every write behind a confirmed per-day table, and reconcile
+tracked time against the Scenario 7 complexity buckets.
 
 Details: [README §JTM Agent](../README.md#-jtm-agent-standalone-copilot-chat-agent),
 harness table in [cli.md](cli.md#-install-specialist).

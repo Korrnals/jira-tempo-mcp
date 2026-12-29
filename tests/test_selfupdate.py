@@ -50,6 +50,9 @@ def fake_specialist_artefacts(monkeypatch: pytest.MonkeyPatch) -> None:
         specialist.SKILL_SOURCE_NAME: specialist.Artefact(
             source_name=specialist.SKILL_SOURCE_NAME, content=b"# skill body\n"
         ),
+        specialist.PROFILE_SKILL_SOURCE_NAME: specialist.Artefact(
+            source_name=specialist.PROFILE_SKILL_SOURCE_NAME, content=b"# profile skill body\n"
+        ),
         specialist.KNOWLEDGE_DOC_NAME: specialist.Artefact(
             source_name=specialist.KNOWLEDGE_DOC_NAME, content=b"# knowledge\n"
         ),

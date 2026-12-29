@@ -192,12 +192,12 @@ JTM). Успешная установка также записывает име
 
 | Оболочка | Статус | Устанавливаемые файлы |
 | --- | --- | --- |
-| `copilot` | ✅ поддерживается | `~/.copilot/agents/jtm-jira-tempo-reports.agent.md`, `~/.copilot/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) |
-| `zcode` | ✅ поддерживается | `~/.zcode/agents/jtm-jira-tempo-reports.md` (агент, frontmatter `name`/`description`/`tools`), `~/.zcode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) |
-| `claude` | ✅ поддерживается | `~/.claude/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — только каталог skills, без файла агента (VS Code кросс-сканирует каталог агентов claude и показывает дублирующуюся запись в picker) |
-| `pi` | ✅ поддерживается | `~/.pi/agent/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — только каталог skills: у pi нет конвенции файлов агента |
-| `hermes` | ✅ поддерживается | `~/.hermes/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — только каталог skills: агенты hermes — рантайм-профили, а не md-файлы |
-| `opencode` | ✅ поддерживается | `~/.config/opencode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — только каталог skills |
+| `copilot` | ✅ поддерживается | `~/.copilot/agents/jtm-jira-tempo-reports.agent.md`, `~/.copilot/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; с 0.11.0 там же и `jira-tempo-tracking-profile/` с теми же двумя файлами) |
+| `zcode` | ✅ поддерживается | `~/.zcode/agents/jtm-jira-tempo-reports.md` (агент, frontmatter `name`/`description`/`tools`), `~/.zcode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; с 0.11.0 там же и `jira-tempo-tracking-profile/` с теми же двумя файлами) |
+| `claude` | ✅ поддерживается | `~/.claude/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; с 0.11.0 там же и `jira-tempo-tracking-profile/` с теми же двумя файлами) — только каталог skills, без файла агента (VS Code кросс-сканирует каталог агентов claude и показывает дублирующуюся запись в picker) |
+| `pi` | ✅ поддерживается | `~/.pi/agent/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; с 0.11.0 там же и `jira-tempo-tracking-profile/` с теми же двумя файлами) — только каталог skills: у pi нет конвенции файлов агента |
+| `hermes` | ✅ поддерживается | `~/.hermes/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; с 0.11.0 там же и `jira-tempo-tracking-profile/` с теми же двумя файлами) — только каталог skills: агенты hermes — рантайм-профили, а не md-файлы |
+| `opencode` | ✅ поддерживается | `~/.config/opencode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; с 0.11.0 там же и `jira-tempo-tracking-profile/` с теми же двумя файлами) — только каталог skills |
 | `codex` | ⏭️ пропускается | не поддерживается: нет конвенции файлов агента — `AGENTS.md` управляется системой, безопасная ручная установка не определена |
 
 Фактический вывод `--list`:

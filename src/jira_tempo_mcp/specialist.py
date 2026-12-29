@@ -8,8 +8,12 @@ harnesses through a small registry of per-harness installers:
 Harness              Layout (discovered on this host, 2026-10-02)
 ===================  ====================================================
 ``copilot``          ``~/.copilot/agents/jtm-jira-tempo-reports.agent.md`` +
-                     ``~/.copilot/skills/jira-tempo-reports/SKILL.md`` +
-                     ``~/.copilot/skills/jira-tempo-reports/JTM_AGENT.md``
+                     ``~/.copilot/skills/jira-tempo-reports/`` (``SKILL.md`` +
+                     ``JTM_AGENT.md``) +
+                     ``~/.copilot/skills/jira-tempo-tracking-profile/``
+                     (``SKILL.md`` + ``JTM_AGENT.md`` — issue #57's
+                     tracking-style skill; each skill dir carries its own
+                     copy of the knowledge doc)
                      (mirrors ``install.py`` exactly: the knowledge doc
                      goes to the *skills* dir — ``~/.copilot/agents/`` is
                      scanned by VS Code and a stray md there would appear
@@ -18,21 +22,28 @@ Harness              Layout (discovered on this host, 2026-10-02)
                      agent with frontmatter — the ``.agent.md`` artefact
                      already carries the required ``name``/``description``/
                      ``tools`` fields, so it is reused as-is, renamed to
-                     ``.md``) + ``~/.zcode/skills/jira-tempo-reports/``
-                     (``SKILL.md`` + ``JTM_AGENT.md``).
-``claude``           ``~/.claude/skills/jira-tempo-reports/`` (``SKILL.md`` +
-                     ``JTM_AGENT.md``) — skills-only, mirroring
-                     ``opencode_plan()`` shape: VS Code cross-scans the
-                     Claude agents dir, an extra agent file there would
-                     show a duplicate picker entry.
-``pi``               ``~/.pi/agent/skills/jira-tempo-reports/`` (``SKILL.md``
-                     + ``JTM_AGENT.md``) — skills-only: pi has no agent-file
-                     convention (it skips subagents).
-``hermes``           ``~/.hermes/skills/jira-tempo-reports/`` (``SKILL.md`` +
-                     ``JTM_AGENT.md``) — skills-only: hermes agents are
-                     runtime delegation profiles, not markdown files.
-``opencode``         ``~/.config/opencode/skills/jira-tempo-reports/``
-                     (``SKILL.md`` — opencode only has a skills convention).
+                     ``.md``) + ``~/.zcode/skills/jira-tempo-reports/`` +
+                     ``~/.zcode/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``).
+``claude``           ``~/.claude/skills/jira-tempo-reports/`` +
+                     ``~/.claude/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``) — skills-only,
+                     mirroring ``opencode_plan()`` shape: VS Code
+                     cross-scans the Claude agents dir, an extra agent file
+                     there would show a duplicate picker entry.
+``pi``               ``~/.pi/agent/skills/jira-tempo-reports/`` +
+                     ``~/.pi/agent/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``) — skills-only:
+                     pi has no agent-file convention (it skips subagents).
+``hermes``           ``~/.hermes/skills/jira-tempo-reports/`` +
+                     ``~/.hermes/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``) — skills-only:
+                     hermes agents are runtime delegation profiles, not
+                     markdown files.
+``opencode``         ``~/.config/opencode/skills/jira-tempo-reports/`` +
+                     ``~/.config/opencode/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md`` — opencode only
+                     has a skills convention).
 ``codex``            UNSUPPORTED — ``~/.codex`` has no agent/skill file
                      convention readable on this host (only ``skills/.system``
                      with a system marker). Registered as skipped so the
@@ -80,6 +91,13 @@ SKILL_SOURCE_NAME = "jira-tempo-reports.skill.md"  # repo consolidated name
 SKILL_INSTALLED_NAME = "SKILL.md"  # harnesses expect this name
 KNOWLEDGE_DOC_NAME = "JTM_AGENT.md"
 SKILL_DIR_NAME = "jira-tempo-reports"
+# Issue #57: the tracking-style profile ships as a SECOND skill dir, each
+# skill dir carrying its own SKILL.md + a copy of the knowledge doc (the
+# skills reference "JTM_AGENT.md next to this skill file").
+PROFILE_SKILL_SOURCE_NAME = "jira-tempo-tracking-profile.skill.md"
+PROFILE_SKILL_DIR_NAME = "jira-tempo-tracking-profile"
+# Both JTM-owned skill dir names (install/remove cleanup).
+SKILL_DIR_NAMES = (SKILL_DIR_NAME, PROFILE_SKILL_DIR_NAME)
 
 
 # ---------------------------------------------------------------------------
@@ -96,13 +114,13 @@ class Artefact:
 
 
 def load_artefacts() -> dict[str, Artefact]:
-    """Read the three specialist files from package data.
+    """Read the four specialist files from package data.
 
     Raises ``FileNotFoundError`` if any is missing (broken install), which
     callers report as a blocked error.
     """
     artefacts: dict[str, Artefact] = {}
-    names = (AGENT_FILE_NAME, SKILL_SOURCE_NAME, KNOWLEDGE_DOC_NAME)
+    names = (AGENT_FILE_NAME, SKILL_SOURCE_NAME, PROFILE_SKILL_SOURCE_NAME, KNOWLEDGE_DOC_NAME)
     for name in names:
         try:
             content = (resources.files(PACKAGE) / INTEGRATION_SUBPACKAGE / name).read_bytes()
@@ -267,7 +285,9 @@ def copilot_plan() -> HarnessPlan:
     """
     home = Path.home()
     agents = home / ".copilot" / "agents"
-    skills = home / ".copilot" / "skills" / SKILL_DIR_NAME
+    skills_root = home / ".copilot" / "skills"
+    skills = skills_root / SKILL_DIR_NAME
+    profile_skills = skills_root / PROFILE_SKILL_DIR_NAME
     return HarnessPlan(
         name="copilot",
         description="VS Code Copilot Chat (agents + skills)",
@@ -275,6 +295,8 @@ def copilot_plan() -> HarnessPlan:
             Target(AGENT_FILE_NAME, agents / AGENT_FILE_NAME),
             Target(SKILL_SOURCE_NAME, skills / SKILL_INSTALLED_NAME),
             Target(KNOWLEDGE_DOC_NAME, skills / KNOWLEDGE_DOC_NAME),
+            Target(PROFILE_SKILL_SOURCE_NAME, profile_skills / SKILL_INSTALLED_NAME),
+            Target(KNOWLEDGE_DOC_NAME, profile_skills / KNOWLEDGE_DOC_NAME),
         ),
     )
 
@@ -291,7 +313,9 @@ def zcode_plan() -> HarnessPlan:
     """
     home = Path.home()
     agents = home / ".zcode" / "agents"
-    skills = home / ".zcode" / "skills" / SKILL_DIR_NAME
+    skills_root = home / ".zcode" / "skills"
+    skills = skills_root / SKILL_DIR_NAME
+    profile_skills = skills_root / PROFILE_SKILL_DIR_NAME
     return HarnessPlan(
         name="zcode",
         description="ZCode (agents + skills)",
@@ -299,6 +323,8 @@ def zcode_plan() -> HarnessPlan:
             Target(AGENT_FILE_NAME, agents / ZCODE_AGENT_FILE_NAME),
             Target(SKILL_SOURCE_NAME, skills / SKILL_INSTALLED_NAME),
             Target(KNOWLEDGE_DOC_NAME, skills / KNOWLEDGE_DOC_NAME),
+            Target(PROFILE_SKILL_SOURCE_NAME, profile_skills / SKILL_INSTALLED_NAME),
+            Target(KNOWLEDGE_DOC_NAME, profile_skills / KNOWLEDGE_DOC_NAME),
         ),
     )
 
@@ -311,13 +337,17 @@ def claude_plan() -> HarnessPlan:
     would surface as a duplicate picker entry on this host.
     """
     home = Path.home()
-    skills = home / ".claude" / "skills" / SKILL_DIR_NAME
+    skills_root = home / ".claude" / "skills"
+    skills = skills_root / SKILL_DIR_NAME
+    profile_skills = skills_root / PROFILE_SKILL_DIR_NAME
     return HarnessPlan(
         name="claude",
         description="Claude Code (skills directory)",
         targets=(
             Target(SKILL_SOURCE_NAME, skills / SKILL_INSTALLED_NAME),
             Target(KNOWLEDGE_DOC_NAME, skills / KNOWLEDGE_DOC_NAME),
+            Target(PROFILE_SKILL_SOURCE_NAME, profile_skills / SKILL_INSTALLED_NAME),
+            Target(KNOWLEDGE_DOC_NAME, profile_skills / KNOWLEDGE_DOC_NAME),
         ),
     )
 
@@ -330,13 +360,17 @@ def pi_plan() -> HarnessPlan:
     references it). Mirrors ``opencode_plan()`` shape.
     """
     home = Path.home()
-    skills = home / ".pi" / "agent" / "skills" / SKILL_DIR_NAME
+    skills_root = home / ".pi" / "agent" / "skills"
+    skills = skills_root / SKILL_DIR_NAME
+    profile_skills = skills_root / PROFILE_SKILL_DIR_NAME
     return HarnessPlan(
         name="pi",
         description="pi coding agent (skills directory)",
         targets=(
             Target(SKILL_SOURCE_NAME, skills / SKILL_INSTALLED_NAME),
             Target(KNOWLEDGE_DOC_NAME, skills / KNOWLEDGE_DOC_NAME),
+            Target(PROFILE_SKILL_SOURCE_NAME, profile_skills / SKILL_INSTALLED_NAME),
+            Target(KNOWLEDGE_DOC_NAME, profile_skills / KNOWLEDGE_DOC_NAME),
         ),
     )
 
@@ -348,13 +382,17 @@ def hermes_plan() -> HarnessPlan:
     there is no agent file to install. Mirrors ``opencode_plan()`` shape.
     """
     home = Path.home()
-    skills = home / ".hermes" / "skills" / SKILL_DIR_NAME
+    skills_root = home / ".hermes" / "skills"
+    skills = skills_root / SKILL_DIR_NAME
+    profile_skills = skills_root / PROFILE_SKILL_DIR_NAME
     return HarnessPlan(
         name="hermes",
         description="Hermes agent (skills directory)",
         targets=(
             Target(SKILL_SOURCE_NAME, skills / SKILL_INSTALLED_NAME),
             Target(KNOWLEDGE_DOC_NAME, skills / KNOWLEDGE_DOC_NAME),
+            Target(PROFILE_SKILL_SOURCE_NAME, profile_skills / SKILL_INSTALLED_NAME),
+            Target(KNOWLEDGE_DOC_NAME, profile_skills / KNOWLEDGE_DOC_NAME),
         ),
     )
 
@@ -362,13 +400,17 @@ def hermes_plan() -> HarnessPlan:
 def opencode_plan() -> HarnessPlan:
     """OpenCode layout: skills-only convention under ``~/.config/opencode/skills``."""
     home = Path.home()
-    skills = home / ".config" / "opencode" / "skills" / SKILL_DIR_NAME
+    skills_root = home / ".config" / "opencode" / "skills"
+    skills = skills_root / SKILL_DIR_NAME
+    profile_skills = skills_root / PROFILE_SKILL_DIR_NAME
     return HarnessPlan(
         name="opencode",
         description="OpenCode (skills directory)",
         targets=(
             Target(SKILL_SOURCE_NAME, skills / SKILL_INSTALLED_NAME),
             Target(KNOWLEDGE_DOC_NAME, skills / KNOWLEDGE_DOC_NAME),
+            Target(PROFILE_SKILL_SOURCE_NAME, profile_skills / SKILL_INSTALLED_NAME),
+            Target(KNOWLEDGE_DOC_NAME, profile_skills / KNOWLEDGE_DOC_NAME),
         ),
     )
 
@@ -439,6 +481,13 @@ def remove_from(harness: HarnessPlan) -> bool:
     Idempotent: missing paths are reported as 'already clean'. Directories
     created for JTM are removed when empty; never rmtree a dir that holds
     foreign files.
+
+    The double knowledge copy is an invariant, not a leftover: by design
+    ``KNOWLEDGE_DOC_NAME`` rides in BOTH ``SKILL_DIR_NAMES`` dirs — each
+    skill references "JTM_AGENT.md next to this skill file", so every dir
+    must carry its own copy. The two targets are distinct paths: this
+    function unlinks per target and rmdir's a skill dir only when empty,
+    which makes the removal order across the dirs irrelevant.
     """
     print(f"[{harness.name}] removing specialist files")
     if harness.note:
@@ -458,8 +507,8 @@ def remove_from(harness: HarnessPlan) -> bool:
             removed += 1
         except OSError as exc:
             print(f"  warned: could not remove {target.dest}: {exc}")
-    # Clean up now-empty JTM skill dirs.
-    for directory in {d for d in dirs if d.name == SKILL_DIR_NAME}:
+    # Clean up now-empty JTM skill dirs (both skills ride in one plan).
+    for directory in {d for d in dirs if d.name in SKILL_DIR_NAMES}:
         with contextlib.suppress(OSError):
             directory.rmdir()  # fails silently when non-empty
     if removed == 0:

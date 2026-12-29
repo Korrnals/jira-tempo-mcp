@@ -157,7 +157,7 @@ All children created successfully.
     "template": "stand-preparation",
     "project_key": "DEVOPS",
     "summary": "Новый стенд ландшафта",
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```

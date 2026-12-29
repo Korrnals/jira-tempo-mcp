@@ -201,7 +201,11 @@ A standalone AI agent that produces Jira/Tempo worklog reports predictably by
 calling the `jira-tempo` MCP generators. IDE-agnostic knowledge
 ([copilot-integration/JTM_AGENT.md](copilot-integration/JTM_AGENT.md) —
 7-type report matrix, scenarios, rules), thin VS Code Copilot Chat wrapper
-on top.
+on top. Two skills ship with it: the reports picker flow and the
+**tracking-style profile** (issue #57) — the agent learns how you track
+time (read-only), persists a reusable `profile-<username>.md`, asks the
+mandatory first-run questions, and writes worklogs in your style behind the
+per-day confirmation table.
 
 **One-click flow:** open Copilot Chat → pick **JTM: Jira Tempo Reports** →
 click **📊 Недельный отчёт (по умолчанию)** for the weekly report (basic +
@@ -224,7 +228,8 @@ jira-tempo-mcp install-specialist --remove   # uninstall
 
 - `~/.copilot/agents/jtm-jira-tempo-reports.agent.md` — the VS Code Copilot Chat agent.
 - `~/.copilot/skills/jira-tempo-reports/SKILL.md` — the VS Code-specific skill (interactive picker flow).
-- `~/.copilot/skills/jira-tempo-reports/JTM_AGENT.md` — the universal knowledge doc.
+- `~/.copilot/skills/jira-tempo-tracking-profile/SKILL.md` — the tracking-style profile skill (issue #57).
+- `~/.copilot/skills/…/JTM_AGENT.md` — the universal knowledge doc (a copy rides next to each skill).
 
 Full harness table and flags: [docs/cli.md](docs/cli.md#-install-specialist).
 Skip the agent: `--no-agent`; remove only the agent: `--uninstall-agent`.

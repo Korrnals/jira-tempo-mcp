@@ -7,6 +7,10 @@ Jira/Tempo or write files. The preview tool uses built-in mock worklogs.
 
 from __future__ import annotations
 
+import json
+import os
+import re
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -78,6 +82,35 @@ class TestListReportTemplatesKind:
 # --- B1: canonical description of the default builtin template ---
 
 
+# SEC-8 (owner decision 2026-12-29): the forbidden personal/org literals are
+# themselves operator data and must NOT live in the public repo — not even as
+# negative assertions here. They load from the same local gitignored JSON the
+# anonymity guard in tests/test_task_templates.py uses (keys: org name, the
+# personal surname in both scripts, cyrillic initials); without the file the
+# sweep skips. Never print loaded values in reports or failure output — assert
+# by pattern LABEL only.
+GUARD_PATTERNS_FILE = os.environ.get(
+    "JTM_GUARD_PATTERNS_FILE",
+    str(Path("~/.config/jira-tempo-mcp/guard_patterns.json").expanduser()),
+)
+
+
+def _load_guard_patterns() -> dict[str, re.Pattern[str]] | None:
+    """Load forbidden-literal patterns from the local operator file.
+
+    Returns ``None`` when the file is absent or malformed (foreign checkout /
+    fresh clone): the literal sweep skips. Mirrors
+    ``TestTaskTemplateAnonymityGuard._load_guard_patterns``.
+    """
+    try:
+        raw = json.loads(Path(GUARD_PATTERNS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or not all(isinstance(v, str) for v in raw.values()):
+        return None
+    return {label: re.compile(p, re.IGNORECASE) for label, p in raw.items()}
+
+
 class TestDefaultTemplateCanonicalDescription:
     """B1 (ArchComm 2026-10-30): list_report_templates returns the canonical
     description of the default builtin template.
@@ -103,11 +136,18 @@ class TestDefaultTemplateCanonicalDescription:
         assert DefaultTemplate.description.startswith("Canonical weekly report")
         assert "Mon–Fri" in DefaultTemplate.description
         # Anonymity guard (owner rule): the shipped description names no org
-        # and no person.
-        lowered = DefaultTemplate.description.lower()
-        assert "komus" not in lowered
-        assert "голихин" not in lowered
-        assert "golikhin" not in lowered
+        # and no person. The forbidden literals are read from the local
+        # gitignored guard file (SEC-8); failure output names the pattern
+        # LABEL only — never the matched value.
+        patterns = _load_guard_patterns()
+        if patterns is None:
+            pytest.skip("guard patterns file not available outside operator checkout")
+        if not patterns:
+            pytest.skip("guard patterns file contains no patterns")
+        for label, pattern in patterns.items():
+            assert pattern.search(DefaultTemplate.description) is None, (
+                f"shipped description matches forbidden literal: {label}"
+            )
 
 
 # --- preview_report_template ---

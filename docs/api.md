@@ -123,15 +123,20 @@ Get a single Tempo worklog by its Tempo internal ID.
 }
 ```
 
-**Returns:** key/value lines with all worklog fields:
+**Returns:** a `Worklog <ID>:` header with indented label lines — time
+spent, issue, comment and start date always; `Status`, `Project`, `Created`,
+`Updated`, `Worker` and `Location` appear when the payload carries them.
+Tempo work attributes print as `Name (_Internal_Name_): value` — the
+underscore-wrapped write key sits right next to the display name (issue #56):
 
 ```text
 Worklog 12345:
-  tempoWorklogId: 12345
-  issueKey: PROJECT-100
-  timeSpentSeconds: 5400
-  startDate: 2026-06-16
-  comment: Implemented login flow
+  Time spent: 1h 30m (5400s)
+  Issue: PROJECT-100 — Implement login flow
+  Comment: Implemented login flow
+  Started: 2026-06-16
+  Attributes:
+    Attribute A (_Attribute A_): Ops
 ```
 
 ---
@@ -150,7 +155,7 @@ the token owner unless `author_account_id` is given.
 | `comment` | string | no | Optional worklog comment |
 | `date_started` | string | no | Date in `YYYY-MM-DD` format (e.g. `2026-06-19`). Full ISO datetimes are also accepted and normalized to a date. Defaults to today. |
 | `author_account_id` | string | no | Optional Tempo worker key. Defaults to token owner. |
-| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. Keys are the internal underscore-wrapped names, NOT display names — discover keys and legal values with [`list_work_attributes`](#-list_work_attributes) (issue #56). |
+| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Attribute A_": "Ops", "_Attribute B_": "Remote"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. Keys are the internal underscore-wrapped names, NOT display names — discover keys and legal values with [`list_work_attributes`](#-list_work_attributes) (issue #56). |
 
 > 💡 **Tip:** Duration units: `w` (week = 5d), `d` (day = 8h), `h` (hour), `m` (minute).
 
@@ -164,7 +169,7 @@ the token owner unless `author_account_id` is given.
     "time_spent": "1h 30m",
     "comment": "Implemented login flow",
     "date_started": "2026-06-19",
-    "attributes": { "_Attribute A_": "Devops", "_Attribute B_": "Удаленно" }
+    "attributes": { "_Attribute A_": "Ops", "_Attribute B_": "Remote" }
   }
 }
 ```
@@ -181,8 +186,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Attribute A: Devops
-    Attribute B: Удаленно
+    Attribute A (_Attribute A_): Ops
+    Attribute B (_Attribute B_): Remote
 ```
 
 ---
@@ -242,7 +247,7 @@ owner.
         "time_spent": "1h 30m",
         "comment": "Implemented login flow",
         "date_started": "2026-06-19",
-        "attributes": {"_Attribute A_": "Devops", "_Attribute B_": "Remote"}
+        "attributes": {"_Attribute A_": "Ops", "_Attribute B_": "Remote"}
       },
       {
         "issue_key": "PROJECT-101",
@@ -348,7 +353,12 @@ Updated worklog 12345: time → 1h
 ---
 Worklog details:
 Worklog 12345:
-  ...
+  Time spent: 1h (3600s)
+  Issue: PROJECT-100 — Implement login flow
+  Comment: Implemented login flow
+  Started: 2026-06-16
+  Attributes:
+    Attribute A (_Attribute A_): Ops
 ```
 
 ---
@@ -363,11 +373,13 @@ it **before writing worklogs on an unfamiliar instance**.
 
 **Parameters:** none.
 
-**Returns:** one line per attribute:
+**Returns:** one line per attribute, capped at 200 entries with a
+truncation notice (the header keeps the true total); inline allowed
+values are capped at 20 per attribute with a trailing ellipsis:
 
 ```text
 Tempo work attributes (2):
-- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Devops, Support]
+- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Ops, Support]
 - _Attribute B_ — Attribute B [STATIC_LIST, optional] values: [Office, Remote]
 Pass the listed keys verbatim in create_worklog / create_worklogs / update_worklog 'attributes' (they already carry the internal underscore form).
 ```
@@ -393,7 +405,7 @@ fields filter (Jira returns every field) and the response gains a
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `issue_key` | string | yes | Jira issue key (e.g. `PROJECT-100`) |
-| `include_custom_fields` | boolean | no | Also return custom fields (`customfield_*`). Defaults to `false` (compact 9-field output). |
+| `include_custom_fields` | boolean | no | Also return custom fields (`customfield_*`). Defaults to `false` (compact fixed-field output). |
 
 **Example call:**
 
@@ -420,7 +432,7 @@ Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
 Estimate: 32h
 Custom fields:
-  customfield_XXXXX: L (32 часа)
+  customfield_XXXXX: L (32 hours)
   customfield_YYYYY: Example Service (portal, example.com)
 ```
 
@@ -462,7 +474,7 @@ and raw custom-field values. Maps to `POST /rest/api/2/issue`.
     "description": "The suite fails randomly on CI.",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```
@@ -539,14 +551,14 @@ multi-selects) get their allowed values from
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `custom_only` | boolean | no | Only custom fields (`customfield_*`). Defaults to `true`. With `false`, system fields appear too, marked `[system]`. |
-| `search` | string | no | Optional case-insensitive substring filter on the field id or name (e.g. `Сложность` or `customfield_101`). Applied BEFORE the sort and the 400-line cap, so a target past the cap is still found. |
+| `search` | string | no | Optional case-insensitive substring filter on the field id or name (e.g. `Complexity` or `customfield_101`). Applied BEFORE the sort and the 400-line cap, so a target past the cap is still found. |
 
 **Example call:**
 
 ```json
 {
   "name": "list_jira_fields",
-  "arguments": { "custom_only": true, "search": "Сложность" }
+  "arguments": { "custom_only": true, "search": "Complexity" }
 }
 ```
 
@@ -554,7 +566,7 @@ multi-selects) get their allowed values from
 
 ```text
 Jira fields (1):
-- customfield_XXXXX — Сложность [type=option]
+- customfield_XXXXX — Complexity [type=option]
 ```
 
 Without `search` the output covers every matching field and is capped at
@@ -579,7 +591,8 @@ data** instead of UI screenshots.
 | `project_key` | string | yes | Project key whose create screen defines the options (case-insensitive). |
 | `issue_type` | string | yes | Issue type name as listed by `list_issue_types` (e.g. `Task`). |
 
-**Returns:**
+**Returns:** one line per allowed value, capped at 200 entries with a
+truncation notice (the header keeps the true total):
 
 ```text
 Options for customfield_XXXXX (PROJECT/Task) — 4 value(s):
@@ -620,8 +633,9 @@ List the issue types one project offers (read-only, issue #56). Maps to
 | --- | --- | --- | --- |
 | `project_key` | string | yes | Project key (e.g. `PROJECT`). |
 
-**Returns:** `- Name (id=N)` lines; an unknown project key surfaces as the
-Jira `404` error message.
+**Returns:** `- Name (id=N)` lines, capped at 200 entries with a truncation
+notice (the header keeps the true total); an unknown project key surfaces as
+the Jira `404` error message.
 
 ---
 
@@ -1234,10 +1248,11 @@ Tasks for jdoe (2):
 
 Search Jira issues by a JQL query (read-only). Returns a formatted list of
 issues with key, summary, status, priority, due date, and assignee. Since
-issue #56 every row also carries `created=` / `updated=` dates and a
-`spent=Xh/est=Yh` time-tracking pair (fetched unconditionally), so new work
-is distinguishable from recurring work without `get_issue`. Max 100
-results.
+issue #56 the `created=` / `updated=` dates and the `spent=Xh/est=Yh`
+time-tracking pair are fetched for every row, but each of those segments
+renders **only when the issue carries that data** — a fresh unestimated
+issue shows neither — so new work is distinguishable from recurring work
+without `get_issue`. Max 100 results.
 
 **Parameters:**
 
@@ -1265,8 +1280,11 @@ results.
 ```text
 Issues matching JQL (2):
 - [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe | created=2026-06-01 | updated=2026-06-18 | spent=6h/est=16h
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe | created=2026-06-10 | updated=2026-06-17 | spent=—/est=—
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
 ```
+
+(The second row is a fresh issue without created/updated stamps or time
+tracking — no extra segments are rendered.)
 
 With `include_description: true` each line is followed by an indented
 description:

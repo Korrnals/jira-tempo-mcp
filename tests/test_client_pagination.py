@@ -784,8 +784,8 @@ def _field(fid: str, name: str, custom: bool, schema_type: str | None = None) ->
 async def test_list_jira_fields_custom_only_default() -> None:
     fields = [
         _field("summary", "Summary", False),
-        _field("customfield_10100", "Сложность", True, schema_type="option"),
-        _field("customfield_10101", "Классификатор", True),
+        _field("customfield_10100", "Complexity", True, schema_type="option"),
+        _field("customfield_10101", "Classifier", True),
     ]
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -799,8 +799,8 @@ async def test_list_jira_fields_custom_only_default() -> None:
         await client.aclose()
     # Issue #56: every entry carries the schema type ("" when Jira omits it).
     assert result == [
-        {"id": "customfield_10100", "name": "Сложность", "custom": True, "type": "option"},
-        {"id": "customfield_10101", "name": "Классификатор", "custom": True, "type": ""},
+        {"id": "customfield_10100", "name": "Complexity", "custom": True, "type": "option"},
+        {"id": "customfield_10101", "name": "Classifier", "custom": True, "type": ""},
     ]
 
 
@@ -808,7 +808,7 @@ async def test_list_jira_fields_custom_only_default() -> None:
 async def test_list_jira_fields_custom_only_false_returns_system_too() -> None:
     fields = [
         _field("summary", "Summary", False),
-        _field("customfield_10100", "Сложность", True),
+        _field("customfield_10100", "Complexity", True),
     ]
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -841,8 +841,8 @@ async def test_list_jira_fields_search_filters_by_id_and_name_case_insensitive()
     """C3: search matches id OR name, case-insensitive, before any sorting."""
     fields = [
         _field("summary", "Summary", False),
-        _field("customfield_10100", "Сложность", True),
-        _field("customfield_10250", "ИТ-сервис", True),
+        _field("customfield_10100", "Complexity", True),
+        _field("customfield_10250", "IT Service", True),
         _field("customfield_19999", "Unrelated", True),
     ]
 
@@ -851,19 +851,21 @@ async def test_list_jira_fields_search_filters_by_id_and_name_case_insensitive()
 
     client = _client_with_transport(handler)
     try:
-        by_name = await client.list_jira_fields(search="сложность")  # lowercased needle
+        by_name = await client.list_jira_fields(search="complexity")  # lowercased needle
         by_id = await client.list_jira_fields(search="CustomField_10250")  # mixed-case needle
     finally:
         await client.aclose()
-    assert by_name == [{"id": "customfield_10100", "name": "Сложность", "custom": True, "type": ""}]
-    assert by_id == [{"id": "customfield_10250", "name": "ИТ-сервис", "custom": True, "type": ""}]
+    assert by_name == [
+        {"id": "customfield_10100", "name": "Complexity", "custom": True, "type": ""}
+    ]
+    assert by_id == [{"id": "customfield_10250", "name": "IT Service", "custom": True, "type": ""}]
 
 
 @pytest.mark.asyncio
 async def test_list_jira_fields_search_finds_target_beyond_400_cap() -> None:
     """C3: with 405 fields the needle past the 400-line cap is still found."""
     fields = [_field(f"customfield_{i:05d}", f"Filler field {i:03d}", True) for i in range(405)]
-    target = _field("customfield_99999", "Сложность", True)
+    target = _field("customfield_99999", "Complexity", True)
     fields.append(target)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -872,12 +874,12 @@ async def test_list_jira_fields_search_finds_target_beyond_400_cap() -> None:
     client = _client_with_transport(handler)
     try:
         unfiltered = await client.list_jira_fields()
-        filtered = await client.list_jira_fields(search="сложность")
+        filtered = await client.list_jira_fields(search="complexity")
     finally:
         await client.aclose()
     assert len(unfiltered) == 406  # the raw payload is NOT capped client-side
     assert filtered == [
-        {"id": "customfield_99999", "name": "Сложность", "custom": True, "type": ""}
+        {"id": "customfield_99999", "name": "Complexity", "custom": True, "type": ""}
     ]
     # A needle matching nothing yields an empty list, not an error.
     client2 = _client_with_transport(handler)
@@ -925,7 +927,7 @@ async def test_get_issue_include_custom_fields_drops_fields_param() -> None:
             200,
             json={
                 "key": "DEVOPS-1",
-                "fields": {"summary": "S", "customfield_10100": {"value": "M (16 часов)"}},
+                "fields": {"summary": "S", "customfield_10100": {"value": "M (16 hours)"}},
             },
         )
 
@@ -935,7 +937,7 @@ async def test_get_issue_include_custom_fields_drops_fields_param() -> None:
     finally:
         await client.aclose()
     assert "fields" not in seen_params[0]  # no filter — Jira returns everything
-    assert result["fields"]["customfield_10100"] == {"value": "M (16 часов)"}
+    assert result["fields"]["customfield_10100"] == {"value": "M (16 hours)"}
 
 
 # --- add_issue_comment: POST /rest/api/2/issue/{key}/comment -----------------

@@ -91,14 +91,14 @@ Issue ID: 10002
 💬 **Request:**
 
 > "Create a 16-hour task 'Migrate Valkey chart' in DEVOPS, bucket M, and
-> tag it with our difficulty field."
+> tag it with our complexity field."
 
 🔧 **Tool call:**
 
 Discover the real field id first, then create:
 
 ```json
-{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Difficulty" } }
+{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Complexity" } }
 ```
 
 ```json
@@ -109,7 +109,7 @@ Discover the real field id first, then create:
     "summary": "Migrate Valkey chart",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```
@@ -159,8 +159,8 @@ Issue ID: 10003
 - Maps to `POST /rest/api/2/issue/{key}/comment`; the comment text is
   stored as-is (plain text), non-empty required.
 - Read the issue first if the comment should reference real details —
-  `get_issue` returns the 9-field summary, `include_custom_fields=true`
-  adds estimate and custom fields.
+  `get_issue` returns the fixed compact field set, and
+  `include_custom_fields=true` adds custom fields.
 
 ✅ **Result:**
 

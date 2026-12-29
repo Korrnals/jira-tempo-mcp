@@ -7,11 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Wave 1 of the live tracking-session findings — issue #56 (tool gaps found
-running a real Jira DC + Tempo Timesheets week end-to-end through the MCP
-server only). Server tool count: **25 → 30**.
+Two waves of the live tracking-session findings — issues #56 (tool gaps
+found running a real Jira DC + Tempo Timesheets week end-to-end through the
+MCP server only; server tool count **25 → 30**) and #57 (the
+tracking-style-profile capability).
 
 ### Added
+
+Issue #56 (server tool count 25 → 30):
 
 - **`update_worklog`** — corrects an existing Tempo worklog's time, comment,
   date and/or attributes in one call (`PUT {tempo}/worklogs/{id}`,
@@ -26,7 +29,7 @@ server only). Server tool count: **25 → 30**.
   writing on an unfamiliar instance.
 - **`list_field_options`** — allowed values of a select-type custom field per
   project/issue-type via `GET /issue/create-meta` (both DC payload shapes
-  handled). Lets Scenario 7 classification buckets («Сложность» etc.) be
+  handled). Lets Scenario 7 classification buckets («Complexity» etc.) be
   pinned from data instead of UI screenshots.
 - **`list_projects` / `list_issue_types`** — lightweight project/type
   discovery (`GET /project`, `GET /project/{key}/statuses`) so a wrong project
@@ -37,6 +40,34 @@ server only). Server tool count: **25 → 30**.
   "retrospective week in one call" scenario works on instances with required
   attributes. A `required`-looking failure appends the exact keys/values to
   add and says to retry ONLY the failed entries.
+
+Issue #57 (tracking-style profile):
+
+- **Tracking-style profile skill** — new shipped artefact
+  `jira-tempo-tracking-profile.skill.md`: a per-user profile of how the user
+  tracks time. Phase 0 reuse-before-collection (`profile-<username>.md` in
+  `REPORT_OUTPUT_DIR`, delta refresh on rerun); Phase 1 read-only collection
+  with an explicit what-we-read-and-why table and no side effects; Phase 2
+  the persisted profile document (comment templates routine vs. substantive,
+  day budget + granularity, recurring/period issues, required Tempo
+  attribute keys/values, classification option ids from
+  `list_field_options`, exclusions and plan-ceiling exemptions); Phase 3
+  mandatory first-run questions (off-limits issues, per-issue wishes,
+  narrative style from the user's own history) with the **per-day table
+  confirmation as a hard gate before any write**; Phase 4 the encoded norms
+  (8h/day, 40h/week, per-issue plan ceiling except listed quarterly
+  issues); and the **decomposition → classification → tracking →
+  reconciliation** loop: an overran «Complexity» bucket surfaces as a
+  decompose-further/re-bucket signal, not a silent overage in `Time Spent`.
+- **Scenario 8** in `JTM_AGENT.md` (the profile contract the agent honors),
+  a `track-profile` mode in the JTM agent file, and Scenario 7's buckets are
+  now explicitly instance data: option values/ids come from
+  `list_field_options`, the documented table is an illustration.
+- **Profile skill packaging** — the skill ships as package data and
+  installs into every supported harness as a second skill dir
+  (`jira-tempo-tracking-profile/` with `SKILL.md` + a copy of
+  `JTM_AGENT.md`): `specialist.py` plans, `install.py`, the Makefile
+  sync target and the integration-sync/scrub test surfaces all carry it.
 
 ### Changed
 
@@ -169,7 +200,7 @@ server only). Server tool count: **25 → 30**.
   returns a `RenderedTemplate` NamedTuple whose `fields` values are raw
   passthrough (never jinja2-rendered).
 - **Built-in `stand-preparation` template** — every child carries an
-  `estimate_hours` equal to the hour count of its «Сложность» bucket
+  `estimate_hours` equal to the hour count of its «Complexity» bucket
   (S/M/L options, 2–32h here). The live discovery confirmed the real
   `customfield_*` ids on 2026-12-14 and the fields are ACTIVE — and per
   the owner's public-repo anonymization rule real customfield ids and
