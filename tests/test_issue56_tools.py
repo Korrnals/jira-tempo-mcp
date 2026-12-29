@@ -40,6 +40,12 @@ from jira_tempo_mcp.server import (
     _handle_list_work_attributes,
     _handle_update_worklog,
 )
+from jira_tempo_mcp.utils import (
+    validate_field_id,
+    validate_project_key,
+    validate_tempo_worklog_id,
+    validate_worklog_attributes,
+)
 from jira_tempo_mcp.worklog_batch import ValidatedEntry, validate_batch_entries
 
 TZ = "Europe/Moscow"
@@ -342,6 +348,35 @@ class TestUpdateWorklogHandler:
         )
         mock.get_worklog.assert_not_awaited()
 
+    async def test_empty_comment_echoes_cleared(self) -> None:
+        """QA-13: comment='' is an EXPLICIT clear, not "absent": it passes the
+        change-set guard, reaches the client as '', and the echo reads
+        'comment → (cleared)' (the (set) branch must not fire)."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.update_worklog.return_value = {}
+        result = await _handle_update_worklog(
+            {"worklog_id": "7", "comment": ""}, _make_config(), cast(JiraTempoClient, mock)
+        )
+        assert result == "Updated worklog 7: comment → (cleared)"
+        assert "(set)" not in result
+        mock.update_worklog.assert_awaited_once_with(
+            "7", time_spent_seconds=None, comment="", date_started=None, attributes=None
+        )
+
+    async def test_whitespace_attribute_key_rejected_no_call(self) -> None:
+        """QA-13: a whitespace-only attribute key is rejected by the SHARED
+        validator (R-3) before any network call — update_worklog must not
+        smuggle '  ' through where create_worklog already rejects it."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="keys must be non-empty strings"):
+            await _handle_update_worklog(
+                {"worklog_id": "7", "attributes": {"  ": "x"}},
+                _make_config(),
+                cast(JiraTempoClient, mock),
+            )
+        mock.update_worklog.assert_not_awaited()
+        mock.get_worklog.assert_not_awaited()
+
 
 # --- #3 list_work_attributes ---------------------------------------------------
 
@@ -536,6 +571,26 @@ class TestListFieldOptionsHandler:
             await _handle_list_field_options(args, _make_config(), cast(JiraTempoClient, mock))
         mock.get_field_options.assert_not_awaited()
 
+    async def test_250_options_truncated_at_200(self) -> None:
+        """QA-06: the response surface is capped at 200 rows — header states
+        the TRUE total, exactly the first 200 options render, and the cap
+        line names the number of hidden rows."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_field_options.return_value = [{"value": f"v{i:03d}"} for i in range(250)]
+        result = await _handle_list_field_options(
+            {"field_id": "customfield_1", "project_key": "PROJ", "issue_type": "Task"},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        lines = result.splitlines()
+        assert lines[0] == "Options for customfield_1 (PROJ/Task) — 250 value(s):"
+        assert lines[-1] == "... and 50 more (truncated at 200)."
+        assert len(lines) == 1 + 200 + 1
+        assert "- v000" in lines
+        assert "- v199" in lines
+        assert "- v200" not in lines
+        assert "- v249" not in lines
+
 
 class TestListJiraFieldsTypeSuffix:
     async def test_type_marker_rendered(self) -> None:
@@ -547,9 +602,17 @@ class TestListJiraFieldsTypeSuffix:
         result = await _handle_list_jira_fields(
             {"custom_only": True}, _make_config(), cast(JiraTempoClient, mock)
         )
-        assert "customfield_10001 — Difficulty [type=option]" in result
-        assert "customfield_10002 — Plain" in result
-        assert "[type=" not in result.split("customfield_10002")[1]
+        # QA-12: exact full-block pin (sorted by lower(name); a field with an
+        # empty type renders NO '[type=...]' suffix at all). The previous
+        # `result.split("customfield_10002")[1]` negative assert was fragile:
+        # it IndexErrored when the id vanished and only checked the text
+        # AFTER the second id — anything prepended slipped through. Full
+        # equality pins order, markers and the negative case in one assert.
+        assert result == (
+            "Jira fields (2):\n"
+            "- customfield_10001 — Difficulty [type=option]\n"
+            "- customfield_10002 — Plain"
+        )
 
 
 # --- #6 JQL rows + get_issue ----------------------------------------------------
@@ -742,6 +805,59 @@ class TestSearchIssuesTriple:
         assert issues[0]["timeSpentSeconds"] is None
         assert issues[0]["timeOriginalEstimateSeconds"] is None
 
+    async def test_caller_customfield_passthrough_exact_wire_fields(self) -> None:
+        """QA-03: the caller's ``fields`` string reaches the WIRE unchanged in
+        order, the triple is appended only for names not already present, and
+        the final param carries zero duplicate names (R-7)."""
+        seen: dict[str, str] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.update(dict(request.url.params))
+            return httpx.Response(200, json={"issues": [], "total": 0, "startAt": 0})
+
+        client = _client_with_transport(handler)
+        try:
+            await client.search_issues("project = PROJ", fields="summary,customfield_10100")
+        finally:
+            await client.aclose()
+        names = seen["fields"].split(",")
+        # Exact contract: caller names first (order preserved), then the
+        # always-requested triple in its fixed order.
+        assert names == [
+            "summary",
+            "customfield_10100",
+            "timespent",
+            "timeoriginalestimate",
+            "progress",
+        ]
+        assert "customfield_10100" in names
+        assert len(names) == len(set(names))  # no duplicate field names on the wire
+
+    async def test_caller_triple_member_whitespace_dedups(self) -> None:
+        """QA-03 boundary: a triple member the caller already requested —
+        even padded with whitespace — is stripped and NOT re-appended."""
+        seen: dict[str, str] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.update(dict(request.url.params))
+            return httpx.Response(200, json={"issues": [], "total": 0, "startAt": 0})
+
+        client = _client_with_transport(handler)
+        try:
+            await client.search_issues("project = PROJ", fields="summary, progress ,customfield_10100")
+        finally:
+            await client.aclose()
+        names = seen["fields"].split(",")
+        assert names.count("progress") == 1
+        assert " progress " not in names  # whitespace-padded name normalised
+        assert names == [
+            "summary",
+            "progress",
+            "customfield_10100",
+            "timespent",
+            "timeoriginalestimate",
+        ]
+
 
 # --- #8 project / issue-type discovery ------------------------------------------
 
@@ -821,6 +937,25 @@ class TestProjectDiscovery:
         mock = AsyncMock(spec=JiraTempoClient)
         with pytest.raises(ValueError, match="project_key"):
             await _handle_list_issue_types({"project_key": ""}, _make_config(), mock)
+
+    async def test_list_projects_250_truncated_at_200(self) -> None:
+        """QA-06: same cap discipline as list_field_options — header shows the
+        true total (250), exactly 200 project lines render (sorted), and the
+        cap line closes the block."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.list_projects.return_value = [
+            {"key": f"PRJ{i:03d}", "id": str(i), "name": f"N{i}", "projectTypeKey": "software"}
+            for i in range(250)
+        ]
+        result = await _handle_list_projects({}, _make_config(), cast(JiraTempoClient, mock))
+        lines = result.splitlines()
+        assert lines[0] == "Jira projects (250):"
+        assert lines[-1] == "... and 50 more (truncated at 200)."
+        assert len(lines) == 1 + 200 + 1
+        assert "- PRJ000: N0 (software)" in lines
+        assert "- PRJ199: N199 (software)" in lines
+        assert "- PRJ200:" not in result
+        assert "- PRJ249:" not in result
 
 
 # --- schema text pins (#2) -------------------------------------------------------
@@ -1126,3 +1261,144 @@ class TestReaderHonestyText:
         ctf = str(schema["properties"]["include_custom_fields"]["description"])
         assert "9-field" not in ctf
         assert "fixed-field-set" in ctf
+
+
+# --- QA-08 direct validator boundary units ---------------------------------------
+
+
+class TestValidatorBoundaryUnits:
+    """QA-08: boundary tables for the shared ``utils`` validators, at the
+    function level (the handler suites above exercise them only through the
+    tool surfaces). Every case pins the CONTRACT AS IMPLEMENTED in
+    ``src/jira_tempo_mcp/utils.py`` — e.g. ``validate_tempo_worklog_id``
+    accepts a digits-only *string* only and REJECTS int input, and
+    ``validate_field_id`` preserves case while ``validate_project_key``
+    upper-cases — no aspirational behaviour is asserted here.
+    """
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("PROJ", "PROJ"),
+            ("proj", "PROJ"),  # case-insensitive input, upper() output
+            ("  proj  ", "PROJ"),  # surrounding whitespace stripped
+            ("PR_J", "PR_J"),  # R-8: underscore is legal in a DC project key
+            ("AB12", "AB12"),
+            ("A" * 32, "A" * 32),  # 32 chars is inside the 2-32 window
+        ],
+    )
+    def test_project_key_valid(self, raw: str, expected: str) -> None:
+        assert validate_project_key(raw) == expected
+
+    @pytest.mark.parametrize(
+        ("raw", "needle"),
+        [
+            ("", "non-empty string"),
+            ("   ", "non-empty string"),
+            (None, "non-empty string"),  # Any-typed input, not a str
+            (5, "non-empty string"),
+            ("9BAD", "Invalid project key"),  # must start with a letter
+            ("P", "Invalid project key"),  # 1 char is below the 2-32 window
+            ("PRO-J", "Invalid project key"),  # dash is outside the grammar
+            ("A" * 33, "Invalid project key"),  # over the 32-char cap
+        ],
+    )
+    def test_project_key_invalid(self, raw: Any, needle: str) -> None:
+        with pytest.raises(ValueError, match=needle):
+            validate_project_key(raw)
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("customfield_10001", "customfield_10001"),
+            ("summary", "summary"),
+            (" summary ", "summary"),  # stripped
+            ("Progress", "Progress"),  # case PRESERVED (no upper() here)
+            ("com.vendor.plugin_field", "com.vendor.plugin_field"),  # dots legal
+        ],
+    )
+    def test_field_id_valid(self, raw: str, expected: str) -> None:
+        assert validate_field_id(raw) == expected
+
+    @pytest.mark.parametrize(
+        ("raw", "needle"),
+        [
+            ("", "non-empty string"),
+            ("\t", "non-empty string"),  # whitespace-only
+            (7, "non-empty string"),
+            ("custom field!", "Invalid field id"),
+            ("_lead", "Invalid field id"),  # must start with a letter
+            ("9bad", "Invalid field id"),
+        ],
+    )
+    def test_field_id_invalid(self, raw: Any, needle: str) -> None:
+        with pytest.raises(ValueError, match=needle):
+            validate_field_id(raw)
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("42", "42"),
+            (" 42 ", "42"),  # whitespace tolerated, returned stripped
+            ("0", "0"),
+        ],
+    )
+    def test_worklog_id_valid(self, raw: Any, expected: str) -> None:
+        assert validate_tempo_worklog_id(raw) == expected
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            55,  # ACTUAL contract: digits-only STRING only — int is rejected
+            42.0,
+            True,
+            None,
+            "",
+            "  ",
+            "4 2",
+            "1e3",
+            "-7",
+            "7x",
+            "../rest/api/2/user",  # SEC-1 path-injection shapes
+            "5?x=1",
+            "5#frag",
+            "١٢",  # Arabic-Indic digits — str.isdigit() accepts, ASCII check must reject
+            "5²",  # superscript digit — same trap
+        ],
+    )
+    def test_worklog_id_rejected(self, raw: Any) -> None:
+        with pytest.raises(ValueError, match="numeric Tempo worklog id"):
+            validate_tempo_worklog_id(raw)
+
+    def test_attributes_none_passes_through(self) -> None:
+        assert validate_worklog_attributes(None) is None
+
+    def test_attributes_returns_the_same_mapping(self) -> None:
+        """No-copy contract: the validated mapping is returned unchanged
+        (same objects), mirroring validate_extra_fields."""
+        attrs = {"_Specialization_": "Devops"}
+        assert validate_worklog_attributes(attrs) is attrs
+
+    def test_attributes_allow_empty_flag(self) -> None:
+        """allow_empty=True is the only way an empty dict passes."""
+        assert validate_worklog_attributes({}, allow_empty=True) == {}
+
+    @pytest.mark.parametrize(
+        ("attrs", "needle"),
+        [
+            ({}, "must be a non-empty object"),  # default allow_empty=False
+            ("_Specialization_", "must be a non-empty object"),
+            (5, "must be a non-empty object"),
+            ({"": "x"}, "keys must be non-empty strings"),
+            ({"  ": "x"}, "keys must be non-empty strings"),
+            ({5: "x"}, "keys must be non-empty strings"),  # non-str key
+            ({"_A_": 1}, "values must be strings"),
+            ({"_A_": True}, "values must be strings"),  # bool is not a value
+            ({"_A_": None}, "values must be strings"),
+            ({"_A_": "a\nb"}, "control characters"),  # value, SEC-4
+            ({"_A_\t": "v"}, "control characters"),  # key side too
+        ],
+    )
+    def test_attributes_rejected(self, attrs: Any, needle: str) -> None:
+        with pytest.raises(ValueError, match=needle):
+            validate_worklog_attributes(attrs)
