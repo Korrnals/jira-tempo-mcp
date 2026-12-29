@@ -894,7 +894,10 @@ async def test_list_jira_fields_search_finds_target_beyond_400_cap() -> None:
 async def test_list_jira_fields_array_item_types_distinguished() -> None:
     """F-6: the client normalizes array schemas to array<items> labels so an
     option-array multi-select is distinguishable from labels/components and a
-    bare array with no items info stays 'array'. Scalar types pass through."""
+    bare array with no items info stays 'array'. Scalar types pass through.
+    P3-1: unrecognized items shapes (list, number, blank) degrade to a bare
+    'array' — never a str()-ed repr. P3-2: a null schema type reads as ''
+    (no marker rendered), pinning the current behaviour."""
     fields = [
         {
             "id": "customfield_10100",
@@ -932,6 +935,30 @@ async def test_list_jira_fields_array_item_types_distinguished() -> None:
             "custom": True,
             "schema": {"type": "array", "items": {"type": "user"}},
         },
+        {
+            "id": "customfield_10104",
+            "name": "List items",
+            "custom": True,
+            "schema": {"type": "array", "items": ["option"]},
+        },
+        {
+            "id": "customfield_10105",
+            "name": "Numeric items",
+            "custom": True,
+            "schema": {"type": "array", "items": 7},
+        },
+        {
+            "id": "customfield_10106",
+            "name": "Blank items",
+            "custom": True,
+            "schema": {"type": "array", "items": ""},
+        },
+        {
+            "id": "customfield_10107",
+            "name": "Null type",
+            "custom": True,
+            "schema": {"type": None},
+        },
     ]
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -949,6 +976,10 @@ async def test_list_jira_fields_array_item_types_distinguished() -> None:
         "customfield_10101": "array",
         "customfield_10102": "option",
         "customfield_10103": "array<user>",
+        "customfield_10104": "array",
+        "customfield_10105": "array",
+        "customfield_10106": "array",
+        "customfield_10107": "",
     }
 
 

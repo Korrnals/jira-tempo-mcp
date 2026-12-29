@@ -65,7 +65,9 @@ def _field_schema_label(schema_obj: Any) -> str:
     - a missing/blank schema stays ``""`` (no marker is rendered).
 
     Jira ships ``items`` as a plain string (``{"type": "array", "items":
-    "string"}``); a dict shape (``{"type": ...}``) is tolerated too.
+    "string"}``); a dict shape (``{"type": ...}``) is tolerated too. An
+    unrecognized items shape (list, number, blank/empty type) degrades to a
+    bare ``array`` — never a str()-ed object repr (P3-1).
     """
     if not isinstance(schema_obj, dict):
         return ""
@@ -75,7 +77,8 @@ def _field_schema_label(schema_obj: Any) -> str:
     items = schema_obj.get("items")
     if isinstance(items, dict):
         items = items.get("type")
-    items_type = str(items or "").strip()
+    # Accepted forms only: a non-blank string, nothing else (P3-1).
+    items_type = items.strip() if isinstance(items, str) else ""
     return f"array<{items_type}>" if items_type else "array"
 
 
