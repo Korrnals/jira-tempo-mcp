@@ -159,8 +159,8 @@ Issue ID: 10003
 - Maps to `POST /rest/api/2/issue/{key}/comment`; the comment text is
   stored as-is (plain text), non-empty required.
 - Read the issue first if the comment should reference real details —
-  `get_issue` returns the 9-field summary, `include_custom_fields=true`
-  adds estimate and custom fields.
+  `get_issue` returns the fixed compact field set, and
+  `include_custom_fields=true` adds custom fields.
 
 ✅ **Result:**
 

@@ -2,6 +2,8 @@
 
 - Status: Accepted
 
+- Amended: 2026-12-29 (принято владельцем)
+
 - Date: 2026-10-30
 
 - Deciders: `@GCW: Tech Lead` (председатель), `@GCW: Product Architect`, `@GCW: Senior System Engineer`, `@GCW: Senior Security Engineer`
@@ -62,3 +64,23 @@
 - Контракт волны: сессия АрхКома от 2026-10-30 (контракт вне репо — vesma-архив)
 - Спецификация: `copilot-integration/spec-jtm-feedback-2026-10-30.md`
 - Фидбек специалиста JTM: `copilot-integration/agent-feedback-JTM-2026-10-30.md`
+
+## Amendment (2026-12-29)
+
+Решением владельца от 2026-12-29 (issue #56, пункт 4; PR #58) запрет
+`delete_worklog`, зафиксированный в §Context («решения владельца в силе…
+запрет `delete_worklog`»), снят в агентном контуре и заменён гейтом
+подтверждения: `update_worklog` и `delete_worklog` допускаются только
+после того, как владелец увидит и подтвердит точную таблицу «до/после»
+(id worklog'а, задача, дата, длительность) в текущем разговоре.
+Коррекция без подтверждения — по-прежнему нарушение; ослабления
+красной линии нет. Формулировка §Context остаётся как историческая
+запись — силу имеет эта правка. Контур зафиксирован в
+`copilot-integration/JTM_AGENT.md` §Hard rules, `docs/features.md`
+и `docs/api.md`.
+
+EN bridge (CHANGELOG и `copilot-integration/` ведутся по-английски):
+the owner's 2026-12-29 decision supersedes this ADR's `delete_worklog`
+ban with a confirmation gate — `update_worklog`/`delete_worklog` are
+allowed only after the owner confirms the exact before/after table
+(worklog id, issue, date, duration); see PR #58, issue #56 item 4.

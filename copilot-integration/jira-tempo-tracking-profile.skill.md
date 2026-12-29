@@ -38,11 +38,19 @@ contracts here.**
 
 1. Compute the profile path: `profile-<username>.md` inside
    `REPORT_OUTPUT_DIR` (the report-catalog root; the profile lives with
-   the reports, **never** inside the server repository).
-2. If it exists and its `collected_at:` stamp is recent enough (same
-   quarter, or the user says nothing changed), load it and refresh ONLY
-   the delta: the recurring/period issue list, current-quarter issue
-   keys, and classification option ids. Skip full collection.
+   the reports, **never** inside the server repository). The profile is
+   read and written by the AGENT's own file tools — a
+   shared-filesystem precondition; resolve the directory value from the
+   `Paths` section of `health_check` (`report_output_dir`). On installs
+   where the agent has no direct access to that directory (e.g. the
+   server runs in Docker), profile reuse degrades: a fresh full
+   collection is the documented fallback.
+2. If it exists, its `collected_at:` stamp is recent enough (same
+   quarter, or the user says nothing changed), **and** its
+   `profile_version:` matches the version this skill writes (`1`), load
+   it and refresh ONLY the delta: the recurring/period issue list,
+   current-quarter issue keys, and classification option ids. Skip full
+   collection. A version mismatch counts as stale → full refresh.
 3. If it is missing or stale → run Phase 1, then Phase 2.
 
 ## Phase 1 — collection (read-only, minimal)
@@ -57,7 +65,7 @@ worklogs.
 | Day shape | `week_status` (2–4 weeks) | hours per day (is 8h/day the real norm?), entry granularity (`30m` / `1h` / `2h` / `4h`), weekend/holiday entries, how many issues a day splits across |
 | Recurring vs. feature work | `list_favorite_issues`, `list_user_tasks` | routine/period issues (tracked with a one-line comment equal to the issue summary) vs. substantive issues (2–4 lines with context prefixes) |
 | Required metadata | `get_worklog` on 1–2 sample entries + `list_work_attributes` | Tempo work attribute **accepted keys** (the internal `_Name_` form), their allowed values, and the location value — so new entries match existing ones |
-| Report shape | `preview_report_template(live=true, …)` (or `generate_weekly_report`) | how the user's own weekly report groups data, to keep comments report-readable |
+| Report shape | `preview_report_template(live=true, …)` — write-free; the report generators are NOT used during collection | how the user's own weekly report groups data, to keep comments report-readable |
 
 Every read is justified by a row of this table; anything else is out of
 scope for collection.
@@ -69,6 +77,7 @@ Persist `profile-<username>.md` in `REPORT_OUTPUT_DIR` with at least:
 ```markdown
 # Tracking-style profile — <username>
 collected_at: <YYYY-MM-DD>
+profile_version: 1
 
 ## Norms
 - daily budget: <8h> | weekly: <40h> | entry granularity: <30m/1h/2h/4h>
@@ -96,6 +105,21 @@ collected_at: <YYYY-MM-DD>
 - never track: <issue list>
 - per-issue wishes: <fixed daily amount / minimum entries / wording>
 ```
+
+Required sections — a profile missing any of them is treated as
+incomplete and the missing parts are re-collected:
+
+- `## Norms`
+- `## Comment style`
+- `## Recurring / period issues`
+- `## Tempo work attributes (instance-required)`
+- `## Classification fields (for the tracking loop)`
+- `## Exclusions & wishes (owner answers, Phase 3)`
+
+Freshness (Phase 0) keys off both stamps: `collected_at:` staleness as
+before, and `profile_version:` — a profile written by an older/newer
+version of this skill is stale → full Phase 1 collection, then rewrite
+the document with the current `profile_version:`.
 
 Real custom-field ids and option ids come from `list_field_options` /
 `list_jira_fields` on the connected instance — record them **in the
@@ -147,7 +171,9 @@ island. Reference, don't restate:
 2. **Classification** — bucket option values/ids are pinned **from
    data** via `list_field_options` and recorded in the profile (the
    Scenario 7 hour table is an illustration; instances differ — the
-   profile wins).
+   profile wins over it). The profile is a cached read of live data: on
+   conflict the live option list (`list_field_options`) wins, and the
+   profile is refreshed at that point.
 3. **Tracking** — worklogs follow the profile style; the `spent=Xh/
    est=Yh` pair now visible on `list_issues_by_jql` rows and `get_issue`
    makes the comparison mechanical.

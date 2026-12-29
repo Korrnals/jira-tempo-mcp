@@ -124,15 +124,20 @@ Total: 6h 30m
 }
 ```
 
-**Возвращает:** строки ключ/значение со всеми полями worklog'а:
+**Возвращает:** строку-заголовок `Worklog <ID>:` и отступные строки меток —
+время, задача, комментарий и дата начала всегда; `Status`, `Project`,
+`Created`, `Updated`, `Worker` и `Location` появляются, если есть в ответе.
+Атрибуты работ Tempo печатаются как `Name (_Internal_Name_): value` — ключ
+записи в подчёркиваниях стоит рядом с отображаемым именем (issue #56):
 
 ```text
 Worklog 12345:
-  tempoWorklogId: 12345
-  issueKey: PROJECT-100
-  timeSpentSeconds: 5400
-  startDate: 2026-06-16
-  comment: Implemented login flow
+  Time spent: 1h 30m (5400s)
+  Issue: PROJECT-100 — Implement login flow
+  Comment: Implemented login flow
+  Started: 2026-06-16
+  Attributes:
+    Attribute A (_Attribute A_): Devops
 ```
 
 ---
@@ -182,8 +187,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Attribute A: Devops
-    Attribute B: Удаленно
+    Attribute A (_Attribute A_): Devops
+    Attribute B (_Attribute B_): Удаленно
 ```
 
 ---
@@ -351,7 +356,12 @@ Updated worklog 12345: time → 1h
 ---
 Worklog details:
 Worklog 12345:
-  ...
+  Time spent: 1h (3600s)
+  Issue: PROJECT-100 — Implement login flow
+  Comment: Implemented login flow
+  Started: 2026-06-16
+  Attributes:
+    Attribute A (_Attribute A_): Devops
 ```
 
 ---
@@ -396,7 +406,7 @@ Pass the listed keys verbatim in create_worklog / create_worklogs / update_workl
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
 | `issue_key` | string | да | Ключ задачи Jira (напр. `PROJECT-100`) |
-| `include_custom_fields` | boolean | нет | Вернуть также кастомные поля (`customfield_*`). По умолчанию `false` (компактные 9 полей). |
+| `include_custom_fields` | boolean | нет | Вернуть также кастомные поля (`customfield_*`). По умолчанию `false` (компактный фиксированный набор полей). |
 
 **Пример вызова:**
 
@@ -1240,10 +1250,11 @@ Tasks for jdoe (2):
 
 Поиск задач Jira через JQL-запрос (только чтение). Возвращает
 отформатированный список задач с ключом, summary, статусом, приоритетом,
-сроком и исполнителем. С issue #56 каждая строка дополнительно несёт даты
-`created=` / `updated=` и пару `spent=Xh/est=Yh` (выбираются безусловно) —
-новую работу можно отличить от регулярной без `get_issue`. Максимум 100
-результатов.
+сроком и исполнителем. С issue #56 даты `created=` / `updated=` и пара
+`spent=Xh/est=Yh` выбираются для каждой строки, но каждый из этих сегментов
+печатается **только если задача реально несёт эти данные** — у свежей задачи
+без оценки сегментов нет; так новую работу можно отличить от регулярной без
+`get_issue`. Максимум 100 результатов.
 
 **Параметры:**
 
@@ -1271,8 +1282,11 @@ Tasks for jdoe (2):
 ```text
 Issues matching JQL (2):
 - [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe | created=2026-06-01 | updated=2026-06-18 | spent=6h/est=16h
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe | created=2026-06-10 | updated=2026-06-17 | spent=—/est=—
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
 ```
+
+(Вторая строка — свежая задача без штампов created/updated и без учёта
+времени: дополнительные сегменты не печатаются.)
 
 С `include_description: true` после каждой строки идёт отступ с описанием:
 

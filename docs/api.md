@@ -123,15 +123,20 @@ Get a single Tempo worklog by its Tempo internal ID.
 }
 ```
 
-**Returns:** key/value lines with all worklog fields:
+**Returns:** a `Worklog <ID>:` header with indented label lines — time
+spent, issue, comment and start date always; `Status`, `Project`, `Created`,
+`Updated`, `Worker` and `Location` appear when the payload carries them.
+Tempo work attributes print as `Name (_Internal_Name_): value` — the
+underscore-wrapped write key sits right next to the display name (issue #56):
 
 ```text
 Worklog 12345:
-  tempoWorklogId: 12345
-  issueKey: PROJECT-100
-  timeSpentSeconds: 5400
-  startDate: 2026-06-16
-  comment: Implemented login flow
+  Time spent: 1h 30m (5400s)
+  Issue: PROJECT-100 — Implement login flow
+  Comment: Implemented login flow
+  Started: 2026-06-16
+  Attributes:
+    Attribute A (_Attribute A_): Devops
 ```
 
 ---
@@ -181,8 +186,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Attribute A: Devops
-    Attribute B: Удаленно
+    Attribute A (_Attribute A_): Devops
+    Attribute B (_Attribute B_): Удаленно
 ```
 
 ---
@@ -348,7 +353,12 @@ Updated worklog 12345: time → 1h
 ---
 Worklog details:
 Worklog 12345:
-  ...
+  Time spent: 1h (3600s)
+  Issue: PROJECT-100 — Implement login flow
+  Comment: Implemented login flow
+  Started: 2026-06-16
+  Attributes:
+    Attribute A (_Attribute A_): Devops
 ```
 
 ---
@@ -393,7 +403,7 @@ fields filter (Jira returns every field) and the response gains a
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `issue_key` | string | yes | Jira issue key (e.g. `PROJECT-100`) |
-| `include_custom_fields` | boolean | no | Also return custom fields (`customfield_*`). Defaults to `false` (compact 9-field output). |
+| `include_custom_fields` | boolean | no | Also return custom fields (`customfield_*`). Defaults to `false` (compact fixed-field output). |
 
 **Example call:**
 
@@ -1234,10 +1244,11 @@ Tasks for jdoe (2):
 
 Search Jira issues by a JQL query (read-only). Returns a formatted list of
 issues with key, summary, status, priority, due date, and assignee. Since
-issue #56 every row also carries `created=` / `updated=` dates and a
-`spent=Xh/est=Yh` time-tracking pair (fetched unconditionally), so new work
-is distinguishable from recurring work without `get_issue`. Max 100
-results.
+issue #56 the `created=` / `updated=` dates and the `spent=Xh/est=Yh`
+time-tracking pair are fetched for every row, but each of those segments
+renders **only when the issue carries that data** — a fresh unestimated
+issue shows neither — so new work is distinguishable from recurring work
+without `get_issue`. Max 100 results.
 
 **Parameters:**
 
@@ -1265,8 +1276,11 @@ results.
 ```text
 Issues matching JQL (2):
 - [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe | created=2026-06-01 | updated=2026-06-18 | spent=6h/est=16h
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe | created=2026-06-10 | updated=2026-06-17 | spent=—/est=—
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
 ```
+
+(The second row is a fresh issue without created/updated stamps or time
+tracking — no extra segments are rendered.)
 
 With `include_description: true` each line is followed by an indented
 description:

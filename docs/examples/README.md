@@ -40,7 +40,7 @@ template involvement has no 📄 line).
 | [🧩 Task decomposition](task-decomposition.md) | 6 | Discover templates, decompose a new task, attach to an existing parent, per-child estimates, failure semantics, where templates live |
 | [🎨 Custom report templates](custom-report-templates.md) | 6 | Template directories, quickstart from shipped `.j2` files, preview, listing, authoring a minimal template, env vars and the Python opt-in |
 | [🗂️ Custom task templates](custom-task-templates.md) | 6 | YAML shape, builtin registry, overriding builtins, a template from scratch, validation, the no-real-data guard rules |
-| [🍳 Recipes](recipes.md) | 5 | End-to-end scenarios: morning ritual, week close, standup prep, planning a feature, auditing a day |
+| [🍳 Recipes](recipes.md) | 6 | End-to-end scenarios: morning ritual, week close, standup prep, planning a feature, auditing a day, redistributing hours within a day (no UI) |
 
 ---
 
