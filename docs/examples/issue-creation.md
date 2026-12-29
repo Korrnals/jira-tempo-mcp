@@ -91,14 +91,14 @@ Issue ID: 10002
 💬 **Request:**
 
 > "Create a 16-hour task 'Migrate Valkey chart' in DEVOPS, bucket M, and
-> tag it with our difficulty field."
+> tag it with our complexity field."
 
 🔧 **Tool call:**
 
 Discover the real field id first, then create:
 
 ```json
-{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Difficulty" } }
+{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Complexity" } }
 ```
 
 ```json
@@ -109,7 +109,7 @@ Discover the real field id first, then create:
     "summary": "Migrate Valkey chart",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```

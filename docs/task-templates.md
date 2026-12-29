@@ -37,7 +37,7 @@ tasks:                           # ordered child subtasks (at least one)
     estimate_hours: 32           # positive hours -> child timetracking.originalEstimate "32h"
     fields:                      # child custom fields — same raw passthrough contract
       customfield_XXXXX:
-        value: "L (32 часа)"
+        value: "L (32 hours)"
   - summary: "Прогнать smoke-тесты на стенде"  # no description -> duplicates the summary
 ```
 
@@ -179,7 +179,7 @@ template:
 
 Children created from a template receive ONLY the custom fields the
 template explicitly assigns to them — in the shipped `stand-preparation`
-template that is just the per-child «Сложность» bucket mapping (deployed by
+template that is just the per-child «Complexity» bucket mapping (deployed by
 the operator's override; the shipped file is anonymized). In the default
 create mode the parent's `fields` block is NOT copied onto children. In
 attach mode (`parent_key` set) the template parent fields are merged onto

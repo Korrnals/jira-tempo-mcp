@@ -179,7 +179,7 @@ TOOLS: list[Tool] = [
                 },
                 "attributes": {
                     "type": "object",
-                    "description": 'Optional Tempo work attributes (e.g. {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}). Required on some installations.',
+                    "description": 'Optional Tempo work attributes (e.g. {"_Attribute A_": "Ops", "_Attribute B_": "Remote"}). Required on some installations.',
                     "additionalProperties": {"type": "string"},
                 },
             },
@@ -240,8 +240,8 @@ TOOLS: list[Tool] = [
                                 "type": "object",
                                 "description": (
                                     "Optional Tempo work attributes for this entry "
-                                    '(e.g. {"_Attribute A_": "Devops", '
-                                    '"_Attribute B_": "Удаленно"}). Keys must be the '
+                                    '(e.g. {"_Attribute A_": "Ops", '
+                                    '"_Attribute B_": "Remote"}). Keys must be the '
                                     "internal attribute names wrapped in underscores "
                                     "— discover keys and legal values with "
                                     "list_work_attributes. Required on installations "
@@ -309,7 +309,7 @@ TOOLS: list[Tool] = [
                     "type": "object",
                     "description": (
                         'New Tempo work attributes, same internal "_Name_" key form '
-                        'as create_worklog (e.g. {"_Attribute A_": "Devops"}).'
+                        'as create_worklog (e.g. {"_Attribute A_": "Ops"}).'
                     ),
                     "additionalProperties": {"type": "string"},
                 },
@@ -633,7 +633,7 @@ TOOLS: list[Tool] = [
             "(read-only discovery, issue #56) via create-meta. Returns "
             "'<value> (id=<n>)' lines — exactly the option values "
             "create_issue(extra_fields=...) and the task decomposition flow "
-            "need, so classification fields ('Сложность', classifier-like "
+            "need, so classification fields ('Complexity', classifier-like "
             "custom selects) can be pinned from data instead of screenshots. "
             "Discover field_id first with list_jira_fields (select/radio/multi-"
             "select fields read type=option or type=array in that listing); "
@@ -1598,7 +1598,7 @@ async def _handle_create_worklog(
                     "Worklog creation failed — Tempo requires the following work attributes:\n"
                     + "\n".join(_render_required_attr_hint(required_attrs))
                     + "\nProvide them via the 'attributes' parameter, e.g. "
-                    'attributes: {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}.'
+                    'attributes: {"_Attribute A_": "Ops", "_Attribute B_": "Remote"}.'
                 )
 
             # Fallback: parse the 400 error body if attribute defs unavailable.
@@ -1610,7 +1610,7 @@ async def _handle_create_worklog(
                         "Worklog creation failed — Tempo requires the following work attributes:\n"
                         + "\n".join(req_lines)
                         + "\nProvide them via the 'attributes' parameter, e.g. "
-                        'attributes: {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}.'
+                        'attributes: {"_Attribute A_": "Ops", "_Attribute B_": "Remote"}.'
                     )
         raise
     wl_id = result.get("tempoWorklogId") or result.get("id", "?")

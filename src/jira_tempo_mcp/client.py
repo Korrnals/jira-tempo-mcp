@@ -776,7 +776,7 @@ class JiraTempoClient:
         comment: optional worklog comment.
         author_account_id: Tempo worker key; if None, server uses the token owner.
         attributes: optional Tempo work attributes (e.g.
-            ``{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}``).
+            ``{"_Attribute A_": "Ops", "_Attribute B_": "Remote"}``).
             Some Tempo installations require mandatory attributes — without
             them the API returns 400.
 

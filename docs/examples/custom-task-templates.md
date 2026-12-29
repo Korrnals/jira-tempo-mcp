@@ -224,7 +224,7 @@ something is wrong.
 
 💬 **Request:**
 
-> "Our stand template needs the real difficulty-field id and service
+> "Our stand template needs the real complexity-field id and service
 > values — can I just put them into the shipped YAML?"
 
 🔧 **Tool call:**

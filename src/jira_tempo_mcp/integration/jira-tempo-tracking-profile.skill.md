@@ -97,7 +97,7 @@ profile_version: 1
 - location: <value>
 
 ## Classification fields (for the tracking loop)
-- «Сложность» field: customfield_XXXXX; options (from list_field_options):
+- «Complexity» field: customfield_XXXXX; options (from list_field_options):
   S (2 hours)=id…, M (8 hours)=id…, L (14 hours)=id…, XL (80 hours)=id…
 - classifier field: customfield_YYYYY; options: …
 
@@ -166,8 +166,8 @@ The tracking profile is the return edge of Scenario 7, not a separate
 island. Reference, don't restate:
 
 1. **Decomposition** — Scenario 7 splits an issue into subtasks by
-   «Сложность» buckets; the split inherits the project's classification
-   fields except «Сложность» itself.
+   «Complexity» buckets; the split inherits the project's classification
+   fields except «Complexity» itself.
 2. **Classification** — bucket option values/ids are pinned **from
    data** via `list_field_options` and recorded in the profile (the
    Scenario 7 hour table is an illustration; instances differ — the

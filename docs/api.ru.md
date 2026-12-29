@@ -137,7 +137,7 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-16
   Attributes:
-    Attribute A (_Attribute A_): Devops
+    Attribute A (_Attribute A_): Ops
 ```
 
 ---
@@ -156,7 +156,7 @@ Worklog 12345:
 | `comment` | string | нет | Опциональный комментарий к worklog'у |
 | `date_started` | string | нет | Дата в формате `YYYY-MM-DD` (напр. `2026-06-19`). Полные ISO datetime также принимаются и нормализуются до даты. По умолч. сегодня. |
 | `author_account_id` | string | нет | Опциональный Tempo worker key. По умолч. владелец токена. |
-| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. Ключи — внутренние имена в подчёркиваниях, НЕ отображаемые названия; допустимые ключи и значения — в [`list_work_attributes`](#-list_work_attributes) (issue #56). |
+| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Attribute A_": "Ops", "_Attribute B_": "Remote"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. Ключи — внутренние имена в подчёркиваниях, НЕ отображаемые названия; допустимые ключи и значения — в [`list_work_attributes`](#-list_work_attributes) (issue #56). |
 
 > 💡 **Совет:** Единицы длительности: `w` (неделя = 5d), `d` (день = 8h), `h` (час), `m` (минута).
 
@@ -170,7 +170,7 @@ Worklog 12345:
     "time_spent": "1h 30m",
     "comment": "Implemented login flow",
     "date_started": "2026-06-19",
-    "attributes": { "_Attribute A_": "Devops", "_Attribute B_": "Удаленно" }
+    "attributes": { "_Attribute A_": "Ops", "_Attribute B_": "Remote" }
   }
 }
 ```
@@ -187,8 +187,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Attribute A (_Attribute A_): Devops
-    Attribute B (_Attribute B_): Удаленно
+    Attribute A (_Attribute A_): Ops
+    Attribute B (_Attribute B_): Remote
 ```
 
 ---
@@ -250,7 +250,7 @@ Worklog 12345:
         "time_spent": "1h 30m",
         "comment": "Implemented login flow",
         "date_started": "2026-06-19",
-        "attributes": {"_Attribute A_": "Devops", "_Attribute B_": "Remote"}
+        "attributes": {"_Attribute A_": "Ops", "_Attribute B_": "Remote"}
       },
       {
         "issue_key": "PROJECT-101",
@@ -361,7 +361,7 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-16
   Attributes:
-    Attribute A (_Attribute A_): Devops
+    Attribute A (_Attribute A_): Ops
 ```
 
 ---
@@ -382,7 +382,7 @@ issue #56): точные ключи для `attributes` в `create_worklog` /
 
 ```text
 Tempo work attributes (2):
-- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Devops, Support]
+- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Ops, Support]
 - _Attribute B_ — Attribute B [STATIC_LIST, optional] values: [Office, Remote]
 Pass the listed keys verbatim in create_worklog / create_worklogs / update_worklog 'attributes' (they already carry the internal underscore form).
 ```
@@ -435,7 +435,7 @@ Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
 Estimate: 32h
 Custom fields:
-  customfield_XXXXX: L (32 часа)
+  customfield_XXXXX: L (32 hours)
   customfield_YYYYY: Example Service (portal, example.com)
 ```
 
@@ -478,7 +478,7 @@ Custom fields:
     "description": "Сьют случайно падает на CI.",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```
@@ -555,14 +555,14 @@ Jira отвечает 201 с пустым телом, поэтому id ссыл
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
 | `custom_only` | boolean | нет | Только кастомные поля (`customfield_*`). По умолчанию `true`. С `false` выводятся и системные, с пометкой `[system]`. |
-| `search` | string | нет | Необязательный регистронезависимый подстрочный фильтр по id или имени поля (напр. `Сложность` или `customfield_101`). Применяется ДО сортировки и лимита в 400 строк — цель за лимитом всё равно находится. |
+| `search` | string | нет | Необязательный регистронезависимый подстрочный фильтр по id или имени поля (напр. `Complexity` или `customfield_101`). Применяется ДО сортировки и лимита в 400 строк — цель за лимитом всё равно находится. |
 
 **Пример вызова:**
 
 ```json
 {
   "name": "list_jira_fields",
-  "arguments": { "custom_only": true, "search": "Сложность" }
+  "arguments": { "custom_only": true, "search": "Complexity" }
 }
 ```
 
@@ -570,7 +570,7 @@ Jira отвечает 201 с пустым телом, поэтому id ссыл
 
 ```text
 Jira fields (1):
-- customfield_XXXXX — Сложность [type=option]
+- customfield_XXXXX — Complexity [type=option]
 ```
 
 Без `search` вывод покрывает все подходящие поля и ограничен 400 строками

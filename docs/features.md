@@ -71,7 +71,7 @@ builds on.
 
 A **task template** expands into a parent issue and an ordered list of child
 subtasks — a repeatable checklist in one call. The package ships a built-in
-`stand-preparation` template (15 child tasks with «Сложность»-bucket
+`stand-preparation` template (15 child tasks with «Complexity»-bucket
 estimates; the shipped YAML is anonymized — real custom-field values deploy
 via an operator override); your own YAML files override built-ins or add
 new ones via the `JTM_TEMPLATES_DIR` environment variable. Template text

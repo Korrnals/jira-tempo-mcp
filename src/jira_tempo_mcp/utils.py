@@ -290,7 +290,7 @@ _ATTR_CONTROL_RE = re.compile(r"[\x00-\x1f]")
 # Shape sentence shared by the empty/non-dict rejections so every write tool
 # names the expected shape identically (R-3).
 _ATTR_SHAPE_HINT = (
-    '\'attributes\' must be a non-empty object of string values (e.g. {"_Attribute A_": "Devops"}).'
+    '\'attributes\' must be a non-empty object of string values (e.g. {"_Attribute A_": "Ops"}).'
 )
 
 

@@ -29,7 +29,7 @@ Issue #56 (server tool count 25 → 30):
   writing on an unfamiliar instance.
 - **`list_field_options`** — allowed values of a select-type custom field per
   project/issue-type via `GET /issue/create-meta` (both DC payload shapes
-  handled). Lets Scenario 7 classification buckets («Сложность» etc.) be
+  handled). Lets Scenario 7 classification buckets («Complexity» etc.) be
   pinned from data instead of UI screenshots.
 - **`list_projects` / `list_issue_types`** — lightweight project/type
   discovery (`GET /project`, `GET /project/{key}/statuses`) so a wrong project
@@ -57,7 +57,7 @@ Issue #57 (tracking-style profile):
   confirmation as a hard gate before any write**; Phase 4 the encoded norms
   (8h/day, 40h/week, per-issue plan ceiling except listed quarterly
   issues); and the **decomposition → classification → tracking →
-  reconciliation** loop: an overran «Сложность» bucket surfaces as a
+  reconciliation** loop: an overran «Complexity» bucket surfaces as a
   decompose-further/re-bucket signal, not a silent overage in `Time Spent`.
 - **Scenario 8** in `JTM_AGENT.md` (the profile contract the agent honors),
   a `track-profile` mode in the JTM agent file, and Scenario 7's buckets are
@@ -200,7 +200,7 @@ Issue #57 (tracking-style profile):
   returns a `RenderedTemplate` NamedTuple whose `fields` values are raw
   passthrough (never jinja2-rendered).
 - **Built-in `stand-preparation` template** — every child carries an
-  `estimate_hours` equal to the hour count of its «Сложность» bucket
+  `estimate_hours` equal to the hour count of its «Complexity» bucket
   (S/M/L options, 2–32h here). The live discovery confirmed the real
   `customfield_*` ids on 2026-12-14 and the fields are ACTIVE — and per
   the owner's public-repo anonymization rule real customfield ids and

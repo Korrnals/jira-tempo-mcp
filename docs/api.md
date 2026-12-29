@@ -136,7 +136,7 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-16
   Attributes:
-    Attribute A (_Attribute A_): Devops
+    Attribute A (_Attribute A_): Ops
 ```
 
 ---
@@ -155,7 +155,7 @@ the token owner unless `author_account_id` is given.
 | `comment` | string | no | Optional worklog comment |
 | `date_started` | string | no | Date in `YYYY-MM-DD` format (e.g. `2026-06-19`). Full ISO datetimes are also accepted and normalized to a date. Defaults to today. |
 | `author_account_id` | string | no | Optional Tempo worker key. Defaults to token owner. |
-| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. Keys are the internal underscore-wrapped names, NOT display names — discover keys and legal values with [`list_work_attributes`](#-list_work_attributes) (issue #56). |
+| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Attribute A_": "Ops", "_Attribute B_": "Remote"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. Keys are the internal underscore-wrapped names, NOT display names — discover keys and legal values with [`list_work_attributes`](#-list_work_attributes) (issue #56). |
 
 > 💡 **Tip:** Duration units: `w` (week = 5d), `d` (day = 8h), `h` (hour), `m` (minute).
 
@@ -169,7 +169,7 @@ the token owner unless `author_account_id` is given.
     "time_spent": "1h 30m",
     "comment": "Implemented login flow",
     "date_started": "2026-06-19",
-    "attributes": { "_Attribute A_": "Devops", "_Attribute B_": "Удаленно" }
+    "attributes": { "_Attribute A_": "Ops", "_Attribute B_": "Remote" }
   }
 }
 ```
@@ -186,8 +186,8 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-19
   Attributes:
-    Attribute A (_Attribute A_): Devops
-    Attribute B (_Attribute B_): Удаленно
+    Attribute A (_Attribute A_): Ops
+    Attribute B (_Attribute B_): Remote
 ```
 
 ---
@@ -247,7 +247,7 @@ owner.
         "time_spent": "1h 30m",
         "comment": "Implemented login flow",
         "date_started": "2026-06-19",
-        "attributes": {"_Attribute A_": "Devops", "_Attribute B_": "Remote"}
+        "attributes": {"_Attribute A_": "Ops", "_Attribute B_": "Remote"}
       },
       {
         "issue_key": "PROJECT-101",
@@ -358,7 +358,7 @@ Worklog 12345:
   Comment: Implemented login flow
   Started: 2026-06-16
   Attributes:
-    Attribute A (_Attribute A_): Devops
+    Attribute A (_Attribute A_): Ops
 ```
 
 ---
@@ -379,7 +379,7 @@ values are capped at 20 per attribute with a trailing ellipsis:
 
 ```text
 Tempo work attributes (2):
-- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Devops, Support]
+- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Ops, Support]
 - _Attribute B_ — Attribute B [STATIC_LIST, optional] values: [Office, Remote]
 Pass the listed keys verbatim in create_worklog / create_worklogs / update_worklog 'attributes' (they already carry the internal underscore form).
 ```
@@ -432,7 +432,7 @@ Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
 Estimate: 32h
 Custom fields:
-  customfield_XXXXX: L (32 часа)
+  customfield_XXXXX: L (32 hours)
   customfield_YYYYY: Example Service (portal, example.com)
 ```
 
@@ -474,7 +474,7 @@ and raw custom-field values. Maps to `POST /rest/api/2/issue`.
     "description": "The suite fails randomly on CI.",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```
@@ -551,14 +551,14 @@ multi-selects) get their allowed values from
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `custom_only` | boolean | no | Only custom fields (`customfield_*`). Defaults to `true`. With `false`, system fields appear too, marked `[system]`. |
-| `search` | string | no | Optional case-insensitive substring filter on the field id or name (e.g. `Сложность` or `customfield_101`). Applied BEFORE the sort and the 400-line cap, so a target past the cap is still found. |
+| `search` | string | no | Optional case-insensitive substring filter on the field id or name (e.g. `Complexity` or `customfield_101`). Applied BEFORE the sort and the 400-line cap, so a target past the cap is still found. |
 
 **Example call:**
 
 ```json
 {
   "name": "list_jira_fields",
-  "arguments": { "custom_only": true, "search": "Сложность" }
+  "arguments": { "custom_only": true, "search": "Complexity" }
 }
 ```
 
@@ -566,7 +566,7 @@ multi-selects) get their allowed values from
 
 ```text
 Jira fields (1):
-- customfield_XXXXX — Сложность [type=option]
+- customfield_XXXXX — Complexity [type=option]
 ```
 
 Without `search` the output covers every matching field and is capped at

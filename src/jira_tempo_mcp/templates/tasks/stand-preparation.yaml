@@ -20,15 +20,15 @@ fields: {}
 # --- Child custom field (complexity bucket) ------------------------------------
 # Every child may carry its bucket value as a raw custom field. Pattern
 # (replace customfield_XXXXX with the field id found via list_jira_fields):
-#   fields: {"customfield_XXXXX": {"value": "M (16 часов)"}}
+#   fields: {"customfield_XXXXX": {"value": "M (16 hours)"}}
 #
 # --- Bucket cheat-sheet (estimate = bucket hours) -----------------------------
-#   S (2 часа)=2h   S (8 часов)=8h    S (16 часов)=16h
-#   M (8 часов)=8h  M (16 часов)=16h  M (32 часа)=32h
-#   L (16 часов)=16h L (32 часа)=32h  L (48 часов)=48h  L (64 часа)=64h
-#   XL (64 часа)=64h XL (80 часов)=80h XL (96 часов)=96h XL (128 часов)=128h
+#   S (2 hours)=2h   S (8 hours)=8h    S (16 hours)=16h
+#   M (8 hours)=8h  M (16 hours)=16h  M (32 hours)=32h
+#   L (16 hours)=16h L (32 hours)=32h  L (48 hours)=48h  L (64 hours)=64h
+#   XL (64 hours)=64h XL (80 hours)=80h XL (96 hours)=96h XL (128 hours)=128h
 # Rule: estimate_hours MUST equal the hour count of the chosen bucket
-# (e.g. "M (16 часов)" -> estimate_hours: 16). No off-bucket estimates.
+# (e.g. "M (16 hours)" -> estimate_hours: 16). No off-bucket estimates.
 # fields values are raw passthrough — jinja2 never renders them.
 tasks:
   - tag: "[terraform]"

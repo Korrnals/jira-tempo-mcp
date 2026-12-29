@@ -97,7 +97,7 @@ Issue ID: 10002
 Сначала найдите реальный id поля, затем создавайте:
 
 ```json
-{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Сложность" } }
+{ "name": "list_jira_fields", "arguments": { "custom_only": true, "search": "Complexity" } }
 ```
 
 ```json
@@ -108,7 +108,7 @@ Issue ID: 10002
     "summary": "Migrate Valkey chart",
     "issuetype": "Task",
     "estimate_hours": 16,
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```

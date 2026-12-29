@@ -140,7 +140,7 @@ All children created successfully.
 💬 **Request:**
 
 > "Decompose this stand task and make sure every subtask comes with its
-> size estimate and difficulty bucket."
+> size estimate and complexity bucket."
 
 🔧 **Tool call:**
 
@@ -154,7 +154,7 @@ shared classification on top:
     "template": "stand-preparation",
     "project_key": "DEVOPS",
     "summary": "Новый стенд ландшафта",
-    "extra_fields": { "customfield_XXXXX": { "value": "M (16 часов)" } }
+    "extra_fields": { "customfield_XXXXX": { "value": "M (16 hours)" } }
   }
 }
 ```

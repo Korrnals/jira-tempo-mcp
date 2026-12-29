@@ -481,7 +481,7 @@ class TestUX2GetIssueExpanded:
             "key": "DEVOPS-100",
             "fields": {
                 "summary": "Test issue",
-                "customfield_10100": {"value": "L (32 часа)"},
+                "customfield_10100": {"value": "L (32 hours)"},
                 "customfield_10101": {"name": "Example Service (portal, example.com)"},
                 "customfield_10102": "plain scalar",
                 "customfield_10103": {"extra": "shape", "id": 7},
@@ -493,7 +493,7 @@ class TestUX2GetIssueExpanded:
             cast(JiraTempoClient, mock_client),
         )
         assert "Custom fields:" in result
-        assert "  customfield_10100: L (32 часа)" in result  # dict value unwrapped
+        assert "  customfield_10100: L (32 hours)" in result  # dict value unwrapped
         assert "  customfield_10101: Example Service (portal, example.com)" in result  # name unwrap
         assert "  customfield_10102: plain scalar" in result  # scalar passthrough
         # Unknown dict shape renders as COMPACT json (no spaces after separators).
@@ -986,14 +986,14 @@ class TestFormatWorklogDetails:
             "tempoWorklogId": "123",
             "timeSpentSeconds": 60,
             "attributes": {
-                "_Attribute A_": {"value": "Devops"},
-                "_Attribute B_": {"value": "Удаленно"},
+                "_Attribute A_": {"value": "Ops"},
+                "_Attribute B_": {"value": "Remote"},
             },
         }
         result = _format_worklog_details(wl)
         assert "Attributes:" in result
-        assert "Attribute A (_Attribute A_): Devops" in result
-        assert "Attribute B (_Attribute B_): Удаленно" in result
+        assert "Attribute A (_Attribute A_): Ops" in result
+        assert "Attribute B (_Attribute B_): Remote" in result
 
     def test_no_attributes_no_section(self) -> None:
         wl = {"tempoWorklogId": "1", "timeSpentSeconds": 60}
@@ -1147,7 +1147,7 @@ class TestCreateIssueTool:
                 "project_key": "DEVOPS",
                 "summary": "Subtask with estimate",
                 "estimate_hours": 16,
-                "extra_fields": {"customfield_10100": {"value": "M (16 часов)"}},
+                "extra_fields": {"customfield_10100": {"value": "M (16 hours)"}},
             },
             config,
             cast(JiraTempoClient, mock_client),
@@ -1155,7 +1155,7 @@ class TestCreateIssueTool:
         assert "Estimate: 16h" in result
         kwargs = mock_client.create_issue.await_args.kwargs
         assert kwargs["estimate_hours"] == 16
-        assert kwargs["extra_fields"] == {"customfield_10100": {"value": "M (16 часов)"}}
+        assert kwargs["extra_fields"] == {"customfield_10100": {"value": "M (16 hours)"}}
 
     async def test_estimate_defaults_to_none(self) -> None:
         config = _make_config()
@@ -1376,18 +1376,20 @@ class TestListJiraFieldsTool:
         config = _make_config()
         mock_client = AsyncMock(spec=JiraTempoClient)
         mock_client.list_jira_fields.return_value = [
-            {"id": "customfield_10101", "name": "Классификатор", "custom": True},
-            {"id": "customfield_10100", "name": "Сложность", "custom": True},
-            {"id": "customfield_10102", "name": "Арт-объект", "custom": True},
+            {"id": "customfield_10101", "name": "Classifier", "custom": True},
+            {"id": "customfield_10100", "name": "Complexity", "custom": True},
+            {"id": "customfield_10102", "name": "audit trail", "custom": True},
         ]
         result = await _handle_list_jira_fields({}, config, cast(JiraTempoClient, mock_client))
         assert "Jira fields (3):" in result
         lines = [line for line in result.splitlines() if line.startswith("- ")]
-        # Sorted by name (case-insensitive), '<id> — <name>' format.
+        # Sorted by name (case-insensitive), '<id> — <name>' format. The
+        # lowercase 'audit trail' first sorts ABOVE the capitals only under
+        # case-insensitive ordering — a case-sensitive sort would put it last.
         assert lines == [
-            "- customfield_10102 — Арт-объект",
-            "- customfield_10101 — Классификатор",
-            "- customfield_10100 — Сложность",
+            "- customfield_10102 — audit trail",
+            "- customfield_10101 — Classifier",
+            "- customfield_10100 — Complexity",
         ]
         mock_client.list_jira_fields.assert_awaited_once_with(custom_only=True, search=None)
 
@@ -1396,13 +1398,13 @@ class TestListJiraFieldsTool:
         mock_client = AsyncMock(spec=JiraTempoClient)
         mock_client.list_jira_fields.return_value = [
             {"id": "summary", "name": "Summary", "custom": False},
-            {"id": "customfield_10100", "name": "Сложность", "custom": True},
+            {"id": "customfield_10100", "name": "Complexity", "custom": True},
         ]
         result = await _handle_list_jira_fields(
             {"custom_only": False}, config, cast(JiraTempoClient, mock_client)
         )
         assert "- summary — Summary [system]" in result
-        assert "- customfield_10100 — Сложность" in result
+        assert "- customfield_10100 — Complexity" in result
         mock_client.list_jira_fields.assert_awaited_once_with(custom_only=False, search=None)
 
     async def test_empty_result(self) -> None:
@@ -1428,13 +1430,13 @@ class TestListJiraFieldsTool:
         config = _make_config()
         mock_client = AsyncMock(spec=JiraTempoClient)
         mock_client.list_jira_fields.return_value = [
-            {"id": "customfield_10100", "name": "Сложность", "custom": True},
+            {"id": "customfield_10100", "name": "Complexity", "custom": True},
         ]
         result = await _handle_list_jira_fields(
-            {"search": "Сложность"}, config, cast(JiraTempoClient, mock_client)
+            {"search": "Complexity"}, config, cast(JiraTempoClient, mock_client)
         )
-        mock_client.list_jira_fields.assert_awaited_once_with(custom_only=True, search="Сложность")
-        assert "- customfield_10100 — Сложность" in result
+        mock_client.list_jira_fields.assert_awaited_once_with(custom_only=True, search="Complexity")
+        assert "- customfield_10100 — Complexity" in result
 
     async def test_search_non_string_rejected(self) -> None:
         """C3 guard: a non-string search is a client-side ValueError."""

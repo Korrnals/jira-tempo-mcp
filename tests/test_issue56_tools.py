@@ -82,7 +82,7 @@ class TestBatchAttributes:
                 {
                     "issue_key": "PROJECT-100",
                     "time_spent": "1h",
-                    "attributes": {"_Specialization_": "Devops"},
+                    "attributes": {"_Specialization_": "Ops"},
                 }
             ],
             timezone=TZ,
@@ -93,7 +93,7 @@ class TestBatchAttributes:
                 seconds=3600,
                 comment="",
                 date_started=entries[0].date_started,
-                attributes={"_Specialization_": "Devops"},
+                attributes={"_Specialization_": "Ops"},
             )
         ]
 
@@ -138,7 +138,7 @@ class TestBatchAttributes:
                         "issue_key": "PROJECT-100",
                         "time_spent": "2h",
                         "date_started": "2026-12-25",
-                        "attributes": {"_Specialization_": "Devops"},
+                        "attributes": {"_Specialization_": "Ops"},
                     }
                 ]
             },
@@ -146,7 +146,7 @@ class TestBatchAttributes:
             cast(JiraTempoClient, mock),
         )
         assert "1 recorded" in result
-        assert mock.create_worklog.await_args.kwargs["attributes"] == {"_Specialization_": "Devops"}
+        assert mock.create_worklog.await_args.kwargs["attributes"] == {"_Specialization_": "Ops"}
 
     async def test_required_attribute_hint_appended_on_failure(self) -> None:
         mock = AsyncMock(spec=JiraTempoClient)
@@ -163,7 +163,7 @@ class TestBatchAttributes:
                 "name": "Specialization",
                 "type": "STATIC_LIST",
                 "required": True,
-                "values": ["Devops", "Support"],
+                "values": ["Ops", "Support"],
             }
         ]
         result = await _handle_create_worklogs(
@@ -173,7 +173,7 @@ class TestBatchAttributes:
         )
         assert "1 failed" in result
         assert "_Specialization_" in result
-        assert "Devops, Support" in result
+        assert "Ops, Support" in result
         assert "Retry ONLY the failed entries" in result
         mock.get_work_attributes.assert_awaited_once()
 
@@ -389,7 +389,7 @@ class TestListWorkAttributes:
                 "name": "Specialization",
                 "type": "STATIC_LIST",
                 "required": True,
-                "values": ["Devops", "Support"],
+                "values": ["Ops", "Support"],
             },
             {
                 "key": "_Format_",
@@ -403,7 +403,7 @@ class TestListWorkAttributes:
         mock.get_work_attributes.return_value = attrs
         result = await _handle_list_work_attributes({}, _make_config(), cast(JiraTempoClient, mock))
         assert "_Specialization_ — Specialization [STATIC_LIST, required]" in result
-        assert "values: [Devops, Support]" in result
+        assert "values: [Ops, Support]" in result
         assert "_Format_ — Format of work [STATIC_LIST, optional]" in result
 
     async def test_empty_means_no_attributes_needed(self) -> None:
@@ -894,7 +894,9 @@ class TestSearchIssuesTriple:
 
         client = _client_with_transport(handler)
         try:
-            await client.search_issues("project = PROJ", fields="summary, progress ,customfield_10100")
+            await client.search_issues(
+                "project = PROJ", fields="summary, progress ,customfield_10100"
+            )
         finally:
             await client.aclose()
         names = seen["fields"].split(",")
@@ -1149,7 +1151,7 @@ class TestAttributesValidatorUnification:
 
     async def test_valid_attributes_pass_all_three(self) -> None:
         """Boundary: the legitimate underscore form is accepted everywhere."""
-        good = {"_Specialization_": "Devops"}
+        good = {"_Specialization_": "Ops"}
         mock = AsyncMock(spec=JiraTempoClient)
         mock.find_worker_key.return_value = "wk"
         mock.create_worklog.return_value = {"tempoWorklogId": "1"}
@@ -1446,7 +1448,7 @@ class TestValidatorBoundaryUnits:
     def test_attributes_returns_the_same_mapping(self) -> None:
         """No-copy contract: the validated mapping is returned unchanged
         (same objects), mirroring validate_extra_fields."""
-        attrs = {"_Specialization_": "Devops"}
+        attrs = {"_Specialization_": "Ops"}
         assert validate_worklog_attributes(attrs) is attrs
 
     def test_attributes_allow_empty_flag(self) -> None:
