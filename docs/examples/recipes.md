@@ -229,6 +229,56 @@ a follow-up `week_status` shows Tuesday back at the expected total.
 
 ---
 
+### 6. Redistribute hours within a day (no UI)
+
+💬 **Request:**
+
+> "I logged 2h to DEVOPS-101 on Tuesday but 1h of it belongs to DEVOPS-140 —
+> keep the day at 8h."
+
+🔧 **Call sequence:**
+
+```json
+{ "name": "list_worklogs", "arguments": { "date_from": "2026-06-16", "date_to": "2026-06-16", "group_by": "issue" } }
+```
+
+```json
+{ "name": "get_worklog", "arguments": { "worklog_id": "12351" } }
+```
+
+Then, after the owner confirms the before/after table, correct the source
+entry in place and add the counterpart:
+
+```json
+{ "name": "update_worklog", "arguments": { "worklog_id": "12351", "time_spent": "1h" } }
+```
+
+```json
+{ "name": "create_worklog", "arguments": { "issue_key": "DEVOPS-140", "time_spent": "1h", "comment": "...", "date_started": "2026-06-16" } }
+```
+
+⚙️ **How it works:**
+
+- `update_worklog` shrinks the mis-booked entry from 2h → 1h **without
+  deleting it** (comment/date/attributes are editable the same way). Only the
+  fields you pass change.
+- The day stays at 8h automatically (−1h on DEVOPS-101, +1h on DEVOPS-140),
+  which an additive patch cannot do — Tempo has no negative durations, so a
+  bare `create_worklog` of −1h is impossible and an additive correction would
+  push Tuesday to 9h.
+- The worker and the issue **cannot** be moved by an update (Tempo's limit);
+  re-attributing to another issue is update-to-new-duration + a
+  `create_worklog` on the target, exactly the flow above.
+- Confirmation is the gate: show the id/issue/date/duration before/after and
+  get an explicit yes before writing.
+
+📄 **Template/source:** none — gated correction.
+
+✅ **Result:** `Updated worklog 12351: time → 1h` and `Tracked 1h on
+DEVOPS-140 …` — `week_status` still shows Tuesday at 8h.
+
+---
+
 > 🧭 [⭐ Examples index](README.md) · [Features](../features.md) · [API](../api.md) · [Task templates](../task-templates.md) · [Русская версия](recipes.ru.md)
 >
 > ⬅ Prev: [Custom task templates](custom-task-templates.md)

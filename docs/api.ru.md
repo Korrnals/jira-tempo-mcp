@@ -1,6 +1,6 @@
 # 🌐 API — MCP-инструменты
 
-Сервер открывает 25 инструментов через Model Context Protocol. Каждый
+Сервер открывает 30 инструментов через Model Context Protocol. Каждый
 инструмент определён в `src/jira_tempo_mcp/server.py` и диспетчеризуется
 через таблицу (`_TOOL_HANDLERS`).
 
@@ -13,12 +13,17 @@
 | [`list_worklogs`](#-list_worklogs) | Worklog'и | Список worklog'ов за период или один день |
 | [`get_worklog`](#-get_worklog) | Worklog'и | Получить один worklog по Tempo ID |
 | [`create_worklog`](#-create_worklog) | Worklog'и | Учесть время на задаче Jira |
-| [`create_worklogs`](#-create_worklogs) | Worklog'и | Учесть время пакетно — до 20 worklog'ов за вызов (запись) |
-| [`delete_worklog`](#-delete_worklog) | Worklog'и | Удалить worklog по ID |
-| [`get_issue`](#-get_issue) | Задачи | Получить метаданные задачи Jira (9 полей, включая описание; кастомные поля — опционально) |
+| [`create_worklogs`](#-create_worklogs) | Worklog'и | Учесть время пакетно — до 20 worklog'ов за вызов, атрибуты на запись (запись) |
+| [`delete_worklog`](#-delete_worklog) | Worklog'и | Удалить worklog по ID (с подтверждения владельца) |
+| [`update_worklog`](#-update_worklog) | Worklog'и | Исправить время/коммент/дату/атрибуты worklog'а (с подтверждения) |
+| [`list_work_attributes`](#-list_work_attributes) | Worklog'и | Discovery атрибутов Tempo: ключи, типы, обязательность, значения |
+| [`get_issue`](#-get_issue) | Задачи | Получить метаданные задачи Jira (включая created/updated + оценку; кастомные поля — опционально) |
 | [`create_issue`](#-create_issue) | Задачи | Создать новую задачу (в том числе подзадачу) с оценкой и кастомными полями |
 | [`create_issue_link`](#-create_issue_link) | Задачи | Создать типизированную ссылку между двумя задачами (запись; по умолчанию `Blocks`) |
-| [`list_jira_fields`](#-list_jira_fields) | Задачи | Список определений полей Jira (чтение; по умолчанию только кастомные) |
+| [`list_jira_fields`](#-list_jira_fields) | Задачи | Список определений полей Jira с типом схемы (чтение) |
+| [`list_field_options`](#-list_field_options) | Задачи | Допустимые значения select-поля для проекта/типа задачи |
+| [`list_projects`](#-list_projects) | Задачи | Список проектов Jira, видимых владельцу токена |
+| [`list_issue_types`](#-list_issue_types) | Задачи | Типы задач, которые предлагает проект |
 | [`add_issue_comment`](#-add_issue_comment) | Задачи | Добавить комментарий к существующей задаче |
 | [`list_issue_templates`](#-list_issue_templates) | Задачи | Список доступных шаблонов задач (встроенные + пользовательские) |
 | [`create_issue_from_template`](#-create_issue_from_template) | Задачи | Создать родительскую задачу и дочерние подзадачи из шаблона (или привязать детей к существующему родителю) |
@@ -146,7 +151,7 @@ Worklog 12345:
 | `comment` | string | нет | Опциональный комментарий к worklog'у |
 | `date_started` | string | нет | Дата в формате `YYYY-MM-DD` (напр. `2026-06-19`). Полные ISO datetime также принимаются и нормализуются до даты. По умолч. сегодня. |
 | `author_account_id` | string | нет | Опциональный Tempo worker key. По умолч. владелец токена. |
-| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. |
+| `attributes` | object | нет | Опциональные рабочие атрибуты Tempo (напр. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Обязательны на некоторых инсталляциях** — при ошибке `VALIDATION_FAILED` укажите их. Ключи — внутренние имена в подчёркиваниях, НЕ отображаемые названия; допустимые ключи и значения — в [`list_work_attributes`](#-list_work_attributes) (issue #56). |
 
 > 💡 **Совет:** Единицы длительности: `w` (неделя = 5d), `d` (день = 8h), `h` (час), `m` (минута).
 
@@ -201,21 +206,32 @@ Worklog 12345:
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
-| `entries` | array<object> | да | 1–20 записей. Каждая запись: `issue_key` (string, обяз. — напр. `PROJECT-100`), `time_spent` (string, обяз. — напр. `1h 30m`), `comment` (string, опц.), `date_started` (string, опц. — `YYYY-MM-DD`, по умолч. сегодня). |
+| `entries` | array<object> | да | 1–20 записей. Каждая запись: `issue_key` (string, обяз. — напр. `PROJECT-100`), `time_spent` (string, обяз. — напр. `1h 30m`), `comment` (string, опц.), `date_started` (string, опц. — `YYYY-MM-DD`, по умолч. сегодня), `attributes` (object, опц. — атрибуты работ Tempo, см. ниже). |
+
+> 🔑 **Ключи атрибутов (issue #56).** На инстансах с **обязательными
+> атрибутами работ Tempo** каждая запись обязана их нести — иначе API
+> отклоняет запись. Ключи — **внутренние имена атрибутов, обёрнутые в
+> подчёркивания** (`_Specialization_`, `_FormatOfWork_`), а не отображаемые
+> имена: допустимые ключи и значения берите из
+> [`list_work_attributes`](#-list_work_attributes); `get_worklog` печатает
+> атрибут как `Name (_Internal_Name_)`.
 
 **Семантика:**
 
 - **Лимит:** не более 20 записей за вызов. Большой пакет отклоняется целиком —
   разбейте его на несколько вызовов.
 - **Сначала валидация, потом запись:** *все* записи валидируются (формат
-  ключа задачи, разбор длительности, количество записей) **до первой
-  записи**. Любая невалидная запись приводит к ошибке всего вызова, и
-  **ничего не записывается** — частичного пакета из некорректного входа не
-  бывает.
+  ключа задачи, разбор длительности, количество записей, форма attributes)
+  **до первой записи**. Любая невалидная запись приводит к ошибке всего
+  вызова, и **ничего не записывается** — частичного пакета из некорректного
+  входа не бывает.
 - **Результат по каждой записи:** записи, прошедшие валидацию, пишутся по
   одной; в ответе по каждой — `ok`/`error`. Если одна запись падает на
   уровне API (например, Tempo её отклоняет), остальные **продолжают**
   записываться — авто-ретраев нет, упавшая запись остаётся незаписанной.
+- **Подсказка об обязательных атрибутах:** если ошибки похожи на отсутствие
+  обязательных атрибутов, ответ дополняется точными ключами и допустимыми
+  значениями — повторяйте **только упавшие записи** (OK уже записаны).
 
 **Пример вызова:**
 
@@ -228,7 +244,8 @@ Worklog 12345:
         "issue_key": "PROJECT-100",
         "time_spent": "1h 30m",
         "comment": "Implemented login flow",
-        "date_started": "2026-06-19"
+        "date_started": "2026-06-19",
+        "attributes": {"_Attribute A_": "Devops", "_Attribute B_": "Remote"}
       },
       {
         "issue_key": "PROJECT-101",
@@ -240,23 +257,21 @@ Worklog 12345:
 }
 ```
 
-**Возвращает:** по одной строке на запись:
+**Возвращает:** по строке на запись плюс итог:
 
 ```text
-Batch worklogs: 2 entries.
-- PROJECT-100 2026-06-19: ok (id=12345)
-- PROJECT-101 2026-06-19: ok (id=12346)
-Created 2 of 2 worklogs.
+Batch result: 2 recorded, 0 failed (of 2 entries).
+- [1] OK PROJECT-100 — 1h 30m on 2026-06-19 — Worklog ID: 12345
+- [2] OK PROJECT-101 — 45m on 2026-06-19 — Worklog ID: 12346
 ```
 
 При ошибке отдельной записи (остальные продолжаются):
 
 ```text
-Batch worklogs: 3 entries.
-- PROJECT-100 2026-06-19: ok (id=12345)
-- PROJECT-102 2026-06-19: error (Jira/Tempo API error: 400 ...)
-- PROJECT-103 2026-06-19: ok (id=12347)
-Created 2 of 3 worklogs.
+Batch result: 2 recorded, 1 failed (of 3 entries).
+- [1] OK PROJECT-100 — 1h 30m on 2026-06-19 — Worklog ID: 12345
+- [2] FAILED PROJECT-102 — 1h on 2026-06-19 — Jira/Tempo API error: ...
+- [3] OK PROJECT-103 — 2h on 2026-06-19 — Worklog ID: 12347
 ```
 
 ---
@@ -264,7 +279,10 @@ Created 2 of 3 worklogs.
 ## 🗑️ `delete_worklog`
 
 Удалить worklog Tempo по его ID. Используется для отмены/исправления
-неправильно учтённого времени.
+неправильно учтённого времени. **Деструктивно** — в контуре JTM-агента
+вызывается только после того, как владелец подтвердил конкретную запись
+(id, задача, дата, длительность) в диалоге; когда запись нужно лишь
+исправить, предпочтительнее [`update_worklog`](#-update_worklog).
 
 **Параметры:**
 
@@ -289,13 +307,87 @@ Deleted worklog 12345.
 
 ---
 
+## ✏️ `update_worklog`
+
+Исправить существующий worklog Tempo **без удаления** (issue #56):
+изменить время, комментарий, дату и/или атрибуты. Обновление частичное —
+меняются только переданные поля. Именно оно делает возможным
+**перераспределение часов внутри дневного бюджета** (например, перенести
+1ч с одной задачи на другую за тот же день) без обращения к UI.
+
+> ⚠️ **Запись, только после подтверждения владельцем.** Покажите таблицу
+> «до/после» и получите подтверждение до вызова. **Исполнителя и задачу
+> перенести нельзя** — Tempo это отклоняет; чтобы переложить время на
+> *другую* задачу, обновите существующую запись до новой длительности (или
+> удалите её после подтверждения) и создайте недостающую через
+> [`create_worklog`](#-create_worklog).
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `worklog_id` | string | да | ID worklog'а Tempo для обновления |
+| `time_spent` | string | нет | Новая суммарная длительность (`1h 30m`, `2h`, `45m`); больше нуля |
+| `comment` | string | нет | Новый комментарий (пустая строка очищает) |
+| `date_started` | string | нет | Новая дата — `YYYY-MM-DD` или полный ISO datetime |
+| `attributes` | object | нет | Новые атрибуты, внутренние ключи `_Name_` (см. `list_work_attributes`) |
+
+Хотя бы одно необязательное поле обязательно — пустой набор изменений
+отклоняется до сетевого вызова.
+
+**Пример вызова:**
+
+```json
+{
+  "name": "update_worklog",
+  "arguments": { "worklog_id": "12345", "time_spent": "1h" }
+}
+```
+
+**Возвращает:**
+
+```text
+Updated worklog 12345: time → 1h
+---
+Worklog details:
+Worklog 12345:
+  ...
+```
+
+---
+
+## 🧾 `list_work_attributes`
+
+Discovery **атрибутов работ** подключённого инстанса Tempo (read-only,
+issue #56): точные ключи для `attributes` в `create_worklog` /
+`create_worklogs` / `update_worklog`, обязательность, тип и допустимые
+значения для списковых атрибутов. Вызывайте **перед записью worklog'ов на
+незнакомом инстансе**.
+
+**Параметры:** нет.
+
+**Возвращает:** по строке на атрибут:
+
+```text
+Tempo work attributes (2):
+- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Devops, Support]
+- _Attribute B_ — Attribute B [STATIC_LIST, optional] values: [Office, Remote]
+Pass the listed keys verbatim in create_worklog / create_worklogs / update_worklog 'attributes' (they already carry the internal underscore form).
+```
+
+Если эндпоинт недоступен или атрибуты не настроены, ответ сообщает, что
+`attributes` здесь не нужны.
+
+---
+
 ## 📋 `get_issue`
 
 Получить метаданные задачи Jira: summary, описание, статус, проект,
-приоритет, исполнителя, срок, тип задачи и компоненты (9 полей). С
-`include_custom_fields=true` запрос убирает фильтр полей (Jira отдаёт все
-поля), а ответ дополняется строкой `Estimate:` (значение
-`timetracking.originalEstimate`, когда есть) и секцией `Custom fields:` с
+приоритет, исполнителя, срок, тип задачи, компоненты и — с issue #56 —
+даты `Created:` / `Updated:`. Строка `Estimate:`
+(`timetracking.originalEstimate`) появляется, когда оценка есть, в обоих
+режимах. С `include_custom_fields=true` запрос убирает фильтр полей (Jira
+отдаёт все поля), а ответ дополняется секцией `Custom fields:` с
 непустыми значениями `customfield_*` — поверхность discovery для ключей
 `extra_fields`.
 
@@ -325,6 +417,8 @@ Priority: High
 Assignee: John Doe
 Due date: 2026-06-20
 Issue type: Task
+Created: 2026-06-01
+Updated: 2026-06-18
 Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
 Estimate: 32h
@@ -333,8 +427,9 @@ Custom fields:
   customfield_YYYYY: Example Service (portal, example.com)
 ```
 
-Строка `Estimate:` появляется только при `include_custom_fields=true` и
-только когда у задачи есть оценка трудозатрат. Пустые значения кастомных
+Строки `Created:` / `Updated:` / `Estimate:` появляются, когда Jira
+отдаёт эти поля (компактный запрос включает их с issue #56); пустые
+значения кастомных
 полей (`None`, `""`, `[]`, `{}`) пропускаются. Dict-значения
 разворачиваются в их `value` или `name` (формы Jira для select-полей);
 остальное рендерится компактным JSON.
@@ -436,9 +531,12 @@ Jira отвечает 201 с пустым телом, поэтому id ссыл
 ## 🧾 `list_jira_fields`
 
 Список определений полей Jira (read-only discovery). Соответствует
-`GET /rest/api/2/field`. Возвращает строки `<id> — <name>`, отсортированные
-по имени — поверхность discovery для ключей `extra_fields` перед созданием
-задач.
+`GET /rest/api/2/field`. Возвращает строки `<id> — <name> [type=<schema>]`,
+отсортированные по имени — поверхность discovery для ключей `extra_fields`
+перед созданием задач. С issue #56 каждая строка несёт тип схемы поля;
+для полей с опциями (`type=option`, у мультивыбора — `type=array`)
+допустимые значения берутся из
+[`list_field_options`](#-list_field_options).
 
 **Параметры:**
 
@@ -460,12 +558,74 @@ Jira отвечает 201 с пустым телом, поэтому id ссыл
 
 ```text
 Jira fields (1):
-- customfield_XXXXX — Сложность
+- customfield_XXXXX — Сложность [type=option]
 ```
 
-Без `search` вывод покрывает все подходящие поля (без фильтра:
-`Jira fields (2):` с обеими строками выше) и ограничен 400 строками
+Без `search` вывод покрывает все подходящие поля и ограничен 400 строками
 с явной пометкой об усечении.
+
+---
+
+## 🧾 `list_field_options`
+
+Список **допустимых значений** одного поля для одного проекта/типа задачи
+(read-only, issue #56). Соответствует
+`GET /rest/api/2/issue/create-meta?projects=…&issuetypes=…` — те же
+`allowedValues`, которые принимает `create_issue(extra_fields=…)`, так что
+классификационные поля (бакеты сложности, классификаторы сервисов)
+фиксируются **из данных**, а не со скриншотов UI.
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `field_id` | string | да | Id поля Jira (напр. `customfield_XXXXX`). |
+| `project_key` | string | да | Ключ проекта, чей экран создания задаёт опции (регистронезависимо). |
+| `issue_type` | string | да | Название типа задачи из `list_issue_types` (напр. `Task`). |
+
+**Возвращает:**
+
+```text
+Options for customfield_XXXXX (PROJECT/Task) — 4 value(s):
+- S (2 hours) (id=10001)
+- M (8 hours) (id=10002)
+- L (14 hours) (id=10003)
+- XL (80 hours) (id=10004)
+```
+
+Пустой список объясняет вероятные причины (поле не опционное — проверьте
+строку `[type=…]` в `list_jira_fields` — либо поля нет на экране создания
+этого проекта/типа).
+
+---
+
+## 📦 `list_projects`
+
+Список проектов Jira, видимых владельцу токена (read-only, issue #56).
+Соответствует `GET /rest/api/2/project`. Проверяйте ключ проекта **до**
+`create_issue` или project-scoped JQL — иначе неверный ключ виден только
+как непрямой JQL-`400`.
+
+**Параметры:** нет.
+
+**Возвращает:** строки `- KEY: Name (projectTypeKey)`, отсортированные по
+ключу, с ограничением в 200 строк и пометкой об усечении.
+
+---
+
+## 🏷️ `list_issue_types`
+
+Типы задач, которые предлагает один проект (read-only, issue #56).
+Соответствует `GET /rest/api/2/project/{key}/statuses` с дедупликацией.
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `project_key` | string | да | Ключ проекта (напр. `PROJECT`). |
+
+**Возвращает:** строки `- Name (id=N)`; неизвестный ключ проекта
+отзывается штатным `404` Jira.
 
 ---
 
@@ -1080,14 +1240,17 @@ Tasks for jdoe (2):
 
 Поиск задач Jira через JQL-запрос (только чтение). Возвращает
 отформатированный список задач с ключом, summary, статусом, приоритетом,
-сроком и исполнителем. Максимум 100 результатов.
+сроком и исполнителем. С issue #56 каждая строка дополнительно несёт даты
+`created=` / `updated=` и пару `spent=Xh/est=Yh` (выбираются безусловно) —
+новую работу можно отличить от регулярной без `get_issue`. Максимум 100
+результатов.
 
 **Параметры:**
 
 | Имя | Тип | Обяз. | Описание |
 | --- | --- | --- | --- |
 | `jql` | string | да | Строка JQL-запроса (напр. `project = DEVOPS AND assignee = jdoe ORDER BY updated DESC`) |
-| `fields` | string | нет | Поля через запятую. По умолч. `summary,status,priority,duedate,assignee,issuetype,project,created,updated`. |
+| `fields` | string | нет | Поля через запятую, добавляемые к запросу Jira. По умолч. `summary,status,priority,duedate,assignee,issuetype,project,created,updated`; сервер всегда добирает и тройку трудозатрат. Столбцы строк вывода — фиксированный поддерживаемый набор, описанный выше. |
 | `max_results` | integer | нет | Максимальное количество результатов. По умолч. `50`. Ограничено `100`. |
 | `include_description` | boolean | нет | Дополнительно вернуть описание каждой задачи. По умолч. `false` — чтобы списки оставались компактными. |
 
@@ -1107,8 +1270,8 @@ Tasks for jdoe (2):
 
 ```text
 Issues matching JQL (2):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe | created=2026-06-01 | updated=2026-06-18 | spent=6h/est=16h
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe | created=2026-06-10 | updated=2026-06-17 | spent=—/est=—
 ```
 
 С `include_description: true` после каждой строки идёт отступ с описанием:

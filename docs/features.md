@@ -1,7 +1,7 @@
 # ✨ Features — what jira-tempo-mcp can do
 
 `jira-tempo-mcp` is one package with three faces: an **MCP server** exposing
-25 tools over self-hosted Jira (Server / Data Center) + Tempo Timesheets 4, a
+30 tools over self-hosted Jira (Server / Data Center) + Tempo Timesheets 4, a
 **CLI** (`jira-tempo-mcp`) for install / update / specialist management, and a
 **standalone AI specialist agent** that drives the server's report generators
 from Copilot Chat and other harnesses.
@@ -48,8 +48,10 @@ builds on.
 | Tool | What it does |
 | --- | --- |
 | [`create_worklog`](api.md#-create_worklog) | Track time on a Jira issue, with a comment |
-| [`create_worklogs`](api.md#-create_worklogs) | Track time in batch — up to 20 worklogs per call, per-entry results (write, not idempotent) |
-| [`delete_worklog`](api.md#-delete_worklog) | Delete a worklog (undo mis-tracked time) |
+| [`create_worklogs`](api.md#-create_worklogs) | Track time in batch — up to 20 worklogs per call, per-entry attributes and results (write, not idempotent) |
+| [`update_worklog`](api.md#-update_worklog) | Correct a worklog's time/comment/date/attributes without deleting (owner-confirmed) |
+| [`delete_worklog`](api.md#-delete_worklog) | Delete a worklog (undo mis-tracked time; owner-confirmed) |
+| [`list_work_attributes`](api.md#-list_work_attributes) | Discover Tempo work attribute keys, types, required flags and allowed values |
 
 ---
 
@@ -59,7 +61,10 @@ builds on.
 | --- | --- |
 | [`create_issue`](api.md#-create_issue) | Create a Jira issue — optionally a subtask via a parent key, with a time estimate (`estimate_hours`) and raw custom fields (`extra_fields`) |
 | [`create_issue_link`](api.md#-create_issue_link) | Link two existing issues with a typed link (default `Blocks`: outward blocks inward) |
-| [`list_jira_fields`](api.md#-list_jira_fields) | Discover Jira field definitions — the `extra_fields` key discovery surface |
+| [`list_jira_fields`](api.md#-list_jira_fields) | Discover Jira field definitions incl. schema type — the `extra_fields` key discovery surface |
+| [`list_field_options`](api.md#-list_field_options) | List a select-type field's allowed values per project/issue-type (create-meta) |
+| [`list_projects`](api.md#-list_projects) | List visible Jira projects — verify a key before creating |
+| [`list_issue_types`](api.md#-list_issue_types) | List the issue types a project offers |
 | [`add_issue_comment`](api.md#-add_issue_comment) | Add a comment to an existing issue |
 | [`list_issue_templates`](api.md#-list_issue_templates) | List available task templates (built-in + user overrides) |
 | [`create_issue_from_template`](api.md#-create_issue_from_template) | Create one parent issue plus ordered child subtasks from a YAML template — or attach the children to an existing parent via `parent_key` |
@@ -159,10 +164,11 @@ harness table in [cli.md](cli.md#-install-specialist).
 ## ⚠️ Limitations
 
 - **E2E against real Jira is read-only by policy.** The write tools
-  (`create_worklog`, `create_worklogs`, `delete_worklog`, `create_issue`,
-  `create_issue_link`, `add_issue_comment`, `create_issue_from_template`)
-  exist and are unit-tested on a mock transport; live write validation
-  against a real instance is deliberately not performed.
+  (`create_worklog`, `create_worklogs`, `update_worklog`, `delete_worklog`,
+  `create_issue`, `create_issue_link`, `add_issue_comment`,
+  `create_issue_from_template`) exist and are unit-tested on a mock
+  transport; live write validation against a real instance is deliberately
+  not performed outside an owner-confirmed correction session.
 - **JQL search is capped at 100 results** per `list_issues_by_jql` call.
 
 ---

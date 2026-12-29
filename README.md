@@ -25,7 +25,7 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 | [API Reference](docs/api.md) | Full MCP tool reference with parameters and examples |
 | [Agent docs (JTM_AGENT.md)](copilot-integration/JTM_AGENT.md) | The JTM report agent: 7-type report matrix, scenarios, rules |
 | [Deployment](docs/deployment.md) | Docker and deployment options |
-| [Features](docs/features.md) | Capability map — what the 25 MCP tools, the CLI, and the agent do |
+| [Features](docs/features.md) | Capability map — what the 30 MCP tools, the CLI, and the agent do |
 | [NOTES](NOTES.md) | Maintainer & contributor notes — quality gates, installer flags, docs rules |
 | [Configuration](docs/configuration.md) | Environment variables reference |
 | [Reports](docs/reports.md) | Report formats (txt, md, json) and templates |
@@ -41,13 +41,13 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 
 ## 📋 Features
 
-One package, three faces: an **MCP server** with **25 tools**, a **CLI**
+One package, three faces: an **MCP server** with **30 tools**, a **CLI**
 (`jira-tempo-mcp`), and a standalone **AI report agent** (JTM).
 
 | Group | Tools | What you get |
 | --- | --- | --- |
-| 🔍 Reading & inspection | 8 | issue metadata, JQL search, worklog lookups, favorite issues, user tasks, user search |
-| ⏱️ Time tracking | 3 | create single / batch worklogs, delete a worklog |
+| 🔍 Reading & inspection | 12 | issue metadata, JQL search, worklog lookups, favorite issues, user tasks, user search, Tempo work attributes, field options, projects & issue types |
+| ⏱️ Time tracking | 4 | create single / batch worklogs (per-entry attributes), correct or delete a worklog (owner-confirmed) |
 | 🧩 Issues, templates & decomposition | 6 | create and link issues, field discovery, comments, task templates → parent issue + ordered subtasks |
 | 📊 Reports | 7 | weekly / team / tasks reports in `txt` / `md` / `json`, week status, gap detection, template list & preview |
 | 🩺 Diagnostics | 1 | connectivity and API health check (read-only) |

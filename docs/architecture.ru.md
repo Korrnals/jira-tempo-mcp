@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart TD
-    S[server.py<br/>MCP-сервер + 25 инструментов + валидация] --> C[client.py<br/>HTTP-клиент Jira + Tempo]
+    S[server.py<br/>MCP-сервер + 30 инструментов + валидация] --> C[client.py<br/>HTTP-клиент Jira + Tempo]
     S --> R[report.py<br/>Генератор еженедельного отчёта]
     S --> TR[team_report.py<br/>Командный отчёт + rate-limiting]
     S --> T[templates/<br/>Система шаблонов отчётов]
@@ -75,17 +75,22 @@ sequenceDiagram
 Инструменты регистрируются в списке `TOOLS` и диспетчеризуются через таблицу:
 
 ```python
-# Все 25 инструментов; ключи совпадают со списком TOOLS (источник истины: server.py).
+# Все 30 инструментов; ключи совпадают со списком TOOLS (источник истины: server.py).
 _TOOL_HANDLERS: dict[str, Any] = {
     "list_worklogs": _handle_list_worklogs,
     "get_worklog": _handle_get_worklog,
     "create_worklog": _handle_create_worklog,
     "create_worklogs": _handle_create_worklogs,
     "delete_worklog": _handle_delete_worklog,
+    "update_worklog": _handle_update_worklog,
+    "list_work_attributes": _handle_list_work_attributes,
     "get_issue": _handle_get_issue,
     "create_issue": _handle_create_issue,
     "create_issue_link": _handle_create_issue_link,
     "list_jira_fields": _handle_list_jira_fields,
+    "list_field_options": _handle_list_field_options,
+    "list_projects": _handle_list_projects,
+    "list_issue_types": _handle_list_issue_types,
     "add_issue_comment": _handle_add_issue_comment,
     "list_issue_templates": _handle_list_issue_templates,
     "create_issue_from_template": _handle_create_issue_from_template,
@@ -186,7 +191,7 @@ merge/релиза. См. [deployment.ru.md](deployment.ru.md#-cicd).
 
 ## ➡️ Дальнейшие шаги
 
-- 🌐 [api.ru.md](api.ru.md) — 25 MCP-инструментов
+- 🌐 [api.ru.md](api.ru.md) — 30 MCP-инструментов
 - 🐳 [deployment.ru.md](deployment.ru.md) — Docker, CI/CD, релизы
 - ⚙️ [configuration.ru.md](configuration.ru.md) — переменные окружения и обработка секретов
 

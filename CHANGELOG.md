@@ -5,6 +5,66 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Wave 1 of the live tracking-session findings — issue #56 (tool gaps found
+running a real Jira DC + Tempo Timesheets week end-to-end through the MCP
+server only). Server tool count: **25 → 30**.
+
+### Added
+
+- **`update_worklog`** — corrects an existing Tempo worklog's time, comment,
+  date and/or attributes in one call (`PUT {tempo}/worklogs/{id}`,
+  `TimesheetWorklogUpdateBean`, partial update: only provided fields change).
+  Worker and issue cannot be moved (Tempo's own limit) — documented with the
+  delete+recreate fallback. Closes the "move 1h from DEVOPS-A to DEVOPS-B
+  within a fixed daily budget" case that previously forced the UI.
+- **`list_work_attributes`** — read-only discovery of Tempo work attributes:
+  the exact underscore keys (`_Specialization_`), type, required flag and
+  allowed values. Reuses the client's existing `get_work_attributes()`
+  (previously only reachable inside the 400-error hint). Call it before
+  writing on an unfamiliar instance.
+- **`list_field_options`** — allowed values of a select-type custom field per
+  project/issue-type via `GET /issue/create-meta` (both DC payload shapes
+  handled). Lets Scenario 7 classification buckets («Сложность» etc.) be
+  pinned from data instead of UI screenshots.
+- **`list_projects` / `list_issue_types`** — lightweight project/type
+  discovery (`GET /project`, `GET /project/{key}/statuses`) so a wrong project
+  key surfaces directly instead of as an indirect JQL `400`.
+- **Per-entry `attributes` in `create_worklogs`** — the batch now accepts
+  Tempo work attributes on every entry (schema + validator +
+  `ValidatedEntry` + pass-through to the existing client), so the
+  "retrospective week in one call" scenario works on instances with required
+  attributes. A `required`-looking failure appends the exact keys/values to
+  add and says to retry ONLY the failed entries.
+
+### Changed
+
+- **Attribute key form documented everywhere it was a guess** — the internal
+  underscore-wrapped form (`_Name_`, not the display name) is now stated in
+  the `create_worklog`/`create_worklogs`/`update_worklog` tool descriptions and
+  in `docs/api.md` / `docs/api.ru.md`, with `list_work_attributes` as the
+  discovery pointer (issue #56 item 2).
+- **Readers carry the time-tracking triple + dates** (issue #56 item 6) —
+  `list_issues_by_jql` always fetches and renders `created=`/`updated=` and a
+  `spent=Xh/est=Yh` pair per row; `get_issue` compact mode now includes
+  `Created:`/`Updated:` and the `Estimate:` line. The `fields` parameter's
+  supported column set is stated in the tool description.
+- **`list_jira_fields` shows the schema type** — every line gains
+  `[type=<schema>]` so option-bearing fields (select/radio/multi-select) are
+  identifiable for `list_field_options`.
+- **JTM agent write scope now includes gated corrections** — `update_worklog`
+  and `delete_worklog` move from "never in the agent scope" (ADR-0001) to
+  **allowed only after the owner confirms the exact before/after table**
+  (id, issue, date, duration). Updated `JTM_AGENT.md` §Hard rules + tool
+  inventory, the agent file, and the reports skill accordingly.
+
+### Fixed
+
+- **`docs/api.md` batch `create_worklogs` returns block** matched the old
+  "Created N of M" text instead of `render_batch_results`' actual
+  `Batch result: X recorded, Y failed (of N).` format (docs-reality drift).
+
 ## [0.10.2] - 2026-12-17
 
 ### Fixed

@@ -1,6 +1,6 @@
 # ✨ Возможности — что умеет jira-tempo-mcp
 
-`jira-tempo-mcp` — один пакет с тремя лицами: **MCP-сервер** с 25
+`jira-tempo-mcp` — один пакет с тремя лицами: **MCP-сервер** с 30
 инструментами поверх самохостинг-инстанса Jira (Server / Data Center) +
 Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обновления и
 управления специалистом, и **standalone AI-агент-специалист**, который
@@ -47,8 +47,10 @@ Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обн
 | Инструмент | Что делает |
 | --- | --- |
 | [`create_worklog`](api.ru.md#-create_worklog) | Учесть время на задаче Jira, с комментарием |
-| [`create_worklogs`](api.ru.md#-create_worklogs) | Учесть время пакетно — до 20 worklog'ов за вызов, результат по каждой записи (запись, не идемпотентно) |
-| [`delete_worklog`](api.ru.md#-delete_worklog) | Удалить worklog (отмена неправильно учтённого времени) |
+| [`create_worklogs`](api.ru.md#-create_worklogs) | Учесть время пакетно — до 20 worklog'ов за вызов, атрибуты и результат на запись (запись, не идемпотентно) |
+| [`update_worklog`](api.ru.md#-update_worklog) | Исправить время/коммент/дату/атрибуты worklog'а без удаления (с подтверждения владельца) |
+| [`delete_worklog`](api.ru.md#-delete_worklog) | Удалить worklog (отмена неправильно учтённого времени; с подтверждения владельца) |
+| [`list_work_attributes`](api.ru.md#-list_work_attributes) | Discovery атрибутов Tempo: ключи, типы, обязательность, допустимые значения |
 
 ---
 
@@ -58,7 +60,10 @@ Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обн
 | --- | --- |
 | [`create_issue`](api.ru.md#-create_issue) | Создать задачу Jira — в том числе подзадачу через ключ родителя, с оценкой (`estimate_hours`) и сырыми кастомными полями (`extra_fields`) |
 | [`create_issue_link`](api.ru.md#-create_issue_link) | Связать две существующие задачи типизированной ссылкой (по умолчанию `Blocks`: outward блокирует inward) |
-| [`list_jira_fields`](api.ru.md#-list_jira_fields) | Список определений полей Jira — поверхность discovery для ключей `extra_fields` |
+| [`list_jira_fields`](api.ru.md#-list_jira_fields) | Список определений полей Jira с типом схемы — поверхность discovery для ключей `extra_fields` |
+| [`list_field_options`](api.ru.md#-list_field_options) | Допустимые значения select-поля для проекта/типа задачи (create-meta) |
+| [`list_projects`](api.ru.md#-list_projects) | Список видимых проектов Jira — проверить ключ перед созданием |
+| [`list_issue_types`](api.ru.md#-list_issue_types) | Типы задач, которые предлагает проект |
 | [`add_issue_comment`](api.ru.md#-add_issue_comment) | Добавить комментарий к существующей задаче |
 | [`list_issue_templates`](api.ru.md#-list_issue_templates) | Показать доступные шаблоны задач (встроенные + пользовательские) |
 | [`create_issue_from_template`](api.ru.md#-create_issue_from_template) | Создать одну родительскую задачу и упорядоченный список дочерних подзадач из YAML-шаблона — или привязать детей к существующему родителю через `parent_key` |
@@ -160,11 +165,11 @@ git clone не нужен.
 ## ⚠️ Ограничения
 
 - **E2E против реального Jira — только чтение, по политике.** Инструменты
-  записи (`create_worklog`, `create_worklogs`, `delete_worklog`,
-  `create_issue`, `create_issue_link`, `add_issue_comment`,
+  записи (`create_worklog`, `create_worklogs`, `update_worklog`,
+  `delete_worklog`, `create_issue`, `create_issue_link`, `add_issue_comment`,
   `create_issue_from_template`) существуют и покрыты unit-тестами на
   mock-транспорте; live-проверку записи на реальном инстансе сознательно не
-  выполняем.
+  выполняем — вне сессии исправления, подтверждённой владельцем.
 - **JQL-поиск ограничен 100 результатами** на один вызов `list_issues_by_jql`.
 
 ---

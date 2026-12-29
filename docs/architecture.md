@@ -9,7 +9,7 @@ flow in one direction.
 
 ```mermaid
 flowchart TD
-    S[server.py<br/>MCP server + 25 tools + input validation] --> C[client.py<br/>Jira + Tempo HTTP client]
+    S[server.py<br/>MCP server + 30 tools + input validation] --> C[client.py<br/>Jira + Tempo HTTP client]
     S --> R[report.py<br/>Weekly report generator]
     S --> TR[team_report.py<br/>Team report + rate-limiting]
     S --> T[templates/<br/>Report template system]
@@ -75,17 +75,22 @@ sequenceDiagram
 Tools are registered in the `TOOLS` list and dispatched through a table:
 
 ```python
-# All 25 tools; keys match the TOOLS list (source of truth: server.py).
+# All 30 tools; keys match the TOOLS list (source of truth: server.py).
 _TOOL_HANDLERS: dict[str, Any] = {
     "list_worklogs": _handle_list_worklogs,
     "get_worklog": _handle_get_worklog,
     "create_worklog": _handle_create_worklog,
     "create_worklogs": _handle_create_worklogs,
     "delete_worklog": _handle_delete_worklog,
+    "update_worklog": _handle_update_worklog,
+    "list_work_attributes": _handle_list_work_attributes,
     "get_issue": _handle_get_issue,
     "create_issue": _handle_create_issue,
     "create_issue_link": _handle_create_issue_link,
     "list_jira_fields": _handle_list_jira_fields,
+    "list_field_options": _handle_list_field_options,
+    "list_projects": _handle_list_projects,
+    "list_issue_types": _handle_list_issue_types,
     "add_issue_comment": _handle_add_issue_comment,
     "list_issue_templates": _handle_list_issue_templates,
     "create_issue_from_template": _handle_create_issue_from_template,
@@ -186,7 +191,7 @@ floor is `>=3.11` (`pyproject.toml`); formatting is gated separately via
 
 ## ➡️ Next steps
 
-- 🌐 [api.md](api.md) — the 25 MCP tools
+- 🌐 [api.md](api.md) — the 30 MCP tools
 - 🐳 [deployment.md](deployment.md) — Docker, CI/CD, release
 - ⚙️ [configuration.md](configuration.md) — env vars and secret handling
 
