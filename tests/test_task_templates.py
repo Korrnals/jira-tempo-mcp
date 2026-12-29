@@ -396,6 +396,15 @@ class TestTaskTemplateAnonymityGuard:
         paths += sorted((src / "templates" / "builtin").glob("*.py"))
         paths += [src / "integration" / "JTM_AGENT.md"]
         paths += [repo / "copilot-integration" / "JTM_AGENT.md"]
+        # Issue #57: the shipped skill/agent prose surfaces ride the same
+        # generic sweep (both source and packaged copies).
+        for _int_name in (
+            "jira-tempo-reports.skill.md",
+            "jira-tempo-tracking-profile.skill.md",
+            "jtm-jira-tempo-reports.agent.md",
+        ):
+            paths += [repo / "copilot-integration" / _int_name]
+            paths += [src / "integration" / _int_name]
         # Wave-5: the integration feedback notes are shipped surfaces too —
         # the generic sweeps (workspace path, issue keys) cover them.
         paths += [repo / "copilot-integration" / "agent-feedback-JTM-2026-10-30.md"]

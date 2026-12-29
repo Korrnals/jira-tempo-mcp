@@ -25,11 +25,13 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SOURCE_DIR = _REPO_ROOT / "copilot-integration"
 _PACKAGE_DIR = _REPO_ROOT / "src" / "jira_tempo_mcp" / "integration"
 
-# The three artefacts install-specialist loads from package data
-# (specialist.py: AGENT_FILE_NAME, SKILL_SOURCE_NAME, KNOWLEDGE_DOC_NAME).
+# The four artefacts install-specialist loads from package data
+# (specialist.py: AGENT_FILE_NAME, SKILL_SOURCE_NAME,
+# PROFILE_SKILL_SOURCE_NAME, KNOWLEDGE_DOC_NAME).
 SYNCED_FILES = (
     "JTM_AGENT.md",
     "jira-tempo-reports.skill.md",
+    "jira-tempo-tracking-profile.skill.md",
     "jtm-jira-tempo-reports.agent.md",
 )
 

@@ -251,7 +251,7 @@ User: «разбей DEVOPS-100 на подзадачи» (a parent issue with a
 
 1. **Read the parent first:** `get_issue(X, include_custom_fields=true)`. Read the parent's Original Estimate from the `Estimate:` line of the response (present only when the issue carries a time-tracking estimate) — if it is there, the SUM of child estimates must not exceed it (guideline ceiling). Note the parent's custom fields — children inherit the project's classification fields, EXCEPT «Сложность»: every child carries its own value derived from its estimate.
 2. **BASE decomposition — STRICTLY from the issue description, as-is.** Each meaningful block of the description becomes one subtask; summaries stay close to the description's wording; nothing is dropped, nothing is invented. A block that cannot honestly fit one bucket splits into SEVERAL subtasks.
-3. **Estimates come ONLY from the «Сложность» buckets.** Discover the exact option values with `list_jira_fields` (the field named «Сложность»). The buckets (hours are part of the option value):
+3. **Estimates come ONLY from the «Сложность» buckets.** Discover the field id with `list_jira_fields` (the field named «Сложность»), then the EXACT option values and ids for the target project/type with `list_field_options(field_id, project_key, issue_type)` — buckets are instance configuration, not constants. The table below illustrates one instance's shape (hours are part of the option value); the live option list always wins:
 
    | Bucket options | Hours |
    |---|---|
@@ -291,6 +291,18 @@ create_issue_link(link_type="Blocks", inward_issue_key="DEVOPS-100", outward_iss
 
 Reply: table key / summary / estimate / Сложность / link.
 ```
+
+### Scenario 8 — Tracking-style profile: collect, reuse, reconcile (issue #57)
+
+User: «затрекай неделю как обычно» / «настрой трекинг под мой стиль» / week-close reconciliation. The full procedure lives in the `jira-tempo-tracking-profile` skill (installed next to this doc); the contract points the agent must honor:
+
+1. **Reuse first.** Look for `profile-<username>.md` in `REPORT_OUTPUT_DIR`; fresh profile → use it, refresh only the delta (recurring/period issues, option ids). Never re-read everything on a rerun.
+2. **Collection is read-only and minimal** — exactly the skill's Phase 1 table (`list_worklogs` over 4–8 weeks, `week_status`, `list_favorite_issues` + `list_user_tasks`, `get_worklog` sample + `list_work_attributes`, report-shape preview). No writes during collection; no full-history dumps.
+3. **First-run questions are mandatory** — exclusions (issues never to track), per-issue wishes, the narrative style chosen from the user's own observed history. Guessing in place of asking is a violation.
+4. **The per-day table is a hard gate** — before any write the owner sees day × issue × hours × comment and confirms. Same discipline as the Scenario 5 batch gate.
+5. **Norms come from the profile** — 8h/40h budgets, entry granularity, plan ceiling per issue except quarterly/period issues the profile lists as exempt; routine issues get the one-line summary comment, substantive ones 2–4 prefixed lines. Required Tempo attributes ride per entry (`create_worklogs`).
+6. **Corrections go through the gate** — `update_worklog` for time/comment/date/attribute fixes (the only way to move hours inside a fixed daily budget); `delete_worklog` only when an update cannot express the fix; both after the before/after table is confirmed (§Hard rules).
+7. **Reconciliation closes the chain** (decomposition → classification → tracking → reconciliation): at week close compare each Scenario 7 child's tracked time against its «Сложность» bucket (`get_issue` / `list_issues_by_jql` rows carry `spent=Xh/est=Yh`). An overran bucket is reported as a decompose-further / re-bucket proposal with the numbers — never left as a silent overage inside `Time Spent`.
 
 ## Clarifying questions
 

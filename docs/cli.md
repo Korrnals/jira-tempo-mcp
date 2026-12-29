@@ -192,12 +192,12 @@ names are rejected before anything is written.
 
 | Harness | Status | Files installed |
 | --- | --- | --- |
-| `copilot` | ✅ supported | `~/.copilot/agents/jtm-jira-tempo-reports.agent.md`, `~/.copilot/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) |
-| `zcode` | ✅ supported | `~/.zcode/agents/jtm-jira-tempo-reports.md` (agent, frontmatter `name`/`description`/`tools`), `~/.zcode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) |
-| `claude` | ✅ supported | `~/.claude/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — skills-only, no agents file (VS Code cross-scans the claude agents dir and shows a duplicate picker entry) |
-| `pi` | ✅ supported | `~/.pi/agent/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — skills-only: pi has no agent-file convention |
-| `hermes` | ✅ supported | `~/.hermes/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — skills-only: hermes agents are runtime profiles, not markdown files |
-| `opencode` | ✅ supported | `~/.config/opencode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`) — skills-only convention |
+| `copilot` | ✅ supported | `~/.copilot/agents/jtm-jira-tempo-reports.agent.md`, `~/.copilot/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; since 0.11.0 also `jira-tempo-tracking-profile/` with the same two files) |
+| `zcode` | ✅ supported | `~/.zcode/agents/jtm-jira-tempo-reports.md` (agent, frontmatter `name`/`description`/`tools`), `~/.zcode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; since 0.11.0 also `jira-tempo-tracking-profile/` with the same two files) |
+| `claude` | ✅ supported | `~/.claude/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; since 0.11.0 also `jira-tempo-tracking-profile/` with the same two files) — skills-only, no agents file (VS Code cross-scans the claude agents dir and shows a duplicate picker entry) |
+| `pi` | ✅ supported | `~/.pi/agent/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; since 0.11.0 also `jira-tempo-tracking-profile/` with the same two files) — skills-only: pi has no agent-file convention |
+| `hermes` | ✅ supported | `~/.hermes/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; since 0.11.0 also `jira-tempo-tracking-profile/` with the same two files) — skills-only: hermes agents are runtime profiles, not markdown files |
+| `opencode` | ✅ supported | `~/.config/opencode/skills/jira-tempo-reports/` (`SKILL.md` + `JTM_AGENT.md`; since 0.11.0 also `jira-tempo-tracking-profile/` with the same two files) — skills-only convention |
 | `codex` | ⏭️ skipped | unsupported: no agent-file convention — `AGENTS.md` is machine-managed, safe manual placement is not defined |
 
 Actual `--list` output:

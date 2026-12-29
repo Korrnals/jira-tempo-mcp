@@ -83,7 +83,7 @@ build: sync-integration  ## python -m build (produces dist/); syncs integration 
 
 sync-integration:  ## Copy agent docs from copilot-integration/ into package data
 	@echo "==> sync-integration: copying agent docs into src/jira_tempo_mcp/integration/"
-	@for f in JTM_AGENT.md jira-tempo-reports.skill.md jtm-jira-tempo-reports.agent.md; do \
+	@for f in JTM_AGENT.md jira-tempo-reports.skill.md jira-tempo-tracking-profile.skill.md jtm-jira-tempo-reports.agent.md; do \
 		cp copilot-integration/$$f src/jira_tempo_mcp/integration/$$f && \
 		echo "  copied copilot-integration/$$f -> src/jira_tempo_mcp/integration/$$f"; \
 	done

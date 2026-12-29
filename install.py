@@ -49,8 +49,13 @@ SKILL_DIR_NAME = "jira-tempo-reports"
 SKILL_FILE_NAME = "jira-tempo-reports.skill.md"  # consolidated source filename
 INSTALLED_SKILL_FILE_NAME = "SKILL.md"  # VS Code expects this name in the skills dir
 JTM_AGENT_MD_NAME = "JTM_AGENT.md"  # universal knowledge doc, copied next to the agent
+# Issue #57: tracking-style profile — a second skill dir, same layout
+# (SKILL.md + a copy of JTM_AGENT.md next to it).
+PROFILE_SKILL_DIR_NAME = "jira-tempo-tracking-profile"
+PROFILE_SKILL_FILE_NAME = "jira-tempo-tracking-profile.skill.md"
 REPO_AGENT_SRC = PROJECT_ROOT / "copilot-integration" / AGENT_FILE_NAME
 REPO_SKILL_SRC = PROJECT_ROOT / "copilot-integration" / SKILL_FILE_NAME
+REPO_PROFILE_SKILL_SRC = PROJECT_ROOT / "copilot-integration" / PROFILE_SKILL_FILE_NAME
 REPO_JTM_AGENT_MD = PROJECT_ROOT / "copilot-integration" / JTM_AGENT_MD_NAME
 
 # Required env vars for non-interactive mode — must come from flag, env,
@@ -1122,6 +1127,13 @@ def print_agent_announcement() -> None:
     print(
         f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} Skill:    {skill_target}"
     )
+    profile_skill_target = (
+        COPILOT_SKILLS_DIR / PROFILE_SKILL_DIR_NAME / INSTALLED_SKILL_FILE_NAME
+    )
+    if profile_skill_target.exists():
+        print(
+            f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} Skill:    {profile_skill_target}"
+        )
     print(
         f"  {_color(C_ACCENT, '│', bold=True)} {_color(C_OK, '✓', bold=True)} Knowledge: {jtm_target}"
     )
@@ -1190,7 +1202,14 @@ def install_copilot_agent() -> bool:
     # Verify source artefacts exist (they are authored in parallel; if any
     # is missing, warn and skip — the agent is optional polish on top of MCP).
     missing = [
-        str(p) for p in (REPO_AGENT_SRC, REPO_SKILL_SRC, REPO_JTM_AGENT_MD) if not p.exists()
+        str(p)
+        for p in (
+            REPO_AGENT_SRC,
+            REPO_SKILL_SRC,
+            REPO_PROFILE_SKILL_SRC,
+            REPO_JTM_AGENT_MD,
+        )
+        if not p.exists()
     ]
     if missing:
         _warn("Copilot Chat agent source files are missing — skipping agent installation.")
@@ -1231,6 +1250,23 @@ def install_copilot_agent() -> bool:
     shutil.copy2(REPO_JTM_AGENT_MD, jtm_target)
     _ok(f"Knowledge doc installed: {jtm_target}")
 
+    # --- tracking-style profile skill (issue #57): second skill dir, same
+    # layout — SKILL.md + its own copy of the knowledge doc next to it ---
+    profile_dir_target = COPILOT_SKILLS_DIR / PROFILE_SKILL_DIR_NAME
+    profile_skill_file_target = profile_dir_target / INSTALLED_SKILL_FILE_NAME
+    profile_jtm_target = profile_dir_target / JTM_AGENT_MD_NAME
+    profile_dir_target.mkdir(parents=True, exist_ok=True)
+    if profile_skill_file_target.exists():
+        backup = _backup_file(profile_skill_file_target)
+        _ok(f"Backed up existing profile skill file → {backup}")
+    shutil.copy2(REPO_PROFILE_SKILL_SRC, profile_skill_file_target)
+    _ok(f"Profile skill installed: {profile_skill_file_target}")
+    if profile_jtm_target.exists():
+        backup = _backup_file(profile_jtm_target)
+        _ok(f"Backed up existing profile knowledge doc → {backup}")
+    shutil.copy2(REPO_JTM_AGENT_MD, profile_jtm_target)
+    _ok(f"Profile knowledge doc installed: {profile_jtm_target}")
+
     return True
 
 
@@ -1244,8 +1280,11 @@ def uninstall_copilot_agent() -> bool:
     _info("Remove Copilot Chat agent + skill + knowledge doc.")
 
     agent_target = COPILOT_AGENTS_DIR / AGENT_FILE_NAME
-    skill_dir_target = COPILOT_SKILLS_DIR / SKILL_DIR_NAME
-    # JTM_AGENT.md now lives inside the skill dir, so rmtree below covers it.
+    skill_dir_targets = [
+        COPILOT_SKILLS_DIR / SKILL_DIR_NAME,
+        COPILOT_SKILLS_DIR / PROFILE_SKILL_DIR_NAME,
+    ]
+    # JTM_AGENT.md lives inside each skill dir, so rmtree covers them.
 
     removed = 0
     if agent_target.exists():
@@ -1256,13 +1295,14 @@ def uninstall_copilot_agent() -> bool:
     else:
         _info(f"No agent file at {agent_target} — already clean.")
 
-    if skill_dir_target.exists():
-        with contextlib.suppress(OSError):
-            shutil.rmtree(skill_dir_target, ignore_errors=False)
-            _ok(f"Removed skill directory: {skill_dir_target}")
-            removed += 1
-    else:
-        _info(f"No skill directory at {skill_dir_target} — already clean.")
+    for skill_dir_target in skill_dir_targets:
+        if skill_dir_target.exists():
+            with contextlib.suppress(OSError):
+                shutil.rmtree(skill_dir_target, ignore_errors=False)
+                _ok(f"Removed skill directory: {skill_dir_target}")
+                removed += 1
+        else:
+            _info(f"No skill directory at {skill_dir_target} — already clean.")
 
     if removed == 0:
         _muted("Nothing to remove — agent was not installed (or already uninstalled).")
