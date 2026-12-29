@@ -977,6 +977,11 @@ class TestFormatWorklogDetails:
         assert "Worker: JIRAUSER1" in result
 
     def test_attributes_displayed(self) -> None:
+        # test-change: re-expectation (cause A — intentional contract change,
+        # issue #56 review finding D1). The attribute line now renders BOTH
+        # the display name and the raw write-key so the tool-description
+        # promise "get_worklog shows 'Name (_Internal_Name_)'" is TRUE; the
+        # old display-only form no longer exists. Rejection power unchanged.
         wl = {
             "tempoWorklogId": "123",
             "timeSpentSeconds": 60,
@@ -987,8 +992,8 @@ class TestFormatWorklogDetails:
         }
         result = _format_worklog_details(wl)
         assert "Attributes:" in result
-        assert "Attribute A: Devops" in result
-        assert "Attribute B: Удаленно" in result
+        assert "Attribute A (_Attribute A_): Devops" in result
+        assert "Attribute B (_Attribute B_): Удаленно" in result
 
     def test_no_attributes_no_section(self) -> None:
         wl = {"tempoWorklogId": "1", "timeSpentSeconds": 60}

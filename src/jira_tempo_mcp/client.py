@@ -33,13 +33,20 @@ def _retry_backoff_seconds(attempt: int) -> float:
 
 
 def _int_or_none(value: Any) -> int | None:
-    """Coerce a Jira seconds field (int, numeric string, None) to int|None."""
+    """Coerce a Jira seconds field (int, numeric string, None) to int|None.
+
+    R-10: negative values clamp to ``None`` — Jira does not store negative
+    spent/estimate seconds on an issue, and a negative reaching the
+    renderer would print a nonsense duration. "No usable data" is the
+    honest read of a negative.
+    """
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, int):
-        return value
+        return value if value >= 0 else None
     if isinstance(value, str) and value.strip().lstrip("-").isdigit():
-        return int(value.strip())
+        number = int(value.strip())
+        return number if number >= 0 else None
     return None
 
 
@@ -354,8 +361,9 @@ class JiraTempoClient:
         include_custom_fields: when True the ``fields`` filter is OMITTED so
         Jira returns every field of the issue, including ``customfield_*``.
         The response payload is much larger — the flag is opt-in and defaults
-        to False, which keeps the compact 9-field contract of previous
-        releases.
+        to False, which keeps the compact fixed-field-set contract of previous
+        releases (since issue #56 the default set also carries created,
+        updated and timetracking — no literal field count is promised).
         """
         url = f"{self._config.jira_api_base}/issue/{issue_key}"
         params: dict[str, Any] | None = None
@@ -670,7 +678,12 @@ class JiraTempoClient:
         projects = data.get("projects")
         if isinstance(projects, dict):
             # DC 8+/platform shape: {"KEY": {"issues": [{"fields": {...}}]}}
-            project_data: Any = projects.get(project_key) or next(iter(projects.values()), {})
+            # R-1/SEC-7 (issue #56 review wave): NO next(iter(...)) fallback —
+            # when the requested key is absent, falling back to an arbitrary
+            # other project's options was cross-project bleed (the response
+            # still labelled them as the requested project's). Absent key
+            # yields {} and the handler reports "no options" honestly.
+            project_data: Any = projects.get(project_key, {})
             if isinstance(project_data, dict):
                 for screen in project_data.get("issues", []) or []:
                     if isinstance(screen, dict):
@@ -1254,13 +1267,21 @@ class JiraTempoClient:
         """
         if not isinstance(jql, str) or not jql.strip():
             raise JiraTempoError("jql must be a non-empty string.")
-        if include_description:
-            fields = f"{fields},description"
+        # R-7: ordered split/dedup — the always-appended extras must not
+        # duplicate a name the caller already put in ``fields`` (a repeated
+        # JQL field name is harmless on the wire but pollutes the request
+        # shape and any test that counts names).
+        names = [name.strip() for name in fields.split(",") if name.strip()]
+        extras = ["description"] if include_description else []
         # Time-tracking triple is ALWAYS requested (issue #56): rows render
         # spent-vs-planned and created/updated so an agent can tell new work
         # from recurring work without re-reading each issue. Extra names in
         # ``fields`` still reach Jira; only the supported set is mapped out.
-        fields = f"{fields},timespent,timeoriginalestimate,progress"
+        extras += ["timespent", "timeoriginalestimate", "progress"]
+        for extra in extras:
+            if extra not in names:
+                names.append(extra)
+        fields = ",".join(names)
         # Cap the TOTAL result size at 100, but page through startAt/total
         # so the cap is honoured without early truncation on large result sets.
         capped_max = min(max_results, 100)
