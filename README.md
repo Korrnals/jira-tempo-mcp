@@ -100,13 +100,13 @@ stays): `python install.py --uninstall-agent`.
 
 ```bash
 cp .env.example .env  # fill in JIRA_BASE_URL, JIRA_USER, JIRA_PAT (chmod 600, gitignored)
-docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.11.0
+docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.11.1
 # or docker compose (docker-compose.yml at repo root): docker compose up -d
 ```
 
-> **Note (containers):** the ghcr channel is active — **0.11.0** and
+> **Note (containers):** the ghcr channel is active — **0.11.1** and
 > **latest** are published by the maintainer's release pipeline after
-> tagging; primary channels remain PyPI and npm. Pin `:0.11.0` for
+> tagging; primary channels remain PyPI and npm. Pin `:0.11.1` for
 > reproducibility; `:latest` tracks the newest release.
 
 ---
