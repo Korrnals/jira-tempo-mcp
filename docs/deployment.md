@@ -104,7 +104,7 @@ Published ghcr images follow semver-derived tags:
 
 | Release | Image tags on ghcr |
 | --- | --- |
-| `0.10.1` | `0.10.1`, `0.10`, `0`, `latest` |
+| `0.11.0` | `0.11.0`, `0.11`, `0`, `latest` |
 | `0.11.0-rc.1` (pre-release) | `0.11.0-rc.1` only — no `latest`, no semver short tags |
 
 Pin a full version tag for reproducibility; `:latest` tracks the newest

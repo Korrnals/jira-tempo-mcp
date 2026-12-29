@@ -100,14 +100,14 @@ jira-tempo-mcp update    # pip upgrade (wheel) — или git pull + переу�
 
 ```bash
 cp .env.example .env  # впишите JIRA_BASE_URL, JIRA_USER, JIRA_PAT (chmod 600, в .gitignore)
-docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.10.1
+docker run -i --rm --env-file .env ghcr.io/korrnals/jira-tempo-mcp:0.11.0
 # или docker compose (docker-compose.yml в корне репо): docker compose up -d
 ```
 
-> **Примечание (контейнеры):** канал ghcr активен — **0.10.1** и **latest**
-> опубликованы 2026-12-15; основные каналы остаются PyPI и npm.
-> Пиньте `:0.10.1` для воспроизводимости; `:latest` отслеживает новейший
-> релиз.
+> **Примечание (контейнеры):** канал ghcr активен — **0.11.0** и **latest**
+> публикуются релизным пайплайном мейнтейнера после тегирования; основные
+> каналы остаются PyPI и npm. Пиньте `:0.11.0` для воспроизводимости;
+> `:latest` отслеживает новейший релиз.
 
 ---
 
