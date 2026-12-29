@@ -232,3 +232,27 @@ def test_uninstall_copilot_agent_idempotent_when_not_installed(
     assert result is True
     assert fake_agent_paths["agents"].exists()
     assert fake_agent_paths["skills"].exists()
+
+
+# ---------------------------------------------------------------------------
+# R-4 cross-check — install.py skill-dir constants vs the package authority
+# ---------------------------------------------------------------------------
+
+
+def test_skill_dir_constants_match_specialist() -> None:
+    """``install.JTM_SKILL_DIR_NAMES`` and ``specialist.SKILL_DIR_NAMES``
+    must describe ONE set of JTM-owned skill dirs.
+
+    install.py is a bootstrap script that runs BEFORE the package is
+    installed, so it may not import ``jira_tempo_mcp`` — the constants are
+    duplicated on purpose. These tests run inside the venv, where the
+    import IS allowed, so the agreement is pinned here: drift between the
+    two would silently skip cleanup of a skill dir on one of the code
+    paths (install writes a dir uninstall never removes, or vice versa).
+    """
+    from jira_tempo_mcp import specialist  # venv-only import, not bootstrap-safe
+
+    assert tuple(specialist.SKILL_DIR_NAMES) == install.JTM_SKILL_DIR_NAMES
+    # The two skill FILE names must agree too — same artefacts, two views.
+    assert install.SKILL_FILE_NAME == specialist.SKILL_SOURCE_NAME
+    assert install.PROFILE_SKILL_FILE_NAME == specialist.PROFILE_SKILL_SOURCE_NAME

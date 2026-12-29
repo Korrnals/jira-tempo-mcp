@@ -139,9 +139,9 @@ class TestRegistry:
         profile_dests = [
             t.dest for t in plan.targets if t.artefact == specialist.PROFILE_SKILL_SOURCE_NAME
         ]
-        assert next(
-            t.dest for t in plan.targets if t.artefact == specialist.AGENT_FILE_NAME
-        ) == (home / ".copilot" / "agents" / specialist.AGENT_FILE_NAME)
+        assert next(t.dest for t in plan.targets if t.artefact == specialist.AGENT_FILE_NAME) == (
+            home / ".copilot" / "agents" / specialist.AGENT_FILE_NAME
+        )
         assert skill_dests == [
             home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"
         ]
@@ -162,9 +162,7 @@ class TestRegistry:
         home = Path.home()
         assert specialist.AGENT_FILE_NAME not in {t.artefact for t in plan.targets}
         skill_dests = [t.dest for t in plan.targets if t.artefact == specialist.SKILL_SOURCE_NAME]
-        assert skill_dests == [
-            home / ".claude" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"
-        ]
+        assert skill_dests == [home / ".claude" / "skills" / specialist.SKILL_DIR_NAME / "SKILL.md"]
         knowledge_parents = {
             t.dest.parent for t in plan.targets if t.artefact == specialist.KNOWLEDGE_DOC_NAME
         }
@@ -291,6 +289,13 @@ class TestRemoveFrom:
             fake_home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME
         ).exists() or not any(
             (fake_home / ".copilot" / "skills" / specialist.SKILL_DIR_NAME).iterdir()
+        )
+        # QA-05: the issue-#57 PROFILE skill dir is a remove target too —
+        # after remove_from it must be gone, or at least emptied of every
+        # JTM file (unlink-per-target + rmdir-if-empty).
+        profile_dir = fake_home / ".copilot" / "skills" / specialist.PROFILE_SKILL_DIR_NAME
+        assert profile_dir.exists() is False or not any(profile_dir.iterdir()), (
+            "profile skill dir still holds files after remove_from"
         )
         assert foreign_skill.read_bytes() == b"foreign\n"
 

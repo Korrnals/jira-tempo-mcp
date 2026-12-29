@@ -22,21 +22,28 @@ Harness              Layout (discovered on this host, 2026-10-02)
                      agent with frontmatter — the ``.agent.md`` artefact
                      already carries the required ``name``/``description``/
                      ``tools`` fields, so it is reused as-is, renamed to
-                     ``.md``) + ``~/.zcode/skills/jira-tempo-reports/``
-                     (``SKILL.md`` + ``JTM_AGENT.md``).
-``claude``           ``~/.claude/skills/jira-tempo-reports/`` (``SKILL.md`` +
-                     ``JTM_AGENT.md``) — skills-only, mirroring
-                     ``opencode_plan()`` shape: VS Code cross-scans the
-                     Claude agents dir, an extra agent file there would
-                     show a duplicate picker entry.
-``pi``               ``~/.pi/agent/skills/jira-tempo-reports/`` (``SKILL.md``
-                     + ``JTM_AGENT.md``) — skills-only: pi has no agent-file
-                     convention (it skips subagents).
-``hermes``           ``~/.hermes/skills/jira-tempo-reports/`` (``SKILL.md`` +
-                     ``JTM_AGENT.md``) — skills-only: hermes agents are
-                     runtime delegation profiles, not markdown files.
-``opencode``         ``~/.config/opencode/skills/jira-tempo-reports/``
-                     (``SKILL.md`` — opencode only has a skills convention).
+                     ``.md``) + ``~/.zcode/skills/jira-tempo-reports/`` +
+                     ``~/.zcode/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``).
+``claude``           ``~/.claude/skills/jira-tempo-reports/`` +
+                     ``~/.claude/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``) — skills-only,
+                     mirroring ``opencode_plan()`` shape: VS Code
+                     cross-scans the Claude agents dir, an extra agent file
+                     there would show a duplicate picker entry.
+``pi``               ``~/.pi/agent/skills/jira-tempo-reports/`` +
+                     ``~/.pi/agent/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``) — skills-only:
+                     pi has no agent-file convention (it skips subagents).
+``hermes``           ``~/.hermes/skills/jira-tempo-reports/`` +
+                     ``~/.hermes/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md``) — skills-only:
+                     hermes agents are runtime delegation profiles, not
+                     markdown files.
+``opencode``         ``~/.config/opencode/skills/jira-tempo-reports/`` +
+                     ``~/.config/opencode/skills/jira-tempo-tracking-profile/``
+                     (each: ``SKILL.md`` + ``JTM_AGENT.md`` — opencode only
+                     has a skills convention).
 ``codex``            UNSUPPORTED — ``~/.codex`` has no agent/skill file
                      convention readable on this host (only ``skills/.system``
                      with a system marker). Registered as skipped so the
@@ -474,6 +481,13 @@ def remove_from(harness: HarnessPlan) -> bool:
     Idempotent: missing paths are reported as 'already clean'. Directories
     created for JTM are removed when empty; never rmtree a dir that holds
     foreign files.
+
+    The double knowledge copy is an invariant, not a leftover: by design
+    ``KNOWLEDGE_DOC_NAME`` rides in BOTH ``SKILL_DIR_NAMES`` dirs — each
+    skill references "JTM_AGENT.md next to this skill file", so every dir
+    must carry its own copy. The two targets are distinct paths: this
+    function unlinks per target and rmdir's a skill dir only when empty,
+    which makes the removal order across the dirs irrelevant.
     """
     print(f"[{harness.name}] removing specialist files")
     if harness.note:
