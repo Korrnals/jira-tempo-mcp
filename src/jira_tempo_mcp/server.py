@@ -324,8 +324,9 @@ TOOLS: list[Tool] = [
             "the exact keys to pass in create_worklog/create_worklogs/update_worklog "
             "'attributes' (internal names are underscore-wrapped, e.g. "
             "'_Attribute A_'), whether each is required, its type, and the allowed "
-            "values for fixed-list attributes. Call it BEFORE writing worklogs on "
-            "any unfamiliar instance."
+            "values for fixed-list attributes. Attributes are capped at 200 with a "
+            "truncation notice, and each attribute's value list at 20 with an "
+            "ellipsis. Call it BEFORE writing worklogs on any unfamiliar instance."
         ),
         input_schema={"type": "object", "properties": {}, "required": []},
     ),
@@ -674,7 +675,8 @@ TOOLS: list[Tool] = [
         name="list_issue_types",
         description=(
             "List issue types offered by a project (read-only discovery, "
-            "issue #56) via project statuses. Returns '- Name (id=N)' lines. "
+            "issue #56) via project statuses. Returns '- Name (id=N)' lines "
+            "capped at 200 with a truncation notice. "
             "Use before create_issue/create_issue_from_template when the "
             "instance uses non-default type names, and as the issue_type input "
             "of list_field_options."
@@ -1416,6 +1418,16 @@ def _extract_worklog_attribute_map(wl: Any) -> dict[str, str]:
 # --- Required-attribute hint + batch failure classification (R-2/R-6, SEC-2/SEC-5) ---
 
 
+def _render_values_inline(values: list[Any], cap: int = 20) -> str:
+    """Join allowed values capped at ``cap``, trailing ``…`` when hidden.
+
+    Single source of the SEC-5 value cap, reused by the list_work_attributes
+    tool (SEC-6) so no discovery/hint surface echoes an unbounded value list.
+    """
+    shown = ", ".join(str(v) for v in values[:cap])
+    return shown + ("…" if len(values) > cap else "")
+
+
 def _render_required_attr_hint(attr_defs: list[dict[str, Any]]) -> list[str]:
     """Render required work-attribute definition lines for BOTH write paths.
 
@@ -1434,9 +1446,7 @@ def _render_required_attr_hint(attr_defs: list[dict[str, Any]]) -> list[str]:
         line = f"  - {key} ({name}): required, type={atype}"
         values = a.get("values") or []
         if values:
-            shown = ", ".join(str(v) for v in values[:20])
-            ellipsis = "…" if len(values) > 20 else ""
-            line += f", values: [{shown}{ellipsis}]"
+            line += f", values: [{_render_values_inline(values)}]"
         lines.append(_redact_body(line))
     return lines
 
@@ -1867,14 +1877,17 @@ async def _handle_list_work_attributes(
             "instance or none are configured. Worklogs here do not need an "
             "'attributes' value."
         )
+    cap = 200
     lines = [f"Tempo work attributes ({len(attrs)}):"]
-    for a in attrs:
+    for a in attrs[:cap]:
         req = "required" if a.get("required") else "optional"
         line = f"- {a.get('key', '?')} — {a.get('name', '?')} [{a.get('type', '?')}, {req}]"
         values = a.get("values") or []
         if values:
-            line += f" values: [{', '.join(values)}]"
+            line += f" values: [{_render_values_inline(values)}]"
         lines.append(line)
+    if len(attrs) > cap:
+        lines.append(f"... and {len(attrs) - cap} more (truncated at {cap}).")
     lines.append(
         "Pass the listed keys verbatim in create_worklog / create_worklogs / "
         "update_worklog 'attributes' (they already carry the internal "
@@ -1941,10 +1954,13 @@ async def _handle_list_issue_types(
             f"Project {project_key} exposes no issue types to this user "
             "(or the key is wrong — check list_projects)."
         )
+    cap = 200
     lines = [f"Issue types for {project_key} ({len(issue_types)}):"]
-    for it in issue_types:
+    for it in issue_types[:cap]:
         id_part = f" (id={it['id']})" if it.get("id") else ""
         lines.append(f"- {it['name']}{id_part}")
+    if len(issue_types) > cap:
+        lines.append(f"... and {len(issue_types) - cap} more (truncated at {cap}).")
     return "\n".join(lines)
 
 

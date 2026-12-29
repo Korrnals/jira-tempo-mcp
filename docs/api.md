@@ -373,7 +373,9 @@ it **before writing worklogs on an unfamiliar instance**.
 
 **Parameters:** none.
 
-**Returns:** one line per attribute:
+**Returns:** one line per attribute, capped at 200 entries with a
+truncation notice (the header keeps the true total); inline allowed
+values are capped at 20 per attribute with a trailing ellipsis:
 
 ```text
 Tempo work attributes (2):
@@ -589,7 +591,8 @@ data** instead of UI screenshots.
 | `project_key` | string | yes | Project key whose create screen defines the options (case-insensitive). |
 | `issue_type` | string | yes | Issue type name as listed by `list_issue_types` (e.g. `Task`). |
 
-**Returns:**
+**Returns:** one line per allowed value, capped at 200 entries with a
+truncation notice (the header keeps the true total):
 
 ```text
 Options for customfield_XXXXX (PROJECT/Task) — 4 value(s):
@@ -630,8 +633,9 @@ List the issue types one project offers (read-only, issue #56). Maps to
 | --- | --- | --- | --- |
 | `project_key` | string | yes | Project key (e.g. `PROJECT`). |
 
-**Returns:** `- Name (id=N)` lines; an unknown project key surfaces as the
-Jira `404` error message.
+**Returns:** `- Name (id=N)` lines, capped at 200 entries with a truncation
+notice (the header keeps the true total); an unknown project key surfaces as
+the Jira `404` error message.
 
 ---
 

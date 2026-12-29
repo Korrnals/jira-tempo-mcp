@@ -412,6 +412,56 @@ class TestListWorkAttributes:
         result = await _handle_list_work_attributes({}, _make_config(), cast(JiraTempoClient, mock))
         assert "No Tempo work attributes" in result
 
+    async def test_250_attributes_truncated_at_200(self) -> None:
+        """SEC-6: rendered attribute rows are capped at 200 (sibling discipline
+        of list_projects / list_field_options) — header states the TRUE total,
+        exactly the first 200 attributes render, and the cap line names the
+        number of hidden rows. The instructional footer stays last."""
+        attrs = [
+            {
+                "key": f"_{i:03d}_",
+                "name": f"A{i}",
+                "type": "STATIC_LIST",
+                "required": False,
+                "values": [],
+            }
+            for i in range(250)
+        ]
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_work_attributes.return_value = attrs
+        result = await _handle_list_work_attributes({}, _make_config(), cast(JiraTempoClient, mock))
+        lines = result.splitlines()
+        assert lines[0] == "Tempo work attributes (250):"
+        assert lines[-2] == "... and 50 more (truncated at 200)."
+        # header + 200 attribute rows + cap notice + trailing footer line
+        assert len(lines) == 1 + 200 + 1 + 1
+        assert "- _000_ — A0 [STATIC_LIST, optional]" in lines
+        assert "- _199_ — A199 [STATIC_LIST, optional]" in lines
+        assert "- _200_" not in result
+        assert "- _249_" not in result
+
+    async def test_values_capped_at_20_with_ellipsis(self) -> None:
+        """SEC-6: each attribute's inline allowed-values join is capped at 20
+        values with a trailing ellipsis (mirrors the SEC-5 hint cap) — the
+        hidden values never appear in the response."""
+        attrs = [
+            {
+                "key": "_Big_",
+                "name": "Big list",
+                "type": "STATIC_LIST",
+                "required": False,
+                "values": [f"v{i:02d}" for i in range(1, 31)],
+            }
+        ]
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_work_attributes.return_value = attrs
+        result = await _handle_list_work_attributes({}, _make_config(), cast(JiraTempoClient, mock))
+        assert "values: [v01, v02" in result
+        assert "v20" in result
+        assert "…" in result
+        assert "v21" not in result
+        assert "v30" not in result
+
     def test_tool_registered(self) -> None:
         assert "list_work_attributes" in {t.name for t in TOOLS}
 
@@ -956,6 +1006,26 @@ class TestProjectDiscovery:
         assert "- PRJ199: N199 (software)" in lines
         assert "- PRJ200:" not in result
         assert "- PRJ249:" not in result
+
+    async def test_250_issue_types_truncated_at_200(self) -> None:
+        """SEC-6: same cap discipline as list_projects — header keeps the
+        true total (250), exactly 200 issue-type lines render, and the cap
+        line names the hidden rows."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_project_issue_types.return_value = [
+            {"id": str(i), "name": f"T{i:03d}"} for i in range(250)
+        ]
+        result = await _handle_list_issue_types(
+            {"project_key": "PROJ"}, _make_config(), cast(JiraTempoClient, mock)
+        )
+        lines = result.splitlines()
+        assert lines[0] == "Issue types for PROJ (250):"
+        assert lines[-1] == "... and 50 more (truncated at 200)."
+        assert len(lines) == 1 + 200 + 1
+        assert "- T000 (id=0)" in lines
+        assert "- T199 (id=199)" in lines
+        assert "(id=200)" not in result
+        assert "(id=249)" not in result
 
 
 # --- schema text pins (#2) -------------------------------------------------------
