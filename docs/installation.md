@@ -72,7 +72,7 @@ npm i -g jira-tempo-mcp
 
 > 💡 **Tip:** the package is published to PyPI and npm — both indexes are the
 > primary install channels. A specific version can be pinned:
-> `pip install jira-tempo-mcp==0.11.0`.
+> `pip install jira-tempo-mcp==0.11.1`.
 
 > ⚠️ **Supported runtime:** the dedicated venv created by
 > `scripts/install.sh` (Path 1) is the only supported runtime. A pipx or
