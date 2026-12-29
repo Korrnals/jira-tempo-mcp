@@ -13,7 +13,7 @@ Track time, list worklogs, and generate weekly reports from your AI agent
 | Topic | Document | What you will learn |
 | --- | --- | --- |
 | ⭐ Examples | [examples/README.md](examples/README.md) (RU: [examples/README.ru.md](examples/README.ru.md)) | ready-to-copy cases for every function — with the exact requests to give your AI agent |
-| ✨ Features | [features.md](features.md) | capability map — the 25 MCP tools in groups, CLI, AI specialist agent |
+| ✨ Features | [features.md](features.md) | capability map — the 30 MCP tools in groups, CLI, AI specialist agent |
 | 📦 Install | [installation.md](installation.md) | `python install.py`, pip, Docker, venv |
 | ⚙️ Configure | [configuration.md](configuration.md) | env vars, `.env.local`, `.env`, examples |
 | 🔌 MCP integration | [mcp-integration.md](mcp-integration.md) | VS Code `mcp.json`, `envFile`, workspace config |

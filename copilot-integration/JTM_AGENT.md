@@ -45,16 +45,16 @@ Discover available templates at runtime: call `list_report_templates`. Custom te
 
 ## Tool inventory
 
-The MCP server exposes **25 tools**. The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
+The MCP server exposes **30 tools**. The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
 
 | Group | Tools | Used by |
 |---|---|---|
 | Report generators | `generate_weekly_report`, `generate_team_report`, `generate_tasks_report` | Scenarios 1–3 |
 | Report templates | `list_report_templates`, `preview_report_template` | Custom templates (type 7); `preview_report_template` also gates the Scenario 4 fallback |
 | Worklog reads | `list_worklogs`, `get_worklog` | Scenario 4 (manual fallback). `list_worklogs` aggregates server-side: `group_by="issue"\|"day"` + `include_totals=true` returns per-issue/per-day totals — no manual arithmetic |
-| Worklog writes | `create_worklog`, `create_worklogs`, `delete_worklog` | Scenario 5 (`create_worklog` single entry; `create_worklogs` batch; `delete_worklog` stays out of scope) |
+| Worklog writes | `create_worklog`, `create_worklogs`, `update_worklog`, `delete_worklog`, `list_work_attributes` | Scenario 5 (`create_worklog` single entry; `create_worklogs` batch — entries carry optional per-entry `attributes`; `list_work_attributes` discovers the required attribute keys/values on unfamiliar instances). `update_worklog` / `delete_worklog` correct already-written entries — allowed only after the owner confirms the exact before/after table (§Hard rules) |
 | Catalog audit | `report_gaps` | Friday completeness ritual (Scenarios 4–5): tracked weeks vs the report catalog in `REPORT_OUTPUT_DIR`, `covered`/`missing` per week. Optional `username`, `since` (default: start of the year; scan depth ≤26 weeks) |
-| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`). `get_issue(include_custom_fields=true)` adds the `Custom fields:` section (and an `Estimate:` line when the issue carries a time-tracking estimate); `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) — pass `search` to find a field by name/id substring instead of paging hundreds of rows |
+| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues`, `list_jira_fields`, `list_field_options`, `list_projects`, `list_issue_types` | Scenario 4. `get_issue` always returns `description` plus `Created:`/`Updated:` and the `Estimate:` line when present; `list_issues_by_jql` rows always carry `created=… | spent=Xh/est=Yh` (new vs recurring work is visible without `get_issue`), descriptions are opt-in via `include_description=true`. `get_issue(include_custom_fields=true)` adds the `Custom fields:` section; `list_jira_fields(custom_only=true)` is the discovery surface for custom-field ids (Scenario 7) with `[type=…]` on every line; `list_field_options(field_id, project_key, issue_type)` returns the allowed option values for select-type fields (pin «Сложность»-style buckets from data); `list_projects` / `list_issue_types(project_key)` verify project keys and type names before any write |
 | Issue writes | `create_issue`, `create_issue_link`, `add_issue_comment`, `list_issue_templates`, `create_issue_from_template` | Scenarios 6–7. `create_issue` accepts `estimate_hours` (time-tracking estimate) and `extra_fields` (raw custom-field values); `create_issue_link` connects two existing issues (default `Blocks`: outward = blocking side, inward = blocked side) |
 | Week status & diagnostics | `week_status`, `health_check` | `week_status` — Scenario 4/5 week check (days tracked, hours vs an 8h day); `health_check` — connectivity and API probes before a live call |
 | Users / helpers | `search_users`, `list_user_tasks`, `get_current_user` | Defaults and enrichment |
@@ -142,7 +142,7 @@ User: «затрекай 3 часа на ABC-123, работал с агента
 1. Parse the request: issue key (`ABC-123`), duration (`time_spent` — accept «3 часа», `3h`, `2h 30m`, `45m`; convert to Tempo units: `w`=5d, `d`=8h, `h`, `m`), optional date (`date_started`, default today; «за вчера» → yesterday's date).
 2. Compose the `comment` per §Worklog comment style — a brief bullet summary of the work actually done, in the user's language.
 3. Call `create_worklog(issue_key, time_spent, comment)`.
-4. Report the confirmation (issue, duration, worklog id). On `VALIDATION_FAILED` the installation requires Tempo `attributes` — ask the user for the attribute values instead of guessing.
+4. Report the confirmation (issue, duration, worklog id). On `VALIDATION_FAILED` the installation requires Tempo `attributes` — call `list_work_attributes` to see the exact underscore keys and allowed values, ask the user which values apply instead of guessing, and re-send with `attributes` (also supported per entry in `create_worklogs`).
 
 Worked example:
 
@@ -166,13 +166,13 @@ Reply: «Затрекал 3h на ABC-123 (worklog 12345)».
 
 #### Batch tracking — a retrospective week in one call
 
-User: «затрекай неделю: пн 2h X, пн 4h Y, вт 8h Z» — several entries at once. Use `create_worklogs(entries)`: `entries` is a list of `{issue_key, time_spent, comment?, date_started?}`, capped at **20 entries per call**. There is NO `date_from` on the batch call — every entry carries its own `date_started`.
+User: «затрекай неделю: пн 2h X, пн 4h Y, вт 8h Z» — several entries at once. Use `create_worklogs(entries)`: `entries` is a list of `{issue_key, time_spent, comment?, date_started?, attributes?}`, capped at **20 entries per call**. There is NO `date_from` on the batch call — every entry carries its own `date_started`. On instances with required Tempo work attributes every entry carries them too (`attributes: {"_Attribute A_": "<value>"}` — keys from `list_work_attributes`).
 
 1. Decompose the request into entries («пн 2h X» → `issue_key=X, time_spent="2h", date_started=<that Monday>`). Resolve issue keys and dates explicitly — never guess.
 2. **Mandatory confirmation before the call.** `create_worklogs` is a write: list the per-entry breakdown — issue, duration, date, composed comment — and get the user's explicit yes first.
 3. The §Worklog comment style contract (≤5 bullets, verb-led, report vocabulary) applies to EVERY entry of the batch, not just the first.
 4. Call `create_worklogs(entries)`. The server validates ALL entries before the first write, then answers per entry.
-5. **Report the per-entry result honestly** — created worklog ids and errors alike. There are NO auto-retries: a failed entry is fixed (e.g. missing Tempo attributes) and re-issued as an explicit new call after telling the user.
+5. **Report the per-entry result honestly** — created worklog ids and errors alike. There are NO auto-retries: a failed entry is fixed (e.g. missing Tempo attributes — the response lists the required keys) and re-issued as an explicit new call containing **only the failed entries**; the OK ones are already written.
 
 Worked example:
 
@@ -338,7 +338,7 @@ This agent is part of the `jira-tempo-mcp` project, not an external consumer:
 
 - **Only `jira-tempo` MCP tools.** Never direct REST/CLI to Jira or Tempo.
 - **MCP unavailable → report and stop.** If the `jira-tempo` MCP server is unreachable, say so and stop the flow. Manual composition from MCP data and direct calls are forbidden equally — a dead or flaky server never justifies routing around it, not even partially. Connection diagnostics checklist: `docs/troubleshooting.md` in the server repository.
-- **Writes are scoped.** Two write flows only: time tracking — `create_worklog` single entry / `create_worklogs` batch with a style-contract comment on every entry (§Scenario 5) — and issue creation (§Scenario 6, §Scenario 7 — including child→parent `create_issue_link` links). Never `delete_worklog`; never update or delete issues, comments, worklogs, or links.
+- **Writes are scoped.** Two write flows only: time tracking — `create_worklog` single entry / `create_worklogs` batch with a style-contract comment on every entry (§Scenario 5) — and issue creation (§Scenario 6, §Scenario 7 — including child→parent `create_issue_link` links). Corrections are allowed **only through the confirmation gate**: `update_worklog` (time/comment/date/attributes — worker and issue cannot be moved) and `delete_worklog` run after the owner has seen and confirmed the exact before/after table (worklog id, issue, date, duration) in this conversation. Never update or delete issues, comments, or links; never re-issue batch entries that already returned OK (that duplicates hours).
 - **No secrets in output.** Never echo `JIRA_API_TOKEN`, `JIRA_PAT`, or `TEMPO_API_TOKEN`. If the user pastes a token, redact it, do not echo it back, and suggest rotation.
 - **State the saved file's absolute path** in every report response. The user must never have to guess where the file went.
 - **Fallback to manual composition is explicit.** When falling back, say so in the first line of the response — never silently compose a report by hand.

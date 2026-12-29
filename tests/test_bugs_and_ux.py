@@ -592,18 +592,29 @@ class TestUX2GetIssueExpanded:
         )
         assert "Estimate:" not in result
 
-    async def test_estimate_line_absent_without_opt_in(self) -> None:
-        """D5: compact mode (flag off) never carries the Estimate line."""
+    async def test_estimate_created_surfaces_in_compact_mode(self) -> None:
+        """Issue #56 supersedes D5's compact-mode exclusion: the compact
+        request now includes timetracking/created/updated, so the Estimate
+        and Created lines appear WITHOUT the opt-in flag. The 'Custom
+        fields:' SECTION still requires include_custom_fields=True."""
         config = _make_config()
         mock_client = AsyncMock(spec=JiraTempoClient)
         mock_client.get_issue.return_value = {
             "key": "DEVOPS-100",
-            "fields": {"summary": "Test issue", "timetracking": {"originalEstimate": "32h"}},
+            "fields": {
+                "summary": "Test issue",
+                "timetracking": {"originalEstimate": "32h"},
+                "created": "2026-12-01T09:00:00.000+0300",
+                "updated": "2026-12-20T18:00:00.000+0300",
+            },
         }
         result = await _handle_get_issue(
             {"issue_key": "DEVOPS-100"}, config, cast(JiraTempoClient, mock_client)
         )
-        assert "Estimate:" not in result
+        assert "Estimate: 32h" in result
+        assert "Created: 2026-12-01" in result
+        assert "Updated: 2026-12-20" in result
+        assert "Custom fields:" not in result
 
     async def test_include_custom_fields_non_bool_rejected(self) -> None:
         """B4: include_custom_fields='false' (a string) -> ValueError, no call."""
@@ -966,6 +977,11 @@ class TestFormatWorklogDetails:
         assert "Worker: JIRAUSER1" in result
 
     def test_attributes_displayed(self) -> None:
+        # test-change: re-expectation (cause A — intentional contract change,
+        # issue #56 review finding D1). The attribute line now renders BOTH
+        # the display name and the raw write-key so the tool-description
+        # promise "get_worklog shows 'Name (_Internal_Name_)'" is TRUE; the
+        # old display-only form no longer exists. Rejection power unchanged.
         wl = {
             "tempoWorklogId": "123",
             "timeSpentSeconds": 60,
@@ -976,8 +992,8 @@ class TestFormatWorklogDetails:
         }
         result = _format_worklog_details(wl)
         assert "Attributes:" in result
-        assert "Attribute A: Devops" in result
-        assert "Attribute B: Удаленно" in result
+        assert "Attribute A (_Attribute A_): Devops" in result
+        assert "Attribute B (_Attribute B_): Удаленно" in result
 
     def test_no_attributes_no_section(self) -> None:
         wl = {"tempoWorklogId": "1", "timeSpentSeconds": 60}
@@ -1444,15 +1460,29 @@ class TestListJiraFieldsTool:
 # --- tool inventory guard: 23 -> 25 --------------------------------------------
 
 
-class TestToolInventory25:
-    def test_tools_registry_has_25_entries(self) -> None:
-        assert len(TOOLS) == 25
+class TestToolInventory30:
+    def test_tools_registry_has_30_entries(self) -> None:
+        assert len(TOOLS) == 30
 
     def test_new_tools_registered_in_both_tables(self) -> None:
         names = {t.name for t in TOOLS}
         assert {"create_issue_link", "list_jira_fields"} <= names
         assert "create_issue_link" in _TOOL_HANDLERS
         assert "list_jira_fields" in _TOOL_HANDLERS
+
+    def test_issue56_tools_registered_in_both_tables(self) -> None:
+        # Issue #56 discovery/correction wave: every new tool must exist in
+        # BOTH the registry and the dispatch table — a schema without a
+        # handler (or the inverse) is a silent "unknown tool" at call time.
+        for name in (
+            "update_worklog",
+            "list_work_attributes",
+            "list_field_options",
+            "list_projects",
+            "list_issue_types",
+        ):
+            assert name in {t.name for t in TOOLS}, f"{name} missing from TOOLS"
+            assert name in _TOOL_HANDLERS, f"{name} missing from _TOOL_HANDLERS"
 
     def test_create_issue_link_schema_direction_documented(self) -> None:
         by_name = {t.name: t for t in TOOLS}

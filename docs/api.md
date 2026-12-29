@@ -1,6 +1,6 @@
 # 🌐 API — MCP tools
 
-The server exposes 25 tools over the Model Context Protocol. Each tool is
+The server exposes 30 tools over the Model Context Protocol. Each tool is
 defined in `src/jira_tempo_mcp/server.py` and dispatched through a table
 (`_TOOL_HANDLERS`).
 
@@ -13,12 +13,17 @@ defined in `src/jira_tempo_mcp/server.py` and dispatched through a table
 | [`list_worklogs`](#-list_worklogs) | Worklogs | List worklogs for a date range or single day |
 | [`get_worklog`](#-get_worklog) | Worklogs | Get a single worklog by Tempo ID |
 | [`create_worklog`](#-create_worklog) | Worklogs | Track time on a Jira issue |
-| [`create_worklogs`](#-create_worklogs) | Worklogs | Track time in batch — up to 20 worklogs per call (write) |
-| [`delete_worklog`](#-delete_worklog) | Worklogs | Delete a worklog by ID |
-| [`get_issue`](#-get_issue) | Issues | Get Jira issue metadata (9 fields, incl. description; custom fields opt-in) |
+| [`create_worklogs`](#-create_worklogs) | Worklogs | Track time in batch — up to 20 worklogs per call, per-entry attributes (write) |
+| [`delete_worklog`](#-delete_worklog) | Worklogs | Delete a worklog by ID (owner-confirmed) |
+| [`update_worklog`](#-update_worklog) | Worklogs | Correct a worklog's time/comment/date/attributes (owner-confirmed) |
+| [`list_work_attributes`](#-list_work_attributes) | Worklogs | Discover Tempo work attributes: keys, types, required, allowed values |
+| [`get_issue`](#-get_issue) | Issues | Get Jira issue metadata (incl. created/updated + estimate; custom fields opt-in) |
 | [`create_issue`](#-create_issue) | Issues | Create a new issue (optionally a subtask) with estimate + custom fields |
 | [`create_issue_link`](#-create_issue_link) | Issues | Create a typed link between two issues (write; default `Blocks`) |
-| [`list_jira_fields`](#-list_jira_fields) | Issues | Discover Jira field definitions (read-only; custom fields by default) |
+| [`list_jira_fields`](#-list_jira_fields) | Issues | Discover Jira field definitions incl. schema type (read-only) |
+| [`list_field_options`](#-list_field_options) | Issues | List a select-type field's allowed values per project/issue-type |
+| [`list_projects`](#-list_projects) | Issues | List Jira projects visible to the token owner |
+| [`list_issue_types`](#-list_issue_types) | Issues | List the issue types a project offers |
 | [`add_issue_comment`](#-add_issue_comment) | Issues | Add a comment to an existing issue |
 | [`list_issue_templates`](#-list_issue_templates) | Issues | List available task templates (builtin + user overrides) |
 | [`create_issue_from_template`](#-create_issue_from_template) | Issues | Create a parent issue plus child subtasks from a task template (or attach children to an existing parent) |
@@ -145,7 +150,7 @@ the token owner unless `author_account_id` is given.
 | `comment` | string | no | Optional worklog comment |
 | `date_started` | string | no | Date in `YYYY-MM-DD` format (e.g. `2026-06-19`). Full ISO datetimes are also accepted and normalized to a date. Defaults to today. |
 | `author_account_id` | string | no | Optional Tempo worker key. Defaults to token owner. |
-| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. |
+| `attributes` | object | no | Optional Tempo work attributes (e.g. `{"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}`). **Required on some installations** — if you get `VALIDATION_FAILED`, provide them. Keys are the internal underscore-wrapped names, NOT display names — discover keys and legal values with [`list_work_attributes`](#-list_work_attributes) (issue #56). |
 
 > 💡 **Tip:** Duration units: `w` (week = 5d), `d` (day = 8h), `h` (hour), `m` (minute).
 
@@ -199,20 +204,31 @@ owner.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entries` | array<object> | yes | 1–20 entries. Each entry: `issue_key` (string, required — e.g. `PROJECT-100`), `time_spent` (string, required — e.g. `1h 30m`), `comment` (string, optional), `date_started` (string, optional — `YYYY-MM-DD`, defaults to today). |
+| `entries` | array<object> | yes | 1–20 entries. Each entry: `issue_key` (string, required — e.g. `PROJECT-100`), `time_spent` (string, required — e.g. `1h 30m`), `comment` (string, optional), `date_started` (string, optional — `YYYY-MM-DD`, defaults to today), `attributes` (object, optional — Tempo work attributes, see below). |
+
+> 🔑 **Attribute keys (issue #56).** On installations with **required Tempo
+> work attributes**, every entry must carry them — otherwise the API rejects
+> the write. Keys are the **internal attribute names wrapped in underscores**
+> (`_Specialization_`, `_FormatOfWork_`), not the display names: the accepted
+> keys and their legal values come from
+> [`list_work_attributes`](#-list_work_attributes), and `get_worklog` prints
+> an attribute as `Name (_Internal_Name_)`.
 
 **Semantics:**
 
 - **Cap:** at most 20 entries per call. A larger batch is rejected outright —
   split it into several calls.
 - **Validate-then-write:** *all* entries are validated (issue key format,
-  duration parsing, entry count) **before the first write**. Any invalid
-  entry fails the whole call and **nothing is written** — no partial batch
-  from malformed input.
+  duration parsing, entry count, attributes shape) **before the first
+  write**. Any invalid entry fails the whole call and **nothing is written** —
+  no partial batch from malformed input.
 - **Per-entry results:** entries that pass validation are written one by one;
   the response reports `ok`/`error` per entry. If one entry fails at the API
   level (e.g. Tempo rejects it), the remaining entries **continue** — there
   are no auto-retries, a failed entry stays unwritten.
+- **Required-attribute hint:** when failures look like missing required
+  attributes, the response appends the exact keys and allowed values —
+  retry **only the failed entries** (the OK ones are already written).
 
 **Example call:**
 
@@ -225,7 +241,8 @@ owner.
         "issue_key": "PROJECT-100",
         "time_spent": "1h 30m",
         "comment": "Implemented login flow",
-        "date_started": "2026-06-19"
+        "date_started": "2026-06-19",
+        "attributes": {"_Attribute A_": "Devops", "_Attribute B_": "Remote"}
       },
       {
         "issue_key": "PROJECT-101",
@@ -237,23 +254,21 @@ owner.
 }
 ```
 
-**Returns:** one line per entry:
+**Returns:** one line per entry plus a summary:
 
 ```text
-Batch worklogs: 2 entries.
-- PROJECT-100 2026-06-19: ok (id=12345)
-- PROJECT-101 2026-06-19: ok (id=12346)
-Created 2 of 2 worklogs.
+Batch result: 2 recorded, 0 failed (of 2 entries).
+- [1] OK PROJECT-100 — 1h 30m on 2026-06-19 — Worklog ID: 12345
+- [2] OK PROJECT-101 — 45m on 2026-06-19 — Worklog ID: 12346
 ```
 
 On a per-entry API failure (the rest continue):
 
 ```text
-Batch worklogs: 3 entries.
-- PROJECT-100 2026-06-19: ok (id=12345)
-- PROJECT-102 2026-06-19: error (Jira/Tempo API error: 400 ...)
-- PROJECT-103 2026-06-19: ok (id=12347)
-Created 2 of 3 worklogs.
+Batch result: 2 recorded, 1 failed (of 3 entries).
+- [1] OK PROJECT-100 — 1h 30m on 2026-06-19 — Worklog ID: 12345
+- [2] FAILED PROJECT-102 — 1h on 2026-06-19 — Jira/Tempo API error: ...
+- [3] OK PROJECT-103 — 2h on 2026-06-19 — Worklog ID: 12347
 ```
 
 ---
@@ -261,7 +276,10 @@ Created 2 of 3 worklogs.
 ## 🗑️ `delete_worklog`
 
 Delete a Tempo worklog by its ID. Use for undo/correction of mis-tracked
-time.
+time. **Destructive** — in the JTM agent flow it runs only after the owner
+confirmed the exact entry (id, issue, date, duration) in the conversation;
+prefer [`update_worklog`](#-update_worklog) when the entry only needs
+correcting.
 
 **Parameters:**
 
@@ -286,13 +304,87 @@ Deleted worklog 12345.
 
 ---
 
+## ✏️ `update_worklog`
+
+Correct an existing Tempo worklog **without deleting it** (issue #56):
+change time, comment, date and/or attributes. Partial update — only the
+fields you pass change. This is what makes time **redistribution within a
+fixed daily budget** possible (e.g. move 1h from one issue to another for
+the same day) without touching the UI.
+
+> ⚠️ **Write operation, owner-confirmed.** Show the before/after table and
+> get confirmation before calling. The **worker and the issue cannot be
+> moved** — Tempo rejects that; to re-assign time to a *different* issue,
+> update the existing entry to the new duration (or delete it after
+> confirmation) and create the counterpart with
+> [`create_worklog`](#-create_worklog).
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `worklog_id` | string | yes | Tempo worklog ID to update |
+| `time_spent` | string | no | New total duration (`1h 30m`, `2h`, `45m`); must be positive |
+| `comment` | string | no | New comment (empty string clears it) |
+| `date_started` | string | no | New date — `YYYY-MM-DD` or full ISO datetime |
+| `attributes` | object | no | Replacement attributes, internal `_Name_` keys (see `list_work_attributes`) |
+
+At least one of the optional fields must be provided — an empty change set
+is rejected before any network call.
+
+**Example call:**
+
+```json
+{
+  "name": "update_worklog",
+  "arguments": { "worklog_id": "12345", "time_spent": "1h" }
+}
+```
+
+**Returns:**
+
+```text
+Updated worklog 12345: time → 1h
+---
+Worklog details:
+Worklog 12345:
+  ...
+```
+
+---
+
+## 🧾 `list_work_attributes`
+
+Discover the Tempo **work attributes** of the connected instance
+(read-only, issue #56): the exact keys to pass in `attributes` of
+`create_worklog` / `create_worklogs` / `update_worklog`, whether each is
+required, its type, and the allowed values for fixed-list attributes. Call
+it **before writing worklogs on an unfamiliar instance**.
+
+**Parameters:** none.
+
+**Returns:** one line per attribute:
+
+```text
+Tempo work attributes (2):
+- _Attribute A_ — Attribute A [STATIC_LIST, required] values: [Devops, Support]
+- _Attribute B_ — Attribute B [STATIC_LIST, optional] values: [Office, Remote]
+Pass the listed keys verbatim in create_worklog / create_worklogs / update_worklog 'attributes' (they already carry the internal underscore form).
+```
+
+When the endpoint is unavailable or no attributes are configured, the
+response says worklogs here do not need an `attributes` value.
+
+---
+
 ## 📋 `get_issue`
 
 Get Jira issue metadata: summary, description, status, project, priority,
-assignee, due date, issue type, and components (9 fields). With
-`include_custom_fields=true` the request drops the fields filter (Jira
-returns every field) and the response gains an `Estimate:` line (the
-issue's `timetracking.originalEstimate`, when present) plus a
+assignee, due date, issue type, components, and — since issue #56 —
+`Created:` / `Updated:` dates. An `Estimate:` line
+(`timetracking.originalEstimate`) renders whenever the issue carries one,
+in both modes. With `include_custom_fields=true` the request drops the
+fields filter (Jira returns every field) and the response gains a
 `Custom fields:` section with the issue's non-empty `customfield_*` values
 — the discovery surface for `extra_fields` keys.
 
@@ -322,6 +414,8 @@ Priority: High
 Assignee: John Doe
 Due date: 2026-06-20
 Issue type: Task
+Created: 2026-06-01
+Updated: 2026-06-18
 Components: Backend, API
 Description: Login fails for LDAP users after session timeout.
 Estimate: 32h
@@ -330,8 +424,9 @@ Custom fields:
   customfield_YYYYY: Example Service (portal, example.com)
 ```
 
-The `Estimate:` line renders only with `include_custom_fields=true` and only
-when the issue carries a time-tracking estimate. Empty custom-field values
+The `Created:` / `Updated:` / `Estimate:` lines render whenever Jira
+returns those fields (the compact request includes them since issue #56);
+empty custom-field values
 (`None`, `""`, `[]`, `{}`) are omitted. Dict values unwrap to their `value`
 or `name` entry (the shapes Jira uses for select-type custom fields);
 anything else renders as compact JSON.
@@ -432,8 +527,12 @@ in the response text. The write is NOT retried and NOT rolled back.
 ## 🧾 `list_jira_fields`
 
 List Jira field definitions (read-only discovery). Maps to
-`GET /rest/api/2/field`. Returns `<id> — <name>` lines sorted by name — the
-discovery surface for `extra_fields` keys before creating issues.
+`GET /rest/api/2/field`. Returns `<id> — <name> [type=<schema>]` lines
+sorted by name — the discovery surface for `extra_fields` keys before
+creating issues. Since issue #56 every line carries the field's schema
+type; option-bearing fields (`type=option`, or `type=array` for
+multi-selects) get their allowed values from
+[`list_field_options`](#-list_field_options).
 
 **Parameters:**
 
@@ -455,12 +554,74 @@ discovery surface for `extra_fields` keys before creating issues.
 
 ```text
 Jira fields (1):
-- customfield_XXXXX — Сложность
+- customfield_XXXXX — Сложность [type=option]
 ```
 
-Without `search` the output covers every matching field (unfiltered:
-`Jira fields (2):` with both entries above) and is capped at
+Without `search` the output covers every matching field and is capped at
 400 lines with an explicit truncation notice.
+
+---
+
+## 🧾 `list_field_options`
+
+List the **allowed values** of one field for one project/issue-type
+(read-only, issue #56). Maps to
+`GET /rest/api/2/issue/create-meta?projects=…&issuetypes=…` — the same
+`allowedValues` `create_issue(extra_fields=…)` accepts, so classification
+fields (complexity buckets, service classifiers) can be pinned **from
+data** instead of UI screenshots.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `field_id` | string | yes | Jira field id (e.g. `customfield_XXXXX`). |
+| `project_key` | string | yes | Project key whose create screen defines the options (case-insensitive). |
+| `issue_type` | string | yes | Issue type name as listed by `list_issue_types` (e.g. `Task`). |
+
+**Returns:**
+
+```text
+Options for customfield_XXXXX (PROJECT/Task) — 4 value(s):
+- S (2 hours) (id=10001)
+- M (8 hours) (id=10002)
+- L (14 hours) (id=10003)
+- XL (80 hours) (id=10004)
+```
+
+An empty option list explains the likely causes (wrong field kind — check
+the `[type=…]` line in `list_jira_fields` — or the field is absent from
+that create screen).
+
+---
+
+## 📦 `list_projects`
+
+List the Jira projects visible to the token owner (read-only, issue #56).
+Maps to `GET /rest/api/2/project`. Verify a project key **before**
+`create_issue` or a project-scoped JQL — a wrong key otherwise only
+surfaces as an indirect JQL `400`.
+
+**Parameters:** none.
+
+**Returns:** `- KEY: Name (projectTypeKey)` lines sorted by key, capped at
+200 entries with a truncation notice.
+
+---
+
+## 🏷️ `list_issue_types`
+
+List the issue types one project offers (read-only, issue #56). Maps to
+`GET /rest/api/2/project/{key}/statuses`, deduplicated.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `project_key` | string | yes | Project key (e.g. `PROJECT`). |
+
+**Returns:** `- Name (id=N)` lines; an unknown project key surfaces as the
+Jira `404` error message.
 
 ---
 
@@ -1072,7 +1233,10 @@ Tasks for jdoe (2):
 ## 🔍 `list_issues_by_jql`
 
 Search Jira issues by a JQL query (read-only). Returns a formatted list of
-issues with key, summary, status, priority, due date, and assignee. Max 100
+issues with key, summary, status, priority, due date, and assignee. Since
+issue #56 every row also carries `created=` / `updated=` dates and a
+`spent=Xh/est=Yh` time-tracking pair (fetched unconditionally), so new work
+is distinguishable from recurring work without `get_issue`. Max 100
 results.
 
 **Parameters:**
@@ -1080,7 +1244,7 @@ results.
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `jql` | string | yes | JQL query string (e.g. `project = DEVOPS AND assignee = jdoe ORDER BY updated DESC`) |
-| `fields` | string | no | Comma-separated field names to return. Defaults to `summary,status,priority,duedate,assignee,issuetype,project,created,updated`. |
+| `fields` | string | no | Comma-separated field names to add to the Jira request. Defaults to `summary,status,priority,duedate,assignee,issuetype,project,created,updated`; the server always also fetches the time-tracking triple. The rendered row columns are the fixed supported set listed above. |
 | `max_results` | integer | no | Max results. Defaults to `50`. Capped at `100`. |
 | `include_description` | boolean | no | Also return each issue's description. Defaults to `false` to keep list responses compact. |
 
@@ -1100,8 +1264,8 @@ results.
 
 ```text
 Issues matching JQL (2):
-- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe
-- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe
+- [DEVOPS-101] Refactor Helm release workflow | In Progress | priority=High | due=2026-06-20 | assignee=jdoe | created=2026-06-01 | updated=2026-06-18 | spent=6h/est=16h
+- [DEVOPS-102] Migrate Valkey chart | Open | priority=Medium | due=— | assignee=jdoe | created=2026-06-10 | updated=2026-06-17 | spent=—/est=—
 ```
 
 With `include_description: true` each line is followed by an indented

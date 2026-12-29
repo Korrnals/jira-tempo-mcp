@@ -42,7 +42,8 @@ lives in `JTM_AGENT.md` §Scenario 5.
 - The user already specified type + format + period + user in their
   first message — skip the picker and run the generator directly.
 - The request is a Jira operation outside this agent's scope
-  (`delete_worklog`, issue/comment/worklog updates, template file
+  (issue/comment updates, **ungated** `update_worklog`/`delete_worklog`
+  without the owner's before/after confirmation, template file
   authoring), analytics beyond raw aggregation, or non-Jira data —
   see `JTM_AGENT.md` §Hard rules.
 

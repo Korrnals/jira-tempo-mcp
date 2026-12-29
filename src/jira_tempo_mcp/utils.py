@@ -223,6 +223,115 @@ def validate_issue_key(key: str) -> str:
     return key
 
 
+# Jira project keys: uppercase letters/digits, starting with a letter
+# (instance-configurable in practice; this is the conservative common shape).
+# Field ids: same grammar the extra_fields validator uses (customfield_XXXXX,
+# summary, progress, …).
+PROJECT_KEY_RE = re.compile(r"[A-Z][A-Z0-9_]{1,31}")
+FIELD_ID_RE = _EXTRA_FIELD_KEY_RE
+
+
+def validate_project_key(project_key: Any) -> str:
+    """Validate a Jira project key (case-insensitive input, upper() output).
+
+    Raises ``ValueError`` with an actionable message — handlers surface it
+    as ``Invalid input:`` instead of a confusing indirect JQL/Jira error.
+    """
+    if not isinstance(project_key, str) or not project_key.strip():
+        raise ValueError("'project_key' must be a non-empty string (e.g. 'PROJECT').")
+    candidate = project_key.strip().upper()
+    if not PROJECT_KEY_RE.fullmatch(candidate):
+        raise ValueError(
+            f"Invalid project key {project_key!r}. Expected 2-32 letters/digits/underscores, "
+            "starting with a letter (e.g. 'PROJECT')."
+        )
+    return candidate
+
+
+def validate_field_id(field_id: Any) -> str:
+    """Validate a Jira field id (e.g. ``customfield_XXXXX`` or ``summary``)."""
+    if not isinstance(field_id, str) or not field_id.strip():
+        raise ValueError("'field_id' must be a non-empty string (e.g. 'customfield_XXXXX').")
+    candidate = field_id.strip()
+    if not FIELD_ID_RE.fullmatch(candidate):
+        raise ValueError(
+            f"Invalid field id {field_id!r}. Field ids must match "
+            "^[a-zA-Z][a-zA-Z0-9_.]*$ (e.g. 'customfield_XXXXX', 'priority')."
+        )
+    return candidate
+
+
+def validate_tempo_worklog_id(worklog_id: Any) -> str:
+    """Validate a Tempo worklog id for safe URL interpolation (SEC-1).
+
+    The id is interpolated straight into ``{tempo}/worklogs/{id}`` by the
+    GET/PUT/DELETE client methods with the bearer token attached, so a
+    non-numeric value is a CWE-22 path-injection vector (``../``, ``?``,
+    ``#`` re-target the request). Tempo worklog ids are decimal numbers:
+    the accepted shape is the digits-only string, surrounding whitespace
+    tolerated (returned stripped). Anything else raises ``ValueError``.
+    """
+    if not isinstance(worklog_id, str) or not worklog_id.strip().isdigit():
+        raise ValueError(f"'worklog_id' must be a numeric Tempo worklog id, got {worklog_id!r}.")
+    return worklog_id.strip()
+
+
+# Control characters (NUL … unit separator, includes \\n and \\r) must never
+# appear in a work-attribute key or value: they are JSON-payload injection
+# fodder and have no business in attribute text (SEC-4).
+_ATTR_CONTROL_RE = re.compile(r"[\x00-\x1f]")
+
+# Shape sentence shared by the empty/non-dict rejections so every write tool
+# names the expected shape identically (R-3).
+_ATTR_SHAPE_HINT = (
+    '\'attributes\' must be a non-empty object of string values (e.g. {"_Attribute A_": "Devops"}).'
+)
+
+
+def validate_worklog_attributes(
+    attributes: Any, *, allow_empty: bool = False
+) -> dict[str, str] | None:
+    """Validate a Tempo work-attributes mapping — ONE contract for all three
+    write tools (``create_worklog`` / ``create_worklogs`` / ``update_worklog``,
+    R-3).
+
+    ``None`` is "absent" and passes through as ``None`` (the client skips
+    falsy ``attributes`` on the wire). Otherwise the value must be a dict;
+    an empty dict is rejected unless ``allow_empty``. Keys must be non-empty
+    strings (the internal ``_Name_`` attribute form), values must be strings
+    (``bool`` included in the rejection — it is not an attribute value), and
+    neither keys nor values may contain control characters ``\\x00``–``\\x1f``
+    (SEC-4). Returns the validated mapping unchanged (same objects, no
+    copies), mirroring :func:`validate_extra_fields`. Raises ``ValueError``
+    naming the first offending pair.
+    """
+    if attributes is None:
+        return None
+    if not isinstance(attributes, dict):
+        raise ValueError(f"{_ATTR_SHAPE_HINT} Got {type(attributes).__name__}.")
+    if not attributes:
+        if allow_empty:
+            return attributes
+        raise ValueError(_ATTR_SHAPE_HINT)
+    for key, value in attributes.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError(
+                f"'attributes' keys must be non-empty strings (the internal "
+                f"'_Name_' form) — offending key: {key!r}."
+            )
+        if not isinstance(value, str):
+            raise ValueError(
+                f"'attributes' values must be strings — expected string values "
+                f"for key {key!r}, got {type(value).__name__}."
+            )
+        if _ATTR_CONTROL_RE.search(key) or _ATTR_CONTROL_RE.search(value):
+            raise ValueError(
+                f"'attributes' must not contain control characters — offending pair: "
+                f"{key!r}: {value!r}."
+            )
+    return attributes
+
+
 # Matches a numeric timezone offset WITHOUT a colon at end of string,
 # e.g. "...+0300" or "...-0500". Used to normalise such offsets so that
 # datetime.fromisoformat accepts them (it requires "+03:00").

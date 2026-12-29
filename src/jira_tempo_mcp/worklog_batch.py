@@ -28,6 +28,7 @@ from .utils import (
     parse_duration_to_seconds,
     parse_iso_datetime,
     validate_issue_key,
+    validate_worklog_attributes,
 )
 
 MAX_BATCH_ENTRIES = 20
@@ -41,6 +42,10 @@ class ValidatedEntry:
     seconds: int
     comment: str
     date_started: str  # normalized YYYY-MM-DD (Tempo date field)
+    # Issue #56: per-entry Tempo work attributes (internal ``_Name_`` keys).
+    # None means "send none" — instances with required attributes reject the
+    # entry at write time with the same hint the single path produces.
+    attributes: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -91,7 +96,7 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
     if not isinstance(entries, list) or isinstance(entries, str):
         raise ValueError(
             "'entries' must be an array of worklog objects "
-            "{issue_key, time_spent, comment?, date_started?}."
+            "{issue_key, time_spent, comment?, date_started?, attributes?}."
         )
     if not entries:
         raise ValueError("'entries' must contain at least one worklog entry.")
@@ -145,6 +150,15 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
             problems.append(f"{label}: {exc}")
             date_started = ""
 
+        # R-3: one validator across the three write tools — the batch path
+        # delegates to utils.validate_worklog_attributes (shape, blank keys,
+        # non-string values, control chars) instead of inlining its own copy.
+        try:
+            validated_attributes = validate_worklog_attributes(entry.get("attributes"))
+        except ValueError as exc:
+            problems.append(f"{label}: {exc}")
+            validated_attributes = None
+
         if issue_key is not None and seconds > 0 and date_started:
             validated.append(
                 ValidatedEntry(
@@ -152,6 +166,7 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
                     seconds=seconds,
                     comment=comment,
                     date_started=date_started,
+                    attributes=dict(validated_attributes) if validated_attributes else None,
                 )
             )
 
