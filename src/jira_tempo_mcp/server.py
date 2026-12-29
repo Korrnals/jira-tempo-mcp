@@ -39,6 +39,7 @@ from .client import (
     JiraTempoClient,
     JiraTempoError,
     WorkerKeyResolutionError,
+    _redact_body,  # same-package response-body redaction (SEC-5 reuse)
 )
 from .config import Config, load_config
 from .report import fetch_week_context, generate_weekly_report
@@ -65,6 +66,8 @@ from .utils import (
     validate_extra_fields,
     validate_field_id,
     validate_project_key,
+    validate_tempo_worklog_id,
+    validate_worklog_attributes,
 )
 from .utils import (
     parse_iso_datetime as _parse_iso_datetime,  # noqa: F401 — re-export alias
@@ -350,7 +353,7 @@ TOOLS: list[Tool] = [
                         "Also return the issue's custom fields (customfield_*): "
                         "the request drops the fields filter so Jira returns "
                         "every field, and the response gains a 'Custom fields:' "
-                        "section. Defaults to false (compact 9-field output)."
+                        "section. Defaults to false (compact fixed-field-set output)."
                     ),
                     "default": False,
                 },
@@ -950,10 +953,15 @@ TOOLS: list[Tool] = [
             "Search Jira issues by JQL query (read-only). "
             "Returns a formatted list of issues with key, summary, status, priority, "
             "duedate, assignee — plus created/updated dates and a "
-            "spent=Xh/est=Yh time-tracking pair on every row (issue #56), so new "
+            "spent=Xh/est=Yh time-tracking pair (issue #56), so new "
             "work is distinguishable from recurring work without get_issue. "
-            "Max 100 results. 'fields' adds names to the Jira request; the "
-            "rendered row columns are the fixed supported set listed above. "
+            "The time-tracking triple is FETCHED for every row, but the "
+            "spent=…/est=… pair (and created/updated) renders only when the "
+            "issue actually carries that data — a fresh unestimated issue "
+            "shows neither. "
+            "Max 100 results. 'fields' adds names to the Jira request only — "
+            "the rendered row columns are the fixed supported set listed "
+            "above; extra names are fetched but not shown as columns. "
             "Set include_description=true to also return each issue's description."
         ),
         input_schema={
@@ -966,8 +974,11 @@ TOOLS: list[Tool] = [
                 "fields": {
                     "type": "string",
                     "description": (
-                        "Comma-separated field names to return. "
-                        "Defaults to 'summary,status,priority,duedate,assignee,issuetype,project,created,updated'."
+                        "Comma-separated Jira field names ADDED TO THE REQUEST "
+                        "(not a columns promise): the rendered row shows a fixed "
+                        "set of supported columns, and extra names here are "
+                        "fetched but not shown. Defaults to "
+                        "'summary,status,priority,duedate,assignee,issuetype,project,created,updated'."
                     ),
                     "default": "summary,status,priority,duedate,assignee,issuetype,project,created,updated",
                 },
@@ -1364,10 +1375,100 @@ def _format_worklog_details(wl: dict[str, Any], indent: str = "  ") -> str:
         for ak, av in attrs.items():
             # Tempo attribute values are {"value": "..."} or plain strings.
             val = av.get("value", "") or av.get("key", "") if isinstance(av, dict) else str(av)
-            # Strip leading/trailing underscores from key for display.
-            display_key = ak.strip("_")
-            lines.append(f"{indent}  {display_key}: {val}")
+            # D1 (issue #56 review wave): render BOTH the display name and
+            # the raw write-key — the #56 point-2 contract is that agents
+            # learn the exact underscore form ('Name (_Internal_Name_)',
+            # as the create/update tool descriptions promise), not a
+            # display name they would have to re-guess for a write.
+            lines.append(f"{indent}  {ak.strip('_')} ({ak}): {val}")
     return "\n".join(lines)
+
+
+def _extract_worklog_attribute_map(wl: Any) -> dict[str, str]:
+    """Stored attributes of a raw worklog dict as a flat ``{key: value}`` map.
+
+    Mirrors the value extraction of :func:`_format_worklog_details`: a
+    Tempo attribute value is ``{"value": ...}`` (or ``{"key": ...}``) or a
+    plain scalar. Used by the SEC-3 merge in ``update_worklog``. Pairs with
+    an empty/None/nested value are dropped — nothing meaningful to preserve,
+    and echoing ``""`` back could be misread by Tempo as clearing the
+    attribute.
+    """
+    out: dict[str, str] = {}
+    if not isinstance(wl, dict):
+        return out
+    attrs = wl.get("attributes")
+    if not isinstance(attrs, dict):
+        return out
+    for ak, av in attrs.items():
+        if isinstance(av, dict):
+            val: Any = av.get("value") or av.get("key") or ""
+        else:
+            val = av
+        if val is None or isinstance(val, (dict, list)):
+            continue
+        val_str = val if isinstance(val, str) else str(val)
+        if isinstance(ak, str) and ak.strip() and val_str.strip():
+            out[ak] = val_str
+    return out
+
+
+# --- Required-attribute hint + batch failure classification (R-2/R-6, SEC-2/SEC-5) ---
+
+
+def _render_required_attr_hint(attr_defs: list[dict[str, Any]]) -> list[str]:
+    """Render required work-attribute definition lines for BOTH write paths.
+
+    One renderer for the single-create and the batch hint (R-6 — the two
+    near-duplicate blocks are gone). SEC-5: each attribute's value list is
+    capped at 20 items with an ellipsis (no unbounded echo of instance
+    config), and every line passes the existing response-body redaction —
+    attribute names/values are instance data and must never smuggle
+    token-shaped strings into the tool response.
+    """
+    lines: list[str] = []
+    for a in attr_defs:
+        key = a.get("key", "?")
+        name = a.get("name", "?")
+        atype = a.get("type", "?")
+        line = f"  - {key} ({name}): required, type={atype}"
+        values = a.get("values") or []
+        if values:
+            shown = ", ".join(str(v) for v in values[:20])
+            ellipsis = "…" if len(values) > 20 else ""
+            line += f", values: [{shown}{ellipsis}]"
+        lines.append(_redact_body(line))
+    return lines
+
+
+def _failure_outcome_is_ambiguous(exc: JiraTempoError) -> bool:
+    """True when a batch write failure leaves the worklog's fate unknown.
+
+    A network error (no status) or a 5xx means the POST may have been
+    applied server-side even though the response failed — retrying it
+    blindly could duplicate hours, so such entries are labelled separately
+    from deterministic 4xx rejections (SEC-2).
+    """
+    status = getattr(exc, "status_code", None)
+    return status is None or status >= 500
+
+
+def _is_attribute_400(exc: JiraTempoError) -> bool:
+    """True when the error looks like a Tempo required-attribute rejection.
+
+    Structural gate, not a substring one (R-2/F-5): the trigger is HTTP 400
+    plus an attribute-shaped error body (the ``errors`` mapping Tempo fills
+    for work-attribute validation) — locale text like "required" never
+    decides, because instance messages come in the user's language.
+    """
+    if getattr(exc, "status_code", None) != 400:
+        return False
+    body = getattr(exc, "response_body", None)
+    if isinstance(body, dict):
+        errors = body.get("errors")
+        if isinstance(errors, dict) and errors:
+            return True
+    return False
 
 
 # --- Tool handlers (m3: dispatch table) ---
@@ -1425,7 +1526,8 @@ async def _handle_list_worklogs(
 async def _handle_get_worklog(
     arguments: dict[str, Any], config: Config, client: JiraTempoClient
 ) -> str:
-    wl_id = arguments["worklog_id"]
+    # SEC-1: numeric-id gate before any URL interpolation.
+    wl_id = validate_tempo_worklog_id(arguments["worklog_id"])
     wl = await client.get_worklog(wl_id)
     # UX-4: format as structured key/value, not raw dict repr.
     return _format_worklog_details(wl)
@@ -1449,12 +1551,15 @@ async def _handle_create_worklog(
         dt = _parse_iso_datetime(date_started)
         date_started = dt.strftime("%Y-%m-%d")
     comment = arguments.get("comment", "")
+    # Bug 3: pass optional Tempo work attributes. R-3: the single path now
+    # shares one validator with the batch and update paths — None stays
+    # "absent" (the client's `if attributes:` skip), {} and malformed pairs
+    # are rejected BEFORE any network call.
+    attributes = validate_worklog_attributes(arguments.get("attributes"))
     # Bug 2: resolve worker key when author_account_id not provided.
     author = arguments.get("author_account_id")
     if not author:
         author = await client.find_worker_key(config.jira_user)
-    # Bug 3: pass optional Tempo work attributes.
-    attributes = arguments.get("attributes")
     try:
         result = await client.create_worklog(
             issue_key=issue_key,
@@ -1479,19 +1584,9 @@ async def _handle_create_worklog(
 
             required_attrs = [a for a in attr_defs if a.get("required")]
             if required_attrs:
-                req_lines = []
-                for a in required_attrs:
-                    key = a["key"]
-                    name = a["name"]
-                    atype = a["type"]
-                    values = a.get("values", [])
-                    line = f"  - {key} ({name}): required, type={atype}"
-                    if values:
-                        line += f", values: [{', '.join(values)}]"
-                    req_lines.append(line)
                 return (
                     "Worklog creation failed — Tempo requires the following work attributes:\n"
-                    + "\n".join(req_lines)
+                    + "\n".join(_render_required_attr_hint(required_attrs))
                     + "\nProvide them via the 'attributes' parameter, e.g. "
                     'attributes: {"_Attribute A_": "Devops", "_Attribute B_": "Удаленно"}.'
                 )
@@ -1500,7 +1595,7 @@ async def _handle_create_worklog(
             if isinstance(body, dict):
                 errors = body.get("errors") or {}
                 if isinstance(errors, dict) and errors:
-                    req_lines = [f"  - {k}: {v}" for k, v in errors.items()]
+                    req_lines = [_redact_body(f"  - {k}: {v}") for k, v in errors.items()]
                     return (
                         "Worklog creation failed — Tempo requires the following work attributes:\n"
                         + "\n".join(req_lines)
@@ -1540,6 +1635,10 @@ async def _handle_create_worklogs(
     worker = await client.find_worker_key(config.jira_user)
 
     results: list[BatchEntryResult] = []
+    # Failure classification (R-2/F-5/SEC-2): keep the exception per failed
+    # entry so the hint gate reads the STATUS, not the (locale-dependent)
+    # error text, and ambiguous outcomes stay out of the retry advice.
+    failures: dict[int, JiraTempoError] = {}
     for idx, entry in enumerate(entries, start=1):
         hours = format_seconds_to_human(entry.seconds)
         try:
@@ -1573,6 +1672,12 @@ async def _handle_create_worklogs(
             # No retry — a POST retry could duplicate the hours. Report and
             # continue with the remaining entries (contract §3.3).
             reason = _user_friendly_error(exc)
+            ambiguous = _failure_outcome_is_ambiguous(exc)
+            if ambiguous:
+                # SEC-2: a network error / 5xx says the REQUEST failed, not
+                # the WRITE — the entry may already exist. Say so per row.
+                reason += " — OUTCOME UNKNOWN (may already be written)"
+            failures[idx] = exc
             results.append(
                 BatchEntryResult(
                     index=idx,
@@ -1591,37 +1696,65 @@ async def _handle_create_worklogs(
                 reason,
             )
     text = render_batch_results(results)
-    # Issue #56: when failures look like missing required attributes, append
-    # the exact attribute keys/values to add — the single-create hint, batch
-    # edition. A "required"-bearing error is the trigger; one read at most.
-    if any(not r.ok and r.error and "required" in r.error.lower() for r in results):
+    if not failures:
+        return text
+    # Required-attribute hint (issue #56, batch edition). R-2/F-5: gated on
+    # STRUCTURE — at least one captured 400 with an attribute-shaped error
+    # body — never on a "required" substring (the instance's messages are
+    # in the user's locale; #56's own repro is Russian), so an unrelated
+    # failure whose text merely mentions "required" gets no bogus hint.
+    # One attribute-definitions read at most (shared renderer, R-6/SEC-5).
+    if any(_is_attribute_400(exc) for exc in failures.values()):
         attr_defs: list[dict[str, Any]] = []
         with contextlib.suppress(JiraTempoError):
             attr_defs = await client.get_work_attributes()
         required_attrs = [a for a in attr_defs if a.get("required")]
-        if required_attrs:
-            req_lines = []
-            for a in required_attrs:
-                line = f"  - {a['key']} ({a['name']}): type={a.get('type', '?')}"
-                values = a.get("values") or []
-                if values:
-                    line += f", values: [{', '.join(values)}]"
-                req_lines.append(line)
+        hint_lines = _render_required_attr_hint(required_attrs)
+        if not hint_lines:
+            # Fallback mirroring the single path: union of the 400 bodies'
+            # error maps, redacted.
+            seen_errors: dict[str, str] = {}
+            for failure in failures.values():
+                if not _is_attribute_400(failure):
+                    continue
+                body = getattr(failure, "response_body", None)
+                errors = body.get("errors") if isinstance(body, dict) else None
+                if isinstance(errors, dict):
+                    for k, v in errors.items():
+                        seen_errors.setdefault(str(k), str(v))
+            hint_lines = [_redact_body(f"  - {k}: {v}") for k, v in seen_errors.items()]
+        if hint_lines:
             text += (
                 "\n\nRequired Tempo work attributes — add them to the FAILED entries via "
                 "the per-entry 'attributes' object (keys as listed, underscore form), "
-                'e.g. attributes: {"_Attribute A_": "<value>"}:\n'
-                + "\n".join(req_lines)
-                + "\nRetry ONLY the failed entries — the OK ones are already written "
-                "(re-writing them would duplicate hours)."
+                'e.g. attributes: {"_Attribute A_": "<value>"}:\n' + "\n".join(hint_lines)
             )
+    # Retry guidance (SEC-2): the blanket "retry ONLY the failed entries"
+    # advice is sound for deterministic 4xx rejections only — an ambiguous
+    # (network / 5xx) entry must go through list_worklogs first, and its
+    # presence never triggers the blanket sentence.
+    ambiguous_idx = [i for i, exc in failures.items() if _failure_outcome_is_ambiguous(exc)]
+    deterministic_idx = [i for i in failures if i not in set(ambiguous_idx)]
+    if deterministic_idx:
+        text += (
+            "\nRetry ONLY the failed entries — the OK ones are already written "
+            "(re-writing them would duplicate hours)."
+        )
+    if ambiguous_idx:
+        listed = ", ".join(str(i) for i in sorted(ambiguous_idx))
+        text += (
+            f"\nEntries [{listed}] failed with a network or server error — their outcome is "
+            "UNKNOWN: the write may already be applied. Verify with list_worklogs before "
+            "retrying those entries (a blind retry could duplicate hours)."
+        )
     return text
 
 
 async def _handle_delete_worklog(
     arguments: dict[str, Any], config: Config, client: JiraTempoClient
 ) -> str:
-    wl_id = arguments["worklog_id"]
+    # SEC-1: a destructive DELETE must not interpolate an unvalidated id.
+    wl_id = validate_tempo_worklog_id(arguments["worklog_id"])
     await client.delete_worklog(wl_id)
     return f"Deleted worklog {wl_id}."
 
@@ -1639,7 +1772,8 @@ async def _handle_update_worklog(
     wl_id = arguments["worklog_id"]
     if not isinstance(wl_id, str) or not wl_id.strip():
         raise ValueError("'worklog_id' must be a non-empty string.")
-    wl_id = wl_id.strip()
+    # SEC-1: numeric-id gate AFTER the strip the handler already does.
+    wl_id = validate_tempo_worklog_id(wl_id)
 
     seconds: int | None = None
     raw_time = arguments.get("time_spent")
@@ -1663,19 +1797,11 @@ async def _handle_update_worklog(
             date_started = _parse_iso_datetime(date_started).strftime("%Y-%m-%d")
         _validate_date(date_started, "date_started")
 
-    attributes = arguments.get("attributes")
-    if attributes is not None:
-        if not isinstance(attributes, dict) or not attributes:
-            raise ValueError(
-                "'attributes' must be a non-empty object of string values "
-                '(e.g. {"_Attribute A_": "Devops"}).'
-            )
-        for k, v in attributes.items():
-            if not isinstance(k, str) or not k.strip() or not isinstance(v, str):
-                raise ValueError(
-                    "'attributes' must map non-empty string keys to string values — "
-                    f"offending pair: {k!r}: {v!r}."
-                )
+    # R-3: one attributes validator across the three write tools — the old
+    # inline shape checks are the shared helper's, so {} , blank keys,
+    # non-string values and control chars are rejected identically here,
+    # in create_worklog and in create_worklogs.
+    attributes = validate_worklog_attributes(arguments.get("attributes"))
 
     if seconds is None and comment is None and date_started is None and attributes is None:
         raise ValueError(
@@ -1683,12 +1809,32 @@ async def _handle_update_worklog(
             "date_started or attributes."
         )
 
+    # SEC-3: Tempo's PUT carries the whole `attributes` map and replace-vs-
+    # merge is NOT guaranteed by the DC contract — a partial attribute update
+    # on a required-attribute instance could wipe the other required values.
+    # Merge defensively: read the stored worklog first, provided keys win
+    # per key, the rest is preserved. Best-effort: if the pre-read fails we
+    # send only the provided attributes (refusing every partial attribute
+    # update would be worse) and the echo says so.
+    send_attributes = attributes
+    merge_note = ""
+    if attributes is not None:
+        try:
+            current = await client.get_worklog(wl_id)
+        except JiraTempoError:
+            merge_note = (
+                " (attribute merge skipped — the existing worklog could not be read; "
+                "only the provided attributes were sent)"
+            )
+        else:
+            send_attributes = {**_extract_worklog_attribute_map(current), **attributes}
+
     updated = await client.update_worklog(
         wl_id,
         time_spent_seconds=seconds,
         comment=comment,
         date_started=date_started,
-        attributes=attributes,
+        attributes=send_attributes,
     )
     changed: list[str] = []
     if seconds is not None:
@@ -1700,7 +1846,10 @@ async def _handle_update_worklog(
     if attributes is not None:
         attr_keys = ", ".join(sorted(attributes))
         changed.append(f"attributes → {{{attr_keys}}}")
-    msg = f"Updated worklog {wl_id}: " + ", ".join(changed)
+        preserved = sorted(set(send_attributes or {}) - set(attributes))
+        if preserved:
+            changed.append(f"(merged over stored — preserved: {', '.join(preserved)})")
+    msg = f"Updated worklog {wl_id}: " + ", ".join(changed) + merge_note
     logger.info("Worklog %s updated: %s", wl_id, ", ".join(changed))
     if updated:
         msg += "\n---\nWorklog details:\n" + _format_worklog_details(updated)
@@ -2689,6 +2838,12 @@ async def _handle_list_issues_by_jql(
         estimate = issue.get("timeOriginalEstimateSeconds")
         if spent is not None or estimate is not None:
             row += f" | spent={_hours(spent)}/est={_hours(estimate)}"
+            # QA-04: progressPercent was fetched and mapped but never shown.
+            # Renders only as part of the spent/est pair (a lone pct without
+            # the pair is not meaningful) and only for a real int in 0–100.
+            pct = issue.get("progressPercent")
+            if isinstance(pct, int) and not isinstance(pct, bool) and 0 <= pct <= 100:
+                row += f" | pct={pct}%"
         lines.append(row)
         if include_description:
             description = str(issue.get("description", "") or "—")

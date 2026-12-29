@@ -26,8 +26,12 @@ from jira_tempo_mcp.client import JiraTempoClient, JiraTempoError
 from jira_tempo_mcp.config import Config
 from jira_tempo_mcp.server import (
     TOOLS,
+    _format_worklog_details,
+    _handle_create_worklog,
     _handle_create_worklogs,
+    _handle_delete_worklog,
     _handle_get_issue,
+    _handle_get_worklog,
     _handle_list_field_options,
     _handle_list_issue_types,
     _handle_list_issues_by_jql,
@@ -294,6 +298,50 @@ class TestUpdateWorklogHandler:
         )
         assert mock.update_worklog.await_args.kwargs["date_started"] == "2026-12-25"
 
+    async def test_attribute_update_merges_over_stored_attrs(self) -> None:
+        """SEC-3: a partial attribute update must preserve the other stored
+        attributes (PUT replaces the map) — provided keys win per key."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_worklog.return_value = {
+            "tempoWorklogId": 9,
+            "attributes": {"_A_": {"value": "x"}, "_B_": {"value": "y"}},
+        }
+        mock.update_worklog.return_value = {}
+        result = await _handle_update_worklog(
+            {"worklog_id": "9", "attributes": {"_A_": "z"}},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        sent = mock.update_worklog.await_args.kwargs["attributes"]
+        assert sent == {"_A_": "z", "_B_": "y"}
+        assert "preserved: _B_" in result
+
+    async def test_attribute_merge_falls_back_when_pre_read_fails(self) -> None:
+        """SEC-3 best-effort: if the stored worklog cannot be read, send only
+        the provided attributes and say so in the echo."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_worklog.side_effect = JiraTempoError("gone", status_code=404)
+        mock.update_worklog.return_value = {}
+        result = await _handle_update_worklog(
+            {"worklog_id": "9", "attributes": {"_A_": "z"}},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        sent = mock.update_worklog.await_args.kwargs["attributes"]
+        assert sent == {"_A_": "z"}
+        assert "attribute merge skipped" in result
+
+    async def test_no_attribute_update_no_pre_read(self) -> None:
+        """The get_worklog pre-read runs ONLY when attributes are provided."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.update_worklog.return_value = {}
+        await _handle_update_worklog(
+            {"worklog_id": "9", "comment": "fixed"},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        mock.get_worklog.assert_not_awaited()
+
 
 # --- #3 list_work_attributes ---------------------------------------------------
 
@@ -404,6 +452,36 @@ class TestListFieldOptionsClient:
     async def test_missing_field_is_empty_not_error(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={"projects": {"PROJ": {"issues": []}}})
+
+        client = _client_with_transport(handler)
+        try:
+            opts = await client.get_field_options("customfield_10001", "PROJ", "Task")
+        finally:
+            await client.aclose()
+        assert opts == []
+
+    async def test_absent_project_key_never_leaks_another_project(self) -> None:
+        """R-1/SEC-7: the DC dict-shape must NOT fall back to an arbitrary
+        other project — requesting PROJ when the payload only carries OTHER
+        yields no options (honest empty), never OTHER's allowedValues."""
+        payload = {
+            "projects": {
+                "OTHER": {
+                    "issues": [
+                        {
+                            "fields": {
+                                "customfield_10001": {
+                                    "allowedValues": [{"id": "1", "value": "Leaked"}]
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=payload)
 
         client = _client_with_transport(handler)
         try:
@@ -537,6 +615,49 @@ class TestIssue56Readers:
         assert "Updated: 2026-12-19" in result
         assert "Estimate: 4h" in result
 
+    async def test_jql_row_renders_pct_with_time_pair(self) -> None:
+        """QA-04: progressPercent was fetched and mapped but never shown —
+        it must render as pct=N% alongside the spent/est pair."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.search_issues.return_value = [
+            {
+                "key": "PROJ-4",
+                "summary": "Tracked",
+                "status": "Open",
+                "priority": "",
+                "duedate": "",
+                "assignee": "",
+                "timeSpentSeconds": 7200,
+                "timeOriginalEstimateSeconds": 28800,
+                "progressPercent": 25,
+            }
+        ]
+        result = await _handle_list_issues_by_jql(
+            {"jql": "project = PROJ"}, _make_config(), cast(JiraTempoClient, mock)
+        )
+        assert "spent=2h/est=8h" in result
+        assert "pct=25%" in result
+
+    async def test_pct_not_rendered_without_the_time_pair(self) -> None:
+        """QA-04 boundary: a lone progressPercent without spent/est data
+        renders nothing (no orphan pct column)."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.search_issues.return_value = [
+            {
+                "key": "PROJ-5",
+                "summary": "No times",
+                "status": "Open",
+                "priority": "",
+                "duedate": "",
+                "assignee": "",
+                "progressPercent": 25,
+            }
+        ]
+        result = await _handle_list_issues_by_jql(
+            {"jql": "project = PROJ"}, _make_config(), cast(JiraTempoClient, mock)
+        )
+        assert "pct=" not in result
+
 
 class TestSearchIssuesTriple:
     async def test_time_fields_always_requested_and_mapped(self) -> None:
@@ -571,6 +692,55 @@ class TestSearchIssuesTriple:
         assert issues[0]["timeSpentSeconds"] == 3600
         assert issues[0]["timeOriginalEstimateSeconds"] == 14400
         assert issues[0]["progressPercent"] == 25
+
+    async def test_appended_triple_dedups_caller_fields(self) -> None:
+        """R-7: names the caller already requested must not be duplicated by
+        the always-appended triple — ordered split/dedup/join."""
+        seen: dict[str, str] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.update(dict(request.url.params))
+            return httpx.Response(200, json={"issues": [], "total": 0, "startAt": 0})
+
+        client = _client_with_transport(handler)
+        try:
+            await client.search_issues("project = PROJ", fields="summary,timespent,progress")
+        finally:
+            await client.aclose()
+        names = seen["fields"].split(",")
+        assert names.count("timespent") == 1
+        assert names.count("progress") == 1
+        assert names.count("summary") == 1
+        assert "timeoriginalestimate" in names
+
+    async def test_negative_seconds_clamp_to_none(self) -> None:
+        """R-10: a negative spent/estimate (never real in Jira, possible in a
+        corrupt payload) reads as no data, not a negative duration."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            payload = {
+                "issues": [
+                    {
+                        "key": "PROJ-9",
+                        "fields": {
+                            "summary": "S",
+                            "timespent": -3600,
+                            "timeoriginalestimate": "-60",
+                        },
+                    }
+                ],
+                "total": 1,
+                "startAt": 0,
+            }
+            return httpx.Response(200, json=payload)
+
+        client = _client_with_transport(handler)
+        try:
+            issues = await client.search_issues("project = PROJ", fields="summary")
+        finally:
+            await client.aclose()
+        assert issues[0]["timeSpentSeconds"] is None
+        assert issues[0]["timeOriginalEstimateSeconds"] is None
 
 
 # --- #8 project / issue-type discovery ------------------------------------------
@@ -664,3 +834,295 @@ class TestDescriptionPins:
             assert "_Attribute" in desc or "_Name_" in desc, name
         batch = by_name["create_worklogs"].description or ""
         assert "list_work_attributes" in batch
+
+
+# --- Review-wave fixes (issue #56 consolidated team review, 2026-12-29) ------
+
+
+class TestWorklogIdPathInjection:
+    """SEC-1: the worklog id is interpolated into {tempo}/worklogs/{id}
+    with the bearer token attached — path-injection shapes ('../', '?',
+    '#') must be rejected before ANY client call, on all three handlers."""
+
+    @pytest.mark.parametrize("bad_id", ["../rest/api/2/user", "5?x=1"])
+    async def test_get_worklog_rejects_injection(self, bad_id: str) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="numeric Tempo worklog id"):
+            await _handle_get_worklog(
+                {"worklog_id": bad_id}, _make_config(), cast(JiraTempoClient, mock)
+            )
+        mock.get_worklog.assert_not_awaited()
+
+    @pytest.mark.parametrize("bad_id", ["../rest/api/2/user", "5?x=1"])
+    async def test_delete_worklog_rejects_injection(self, bad_id: str) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="numeric Tempo worklog id"):
+            await _handle_delete_worklog(
+                {"worklog_id": bad_id}, _make_config(), cast(JiraTempoClient, mock)
+            )
+        mock.delete_worklog.assert_not_awaited()
+
+    @pytest.mark.parametrize("bad_id", ["../rest/api/2/user", "5?x=1"])
+    async def test_update_worklog_rejects_injection(self, bad_id: str) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match="numeric Tempo worklog id"):
+            await _handle_update_worklog(
+                {"worklog_id": bad_id, "time_spent": "1h"},
+                _make_config(),
+                cast(JiraTempoClient, mock),
+            )
+        mock.update_worklog.assert_not_awaited()
+        mock.get_worklog.assert_not_awaited()
+
+    async def test_numeric_id_passes_stripped(self) -> None:
+        """Boundary: surrounding whitespace is tolerated (stripped), digits pass."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_worklog.return_value = {"tempoWorklogId": 42, "timeSpentSeconds": 60}
+        result = await _handle_get_worklog(
+            {"worklog_id": " 42 "}, _make_config(), cast(JiraTempoClient, mock)
+        )
+        mock.get_worklog.assert_awaited_once_with("42")
+        assert "Worklog 42:" in result
+
+
+class TestAttributesValidatorUnification:
+    """R-3/SEC-4: ONE attributes validator across create_worklog,
+    create_worklogs and update_worklog — the same bad inputs are rejected
+    with the same message at all three surfaces, before any write."""
+
+    BAD_ATTRS: list[tuple[Any, str]] = [
+        ({}, "non-empty object"),
+        ({"": "x"}, "keys must be non-empty strings"),
+        ({"_A_": 123}, "values must be strings"),
+        ({"_A_": "line\nbreak"}, "control characters"),
+        ({"_A_": "tab\there"}, "control characters"),
+        ("_Specialization_", "non-empty object"),
+    ]
+
+    @pytest.mark.parametrize(("bad_attrs", "needle"), BAD_ATTRS)
+    async def test_single_create_rejects(self, bad_attrs: Any, needle: str) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match=needle):
+            await _handle_create_worklog(
+                {
+                    "issue_key": "PROJECT-100",
+                    "time_spent": "1h",
+                    "attributes": bad_attrs,
+                },
+                _make_config(),
+                cast(JiraTempoClient, mock),
+            )
+        mock.create_worklog.assert_not_awaited()
+
+    @pytest.mark.parametrize(("bad_attrs", "needle"), BAD_ATTRS)
+    async def test_batch_create_rejects(self, bad_attrs: Any, needle: str) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match=needle):
+            await _handle_create_worklogs(
+                {
+                    "entries": [
+                        {"issue_key": "PROJECT-100", "time_spent": "1h", "attributes": bad_attrs}
+                    ]
+                },
+                _make_config(),
+                cast(JiraTempoClient, mock),
+            )
+        mock.create_worklog.assert_not_awaited()
+        mock.find_worker_key.assert_not_awaited()
+
+    @pytest.mark.parametrize(("bad_attrs", "needle"), BAD_ATTRS)
+    async def test_update_rejects(self, bad_attrs: Any, needle: str) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        with pytest.raises(ValueError, match=needle):
+            await _handle_update_worklog(
+                {"worklog_id": "7", "attributes": bad_attrs},
+                _make_config(),
+                cast(JiraTempoClient, mock),
+            )
+        mock.update_worklog.assert_not_awaited()
+        mock.get_worklog.assert_not_awaited()
+
+    async def test_valid_attributes_pass_all_three(self) -> None:
+        """Boundary: the legitimate underscore form is accepted everywhere."""
+        good = {"_Specialization_": "Devops"}
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.find_worker_key.return_value = "wk"
+        mock.create_worklog.return_value = {"tempoWorklogId": "1"}
+        # The create handler re-reads the worklog for the details echo — give
+        # it a plain dict so the format helper does not hit a MagicMock.
+        mock.get_worklog.return_value = {"tempoWorklogId": 1, "timeSpentSeconds": 3600}
+        await _handle_create_worklog(
+            {"issue_key": "PROJECT-100", "time_spent": "1h", "attributes": good},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        assert mock.create_worklog.await_args.kwargs["attributes"] == good
+        mock.reset_mock()
+        await _handle_create_worklogs(
+            {"entries": [{"issue_key": "PROJECT-100", "time_spent": "1h", "attributes": good}]},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        assert mock.create_worklog.await_args.kwargs["attributes"] == good
+        mock.reset_mock()
+        mock.get_worklog.return_value = {"attributes": {}}
+        mock.update_worklog.return_value = {}
+        await _handle_update_worklog(
+            {"worklog_id": "7", "attributes": good}, _make_config(), cast(JiraTempoClient, mock)
+        )
+        assert mock.update_worklog.await_args.kwargs["attributes"] == good
+
+
+class TestBatchHintGating:
+    """R-2/F-5/SEC-2: the batch required-attribute hint gates on the
+    STATUS-CODE STRUCTURE (400 + attribute-shaped error body), never on a
+    locale-fragile 'required' substring; ambiguous (network/5xx) outcomes
+    are labelled OUTCOME UNKNOWN and never get the blanket retry advice."""
+
+    @staticmethod
+    def _entry() -> dict[str, Any]:
+        return {"entries": [{"issue_key": "PROJECT-100", "time_spent": "2h"}]}
+
+    async def test_network_failure_labels_outcome_unknown_no_retry_advice(self) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.find_worker_key.return_value = "wk"
+        mock.create_worklog.side_effect = JiraTempoError("Connection reset by peer")
+        result = await _handle_create_worklogs(
+            self._entry(), _make_config(), cast(JiraTempoClient, mock)
+        )
+        assert "OUTCOME UNKNOWN" in result
+        assert "list_worklogs" in result
+        assert "Retry ONLY the failed entries" not in result
+        mock.get_work_attributes.assert_not_awaited()
+
+    async def test_5xx_failure_labels_outcome_unknown(self) -> None:
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.find_worker_key.return_value = "wk"
+        mock.create_worklog.side_effect = JiraTempoError(
+            "API error 502: bad gateway", status_code=502, response_body="oops"
+        )
+        result = await _handle_create_worklogs(
+            self._entry(), _make_config(), cast(JiraTempoClient, mock)
+        )
+        assert "OUTCOME UNKNOWN" in result
+        assert "Retry ONLY the failed entries" not in result
+
+    async def test_required_substring_without_attribute_400_gets_no_hint(self) -> None:
+        """False-positive guard: 'required' in the text of a NON-400 error
+        (or a 400 without an attribute-shaped body) triggers no hint read."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.find_worker_key.return_value = "wk"
+        mock.create_worklog.side_effect = JiraTempoError(
+            "Validation failed: Work attribute 'Specialization' is required",
+            status_code=403,
+        )
+        result = await _handle_create_worklogs(
+            self._entry(), _make_config(), cast(JiraTempoClient, mock)
+        )
+        assert "Required Tempo work attributes" not in result
+        assert "OUTCOME UNKNOWN" not in result
+        # Deterministic 4xx: the retry sentence still applies.
+        assert "Retry ONLY the failed entries" in result
+        mock.get_work_attributes.assert_not_awaited()
+
+    async def test_mixed_batch_separates_ok_deterministic_ambiguous(self) -> None:
+        """Boundary: one entry written, one ambiguous — the ambiguous one is
+        labelled, the blanket retry advice is not offered, OK stays OK."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.find_worker_key.return_value = "wk"
+        mock.create_worklog.side_effect = [
+            {"tempoWorklogId": "5"},
+            JiraTempoError("timeout"),
+        ]
+        result = await _handle_create_worklogs(
+            {
+                "entries": [
+                    {"issue_key": "PROJECT-100", "time_spent": "1h"},
+                    {"issue_key": "PROJECT-101", "time_spent": "1h"},
+                ]
+            },
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        assert "1 recorded, 1 failed" in result
+        assert "OUTCOME UNKNOWN" in result
+        assert "Retry ONLY the failed entries" not in result
+
+
+class TestHintValueCapAndRedaction:
+    """SEC-5: rendered attribute value lists are capped (20 + ellipsis) and
+    pass the existing body redaction — no unbounded / token-bearing echo."""
+
+    async def test_values_capped_and_secret_redacted(self) -> None:
+        many = [f"v{i:02d}" for i in range(1, 26)]
+        many[3] = "ghp_AAAAAAAAAAAAAAAA1111"
+        attr_defs = [
+            {
+                "key": "_Big_",
+                "name": "Big list",
+                "type": "STATIC_LIST",
+                "required": True,
+                "values": many,
+            }
+        ]
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.find_worker_key.return_value = "wk"
+        mock.create_worklog.side_effect = JiraTempoError(
+            "400",
+            status_code=400,
+            response_body={"errors": {"_Big_": "Work attribute is required"}},
+        )
+        mock.get_work_attributes.return_value = attr_defs
+        result = await _handle_create_worklog(
+            {"issue_key": "PROJECT-100", "time_spent": "1h"},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        assert "v01" in result
+        assert "v20" in result
+        assert "v21" not in result
+        assert "…" in result
+        assert "ghp_AAAAAAAAAAAAAAAA1111" not in result
+        assert "***REDACTED***" in result
+
+
+class TestWorklogAttributeKeyRendering:
+    """D1: get_worklog must show the exact WRITE-KEY form, not only the
+    display name — the tool descriptions promise 'Name (_Internal_Name_)'."""
+
+    def test_raw_key_rendered_with_display_name(self) -> None:
+        wl = {
+            "tempoWorklogId": "1",
+            "timeSpentSeconds": 60,
+            "attributes": {"_Foo_": {"value": "Bar"}, "Трудоемкость": {"value": "S"}},
+        }
+        out = _format_worklog_details(wl)
+        assert "(_Foo_)" in out
+        assert "Foo (_Foo_): Bar" in out
+        # Display-name strip still applies, and the raw key rides along.
+        assert "Трудоемкость (Трудоемкость): S" in out
+
+
+class TestReaderHonestyText:
+    """F-1/D3: the schema text must not over-promise — 'fields' is request
+    shaping, not a columns promise; the spent/est pair renders only when the
+    issue carries the data."""
+
+    def test_jql_description_and_fields_schema_qualify(self) -> None:
+        by_name = {t.name: t for t in TOOLS}
+        desc = by_name["list_issues_by_jql"].description or ""
+        assert "FETCHED for every row" in desc
+        assert "renders only when the issue actually carries that data" in desc
+        assert "extra names are fetched but not shown as columns" in desc
+        schema = by_name["list_issues_by_jql"].input_schema or {}
+        fields_desc = str(schema["properties"]["fields"]["description"])
+        assert "ADDED TO THE REQUEST" in fields_desc
+        assert "not a columns promise" in fields_desc
+        assert "field names to return" not in fields_desc.lower()
+
+    def test_get_issue_text_drops_9_field_claim(self) -> None:
+        by_name = {t.name: t for t in TOOLS}
+        schema = by_name["get_issue"].input_schema or {}
+        ctf = str(schema["properties"]["include_custom_fields"]["description"])
+        assert "9-field" not in ctf
+        assert "fixed-field-set" in ctf

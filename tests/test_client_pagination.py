@@ -904,8 +904,14 @@ async def test_get_issue_default_sends_fields_param() -> None:
         await client.get_issue("DEVOPS-1")
     finally:
         await client.aclose()
-    assert "fields" in seen_params[0]  # compact 9-field contract
+    assert "fields" in seen_params[0]  # compact fixed-field-set contract (D2)
     assert "customfield" not in seen_params[0]["fields"]
+    # QA-01: pin the three #56 additions AT THE WIRE — test_bugs_and_ux mocks
+    # the client and cannot catch a revert of this; a dropped name here fails
+    # loudly instead of silently shrinking the requested field set.
+    sent_names = [n.strip() for n in seen_params[0]["fields"].split(",")]
+    for name in ("created", "updated", "timetracking"):
+        assert name in sent_names, f"{name} missing from the default get_issue fields"
 
 
 @pytest.mark.asyncio

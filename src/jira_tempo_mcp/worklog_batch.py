@@ -28,6 +28,7 @@ from .utils import (
     parse_duration_to_seconds,
     parse_iso_datetime,
     validate_issue_key,
+    validate_worklog_attributes,
 )
 
 MAX_BATCH_ENTRIES = 20
@@ -149,30 +150,14 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
             problems.append(f"{label}: {exc}")
             date_started = ""
 
-        attributes = entry.get("attributes")
-        if attributes is not None:
-            if not isinstance(attributes, dict) or not attributes:
-                problems.append(
-                    f"{label}: 'attributes' must be a non-empty object of "
-                    'string values, e.g. {"_Attribute A_": "Devops"}.'
-                )
-            else:
-                bad_keys = [k for k in attributes if not isinstance(k, str) or not k.strip()]
-                bad_vals = [
-                    k
-                    for k, v in attributes.items()
-                    if isinstance(k, str) and k.strip() and not isinstance(v, str)
-                ]
-                if bad_keys:
-                    problems.append(
-                        f"{label}: attribute keys must be non-empty strings — "
-                        f"got: {', '.join(repr(str(k)) for k in bad_keys)}."
-                    )
-                if bad_vals:
-                    problems.append(
-                        f"{label}: attribute values must be strings — "
-                        f"non-string value for: {', '.join(repr(k) for k in bad_vals)}."
-                    )
+        # R-3: one validator across the three write tools — the batch path
+        # delegates to utils.validate_worklog_attributes (shape, blank keys,
+        # non-string values, control chars) instead of inlining its own copy.
+        try:
+            validated_attributes = validate_worklog_attributes(entry.get("attributes"))
+        except ValueError as exc:
+            problems.append(f"{label}: {exc}")
+            validated_attributes = None
 
         if issue_key is not None and seconds > 0 and date_started:
             validated.append(
@@ -181,9 +166,7 @@ def validate_batch_entries(entries: Any, *, timezone: str) -> list[ValidatedEntr
                     seconds=seconds,
                     comment=comment,
                     date_started=date_started,
-                    attributes=dict(attributes)
-                    if isinstance(attributes, dict) and attributes
-                    else None,
+                    attributes=dict(validated_attributes) if validated_attributes else None,
                 )
             )
 
