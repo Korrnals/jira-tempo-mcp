@@ -106,7 +106,7 @@ version `X.Y.Z` and `latest`. The registry publishes no short rolling tags
 
 | Release | Image tags on ghcr |
 | --- | --- |
-| `0.11.1` | `0.11.1`, `latest` |
+| `0.12.0` | `0.12.0`, `latest` |
 | `0.11.0-rc.1` (pre-release) | `0.11.0-rc.1` only — no `latest` |
 
 Pin a full version tag for reproducibility; `:latest` tracks the newest

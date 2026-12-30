@@ -319,7 +319,7 @@ messages (see `config.py`). Example output (trimmed):
 == Runtime ==
 python 3.12.3 (requires-python >=3.11): OK
 executable: /home/user/.local/share/jira-tempo-mcp/.venv/bin/python (venv)
-package: jira-tempo-mcp 0.11.1 (editable repo checkout)
+package: jira-tempo-mcp 0.12.0 (editable repo checkout)
 origin: file:///home/user/src/jira-tempo-mcp
 расположение: официальная установка инсталлера (dedicated venv)
 
