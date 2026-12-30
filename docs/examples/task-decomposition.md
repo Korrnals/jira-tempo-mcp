@@ -165,6 +165,10 @@ shared classification on top:
   `timetracking.originalEstimate` (`32` → `32h`, `1.5` → `90m`); the
   bucket value in a custom field moves together with the estimate —
   `estimate_hours` must equal the bucket's hour count.
+- The exact option string is instance-specific: before writing a bucket
+  value (the `"M (16 hours)"` above), discover the allowed strings with
+  `list_field_options(field_id, project_key, issue_type)` — the live
+  createmeta wins, documentation tables are illustration only.
 - Template `fields` blocks are **raw passthrough** — values are never
   jinja2-rendered. In create mode the parent's fields stay on the parent;
   children get only what the template assigns to them, plus `extra_fields`
