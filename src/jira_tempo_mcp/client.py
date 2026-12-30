@@ -756,6 +756,114 @@ class JiraTempoClient:
             "body": data.get("body", ""),
         }
 
+    # --- Jira issue workflow (issue #63) and field edits (issue #64) ---
+
+    async def list_issue_transitions(self, issue_key: str) -> list[dict[str, Any]]:
+        """List the workflow transitions available for an issue (issue #63).
+
+        Maps to ``GET /rest/api/2/issue/{key}/transitions``. Returns the raw
+        transition objects (``id``, ``name``, ``to`` with ``name`` and
+        ``category``) exactly as Jira ships them, in Jira's own order — the
+        caller renders and resolves. A response without a ``transitions``
+        list (unreachable state on a healthy install) yields ``[]``; a
+        non-JSON-object shape raises.
+
+        Raises :class:`JiraTempoError` on API errors (404/401 surface as the
+        Jira message).
+        """
+        url = f"{self._config.jira_api_base}/issue/{issue_key}/transitions"
+        data = await self._request("GET", url, self._jira_headers())
+        if data is None:
+            return []
+        if not isinstance(data, dict):
+            raise JiraTempoError(f"Unexpected transitions response shape for {issue_key}")
+        transitions = data.get("transitions")
+        if transitions is None:
+            return []
+        if not isinstance(transitions, list):
+            raise JiraTempoError(f"Unexpected transitions response shape for {issue_key}")
+        return [t for t in transitions if isinstance(t, dict)]
+
+    async def transition_issue(
+        self,
+        issue_key: str,
+        transition_id: str,
+        *,
+        fields: dict[str, Any] | None = None,
+    ) -> None:
+        """Execute a workflow transition via POST /rest/api/2/issue/{key}/transitions.
+
+        transition_id: numeric transition id discovered via
+            :meth:`list_issue_transitions` — the caller (server handler)
+            resolves names to ids; this method ships the id verbatim.
+
+        fields: optional transition-screen fields (``resolution``,
+            ``resolutiondate`` …) sent as the top-level ``fields`` mapping —
+            same validated shape as ``create_issue`` extra_fields (scalars or
+            flat dicts of scalars; the screen decides which keys it wants).
+
+        NO transition comment is shipped in this payload: the Jira DC
+        ``{"update": {"comment": {"body": ...}}}`` shape has never been
+        verified against the live instance (live writes are policy-forbidden),
+        and a success echo could not honestly claim an unconfirmed comment —
+        the handler chains the proven :meth:`add_issue_comment` after the 204
+        instead and reports its outcome separately (review P2-3).
+
+        Jira answers 204 No Content on success, so there is nothing to
+        normalize; a rejection arrives as :class:`JiraTempoError` whose
+        ``response_body`` carries the RAW parsed ``errorMessages`` /
+        ``errors`` mapping for the handler's actionable render (the
+        handler-side renderer must redact it — bug-pattern: response_body is
+        un-redacted).
+
+        Raises :class:`JiraTempoError` for an empty transition_id, an invalid
+        fields shape (client-side, BEFORE the write) and on API errors.
+        """
+        if not isinstance(transition_id, str) or not transition_id.strip():
+            raise JiraTempoError("transition_id must be a non-empty string.")
+        payload: dict[str, Any] = {"transition": {"id": transition_id.strip()}}
+        if fields is not None:
+            try:
+                payload["fields"] = validate_extra_fields(fields)
+            except ValueError as exc:
+                raise JiraTempoError(str(exc)) from exc
+        url = f"{self._config.jira_api_base}/issue/{issue_key}/transitions"
+        await self._request("POST", url, self._jira_headers(), json=payload)
+
+    async def update_issue(self, issue_key: str, fields: dict[str, Any]) -> None:
+        """Edit an existing issue's fields via PUT /rest/api/2/issue/{key} (issue #64).
+
+        fields: raw Jira field mapping (``duedate``, ``description``,
+            ``customfield_XXXXX`` …) sent as ``{"fields": {...}}``. Validated
+            with the SAME contract as ``create_issue`` extra_fields: keys are
+            field ids matching ``^[a-zA-Z][a-zA-Z0-9_.]*$``, values scalars
+            or flat dicts of scalars. The identity keys
+            ``project`` / ``issuetype`` / ``parent`` are rejected — moving an
+            issue between projects/types is not an edit. Workflow fields
+            (``status``/``resolution``) belong to ``transition_issue`` (#63);
+            the guidance lives in the tool description, Jira itself ignores
+            or rejects ``status`` here per configuration.
+
+        Jira answers 204 No Content on success — nothing to normalize.
+
+        Raises :class:`JiraTempoError` for an empty/invalid mapping
+        (client-side validation, BEFORE the write) and on API errors.
+        """
+        if not isinstance(fields, dict) or not fields:
+            raise JiraTempoError("fields must be a non-empty mapping of Jira field ids.")
+        try:
+            validated = validate_extra_fields(fields)
+        except ValueError as exc:
+            raise JiraTempoError(str(exc)) from exc
+        for identity_key in IDENTITY_FIELD_KEYS:
+            if identity_key in validated:
+                raise JiraTempoError(
+                    f"fields[{identity_key!r}] overrides an identity field — "
+                    f"an issue's {identity_key} cannot be changed by editing."
+                )
+        url = f"{self._config.jira_api_base}/issue/{issue_key}"
+        await self._request("PUT", url, self._jira_headers(), json={"fields": validated})
+
     # --- Tempo worklogs ---
 
     async def search_worklogs(

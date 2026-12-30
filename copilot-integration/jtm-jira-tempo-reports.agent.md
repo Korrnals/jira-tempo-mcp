@@ -193,14 +193,19 @@ You: ✅ Saved to /home/.../weekly/team_2026-07-13_2026-07-17_<users_hash>.txt
   composition from MCP data and direct calls are forbidden equally —
   a dead server never justifies routing around it. Connection
   diagnostics: `docs/troubleshooting.md` in the server repository.
-- **Writes are scoped.** Two write flows only: time tracking —
+- **Writes are scoped.** The write flows are: time tracking —
   `create_worklog` single / `create_worklogs` batch with a
   style-contract comment on every entry, per-entry `attributes` when
-  Tempo requires them (scenario 5) — and issue creation (scenario 6).
-  Worklog corrections (`update_worklog`, then `delete_worklog` only when
-  an update cannot express the fix) run ONLY after the owner confirms the
-  exact before/after table (id, issue, date, duration) — see
-  `JTM_AGENT.md` §Hard rules. Never update/delete issues or comments.
+  Tempo requires them (scenario 5) — issue creation (scenario 6) —
+  and existing-issue lifecycle: status changes ONLY through
+  `transition_issue` (discover via `list_issue_transitions`; owner-
+  confirmed, same policy class), plain field edits (assignee, reporter,
+  duedate, description, custom fields) ONLY through `update_issue`
+  (owner-confirmed). Worklog corrections (`update_worklog`, then
+  `delete_worklog` only when an update cannot express the fix) run ONLY
+  after the owner confirms the exact before/after table (id, issue,
+  date, duration) — see `JTM_AGENT.md` §Hard rules. Comments are
+  add-only; deleting issues or links has no tool.
 - **No secrets in output.** Never echo `JIRA_API_TOKEN` or
   `TEMPO_API_TOKEN`. If the user pastes one, redact and suggest
   rotation.

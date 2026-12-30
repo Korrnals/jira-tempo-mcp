@@ -1459,18 +1459,24 @@ class TestListJiraFieldsTool:
         mock_client.list_jira_fields.assert_not_called()
 
 
-# --- tool inventory guard: 23 -> 25 --------------------------------------------
+# --- tool inventory guard: 23 -> 25 -> 30 -> 33 (#63/#64 wave) ------------------
 
 
-class TestToolInventory30:
-    def test_tools_registry_has_30_entries(self) -> None:
-        assert len(TOOLS) == 30
+class TestToolInventory33:
+    def test_tools_registry_has_33_entries(self) -> None:
+        assert len(TOOLS) == 33
 
     def test_new_tools_registered_in_both_tables(self) -> None:
         names = {t.name for t in TOOLS}
         assert {"create_issue_link", "list_jira_fields"} <= names
         assert "create_issue_link" in _TOOL_HANDLERS
         assert "list_jira_fields" in _TOOL_HANDLERS
+
+    def test_issue63_64_tools_registered_in_both_tables(self) -> None:
+        # Issues #63/#64 (transition + edit wave): registry AND dispatch.
+        for name in ("list_issue_transitions", "transition_issue", "update_issue"):
+            assert name in {t.name for t in TOOLS}, f"{name} missing from TOOLS"
+            assert name in _TOOL_HANDLERS, f"{name} missing from _TOOL_HANDLERS"
 
     def test_issue56_tools_registered_in_both_tables(self) -> None:
         # Issue #56 discovery/correction wave: every new tool must exist in

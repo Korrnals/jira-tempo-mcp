@@ -25,7 +25,7 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 | [API Reference](docs/api.md) | Full MCP tool reference with parameters and examples |
 | [Agent docs (JTM_AGENT.md)](copilot-integration/JTM_AGENT.md) | The JTM report agent: 7-type report matrix, scenarios, rules |
 | [Deployment](docs/deployment.md) | Docker and deployment options |
-| [Features](docs/features.md) | Capability map — what the 30 MCP tools, the CLI, and the agent do |
+| [Features](docs/features.md) | Capability map — what the 33 MCP tools, the CLI, and the agent do |
 | [NOTES](NOTES.md) | Maintainer & contributor notes — quality gates, installer flags, docs rules |
 | [Configuration](docs/configuration.md) | Environment variables reference |
 | [Reports](docs/reports.md) | Report formats (txt, md, json) and templates |
@@ -41,7 +41,7 @@ Track time, list worklogs, and generate weekly reports — all from your AI agen
 
 ## 📋 Features
 
-One package, three faces: an **MCP server** with **30 tools**, a **CLI**
+One package, three faces: an **MCP server** with **33 tools**, a **CLI**
 (`jira-tempo-mcp`), and a standalone **AI report agent** (JTM).
 
 | Group | Tools | What you get |

@@ -13,7 +13,7 @@ MCP-сервер для **самохостинг-инстанса Jira (Server /
 | Тема | Документ | Что вы узнаете |
 | --- | --- | --- |
 | ⭐ Примеры | [examples/README.ru.md](examples/README.ru.md) (EN: [examples/README.md](examples/README.md)) | готовые кейсы для каждой функции — с точными запросами для вашего AI-агента |
-| ✨ Возможности | [features.ru.md](features.ru.md) | карта возможностей — 30 MCP-инструментов по группам, CLI, AI-агент-специалист |
+| ✨ Возможности | [features.ru.md](features.ru.md) | карта возможностей — 33 MCP-инструмента по группам, CLI, AI-агент-специалист |
 | 📦 Установка | [installation.ru.md](installation.ru.md) | `python install.py`, pip, Docker, venv |
 | ⚙️ Настройка | [configuration.ru.md](configuration.ru.md) | переменные окружения, `.env.local`, `.env`, примеры |
 | 🔌 MCP-интеграция | [mcp-integration.ru.md](mcp-integration.ru.md) | VS Code `mcp.json`, `envFile`, workspace-конфиг |

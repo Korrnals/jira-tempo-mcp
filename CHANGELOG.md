@@ -5,6 +5,39 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`list_issue_transitions` + `transition_issue`** (issue #63) — the
+  workflow surface: read-only discovery of the transitions an issue
+  currently offers (id, transition name, target status and category;
+  capped at 200 rows), and the owner-confirmed write that moves an issue
+  across the workflow — exact `transition_id` or `status_name` resolved
+  against the discovered list (ambiguous or unknown names fail loudly
+  with the capped candidate list, nothing is written), transition screen
+  `fields` (a dated close is expressible) and an optional comment chained
+  through the regular comment call AFTER the transition (the unverified
+  Jira DC `update.comment` body shape is never sent). Closing issues
+  through MCP only is now possible — the quarter-close gap.
+- **`update_issue`** (issue #64) — owner-confirmed field edits on
+  existing issues (`PUT /rest/api/2/issue/{key}`): duedate, description,
+  custom fields; same validation as `create_issue` `extra_fields`
+  (identity keys rejected, empty mapping rejected); workflow fields stay
+  with `transition_issue`.
+- Tool count **30 → 33**; docs registry, `docs/api` EN/RU sections,
+  features/architecture/README counters and the shipped agent docs move
+  with it.
+
+### Changed
+
+- Shipped agent docs (§Hard rules / §Writes) — the stale "Never update or
+  delete issues" prohibition is replaced by the explicit lifecycle write
+  flows: status changes only via `transition_issue`, plain field edits
+  only via `update_issue`, both under the same owner-confirmation gate
+  class as `create_worklog`; deleting issues/links and editing comments
+  still have no tool.
+
 ## [0.11.1] - 2026-12-30
 
 ### Changed
