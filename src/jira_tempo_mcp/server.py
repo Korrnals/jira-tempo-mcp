@@ -454,6 +454,127 @@ TOOLS: list[Tool] = [
         },
     ),
     Tool(
+        name="list_issue_transitions",
+        description=(
+            "List the workflow transitions currently available for an issue "
+            "(read-only discovery, issue #63): transition id, transition name, "
+            "target status and its category (To Do / In Progress / Done). "
+            "Maps to GET /rest/api/2/issue/{key}/transitions. Transitions are "
+            "capped at 200 with a truncation notice (the header keeps the true "
+            "total). Call it BEFORE transition_issue — the exact transition_id "
+            "or target status name must come from this list, not from memory."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "issue_key": {
+                    "type": "string",
+                    "description": "Jira issue key (e.g. 'DEVOPS-100').",
+                },
+            },
+            "required": ["issue_key"],
+        },
+    ),
+    Tool(
+        name="transition_issue",
+        description=(
+            "Move a Jira issue to another workflow status — this is how "
+            "issues get started, resolved and closed (issue #63). Execute a "
+            "transition discovered with list_issue_transitions first: pass "
+            "transition_id (exact), or status_name matched case-insensitively "
+            "against transition names and target statuses (an ambiguous or "
+            "unknown name fails loudly with the candidate list; transition_id "
+            "wins when both are given). comment is posted on the issue AFTER "
+            "the transition succeeds as a separate call (not atomic — if the "
+            "comment fails the transition stays applied and the response "
+            "says so). fields carries the transition screen fields — "
+            "the raw mapping Jira expects for that transition (e.g. "
+            '{"resolution": {"name": "Done"}, "resolutiondate": '
+            '"2026-12-30"}) so a dated close is expressible; keys are Jira '
+            "field ids, values scalars or flat dicts of scalars (same shape "
+            "as create_issue extra_fields). Write operation: only call after "
+            "the owner has confirmed the exact issue and target status in "
+            "this conversation (same policy class as create_worklog)."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "issue_key": {
+                    "type": "string",
+                    "description": "Jira issue key (e.g. 'DEVOPS-100').",
+                },
+                "transition_id": {
+                    "type": "string",
+                    "description": (
+                        "Transition id from list_issue_transitions (e.g. '41'). "
+                        "Takes precedence over status_name."
+                    ),
+                },
+                "status_name": {
+                    "type": "string",
+                    "description": (
+                        "Target status or transition name to resolve via the "
+                        "issue's discovered transitions (case-insensitive; "
+                        "ambiguous matches fail with the candidate list)."
+                    ),
+                },
+                "comment": {
+                    "type": "string",
+                    "description": (
+                        "Optional comment posted on the issue after the "
+                        "transition succeeds (separate call — not atomic)."
+                    ),
+                },
+                "fields": {
+                    "type": "object",
+                    "description": (
+                        "Optional transition screen fields sent at the top "
+                        "level of the transition payload (e.g. resolution, "
+                        "resolutiondate). Keys are Jira field ids; values "
+                        "scalars or flat dicts of scalars."
+                    ),
+                },
+            },
+            "required": ["issue_key"],
+        },
+    ),
+    Tool(
+        name="update_issue",
+        description=(
+            "Edit fields of an existing Jira issue (issue #64): duedate, "
+            "description, labels-free plain fields and custom fields. Maps to "
+            "PUT /rest/api/2/issue/{key} with a raw fields mapping — same "
+            "validation as create_issue extra_fields (keys are Jira field ids "
+            "like customfield_XXXXX — discover them with list_jira_fields; "
+            "values are scalars or flat dicts of scalars; a non-empty mapping "
+            "is required). The identity keys project/issuetype/parent are "
+            "rejected — an issue's project, type and parent are not editable "
+            "here. Workflow fields (status/resolution) are changed with "
+            "transition_issue, NOT this tool. Write operation: only call "
+            "after the owner has confirmed the exact issue and field changes "
+            "in this conversation (same policy class as create_worklog)."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "issue_key": {
+                    "type": "string",
+                    "description": "Jira issue key (e.g. 'DEVOPS-100').",
+                },
+                "fields": {
+                    "type": "object",
+                    "description": (
+                        "Non-empty mapping of Jira field id -> new value "
+                        "(e.g. {'duedate': '2027-01-15'}). Values are scalars "
+                        "or flat dicts of scalars ({'value': ...} for "
+                        "selects). project/issuetype/parent are rejected."
+                    ),
+                },
+            },
+            "required": ["issue_key", "fields"],
+        },
+    ),
+    Tool(
         name="list_issue_templates",
         description=(
             "List available task templates (builtin + user overrides). "
@@ -2199,6 +2320,299 @@ async def _handle_add_issue_comment(
     return f"Added comment {result.get('id', '?')} to {key}."
 
 
+# --- Issue workflow / edit tools (issues #63, #64) ---
+
+
+# Cap for failure-echo lists (available/candidates) — the discovery render
+# caps at 200 rows; error text stays readable at 20 (SEC-5/6 doctrine:
+# bounded echo everywhere, the sibling precedent is _render_jira_error_body).
+_ECHO_LIST_CAP = 20
+
+
+def _echo_text(text: str, limit: int = 150) -> str:
+    """Sanitize one text fragment for a single-line tool echo.
+
+    THE single sanitizer of this module: flatten CR/LF (:func:`_single_line`
+    — user or instance text must never forge extra report lines), mask
+    token-shaped substrings (:func:`_redact_body` — BUG-pattern: response
+    bodies and names are instance data) and hard-truncate to ``limit``
+    characters (bounded echo). Every surface that repeats back instance or
+    user text — transition names in success and error renders, comments,
+    status names — goes through here; callers must not pre-redact.
+    """
+    return _redact_body(_single_line(text))[:limit]
+
+
+def _capped_join(items: list[str], sep: str, cap: int = _ECHO_LIST_CAP) -> str:
+    """Join echo items capped at ``cap`` with an explicit ``... and N more`` tail."""
+    if len(items) > cap:
+        return sep.join(items[:cap] + [f"... and {len(items) - cap} more (truncated at {cap})."])
+    return sep.join(items)
+
+
+def _render_jira_error_body(body: Any, cap: int = _ECHO_LIST_CAP) -> str | None:
+    """Render a Jira 4xx ``errorMessages``/``errors`` payload as hint lines.
+
+    BUG-PATTERN: :attr:`JiraTempoError.response_body` carries the RAW parsed
+    JSON — an instance echo that may smuggle a token-shaped string. Every
+    rendered line is truncated to 200 chars and masked through
+    :func:`_redact_body` before it reaches the response (same contract as
+    ``_render_required_attr_hint``; the 200-char cut mirrors the client's
+    own error-body truncation), and each section is capped at ``cap``
+    entries (SEC-5/6 — no unbounded echo). Returns ``None`` when the body
+    carries no renderable Jira error shape; the caller then re-raises the
+    original error instead of inventing a hollow render.
+    """
+    if not isinstance(body, dict):
+        return None
+    lines: list[str] = []
+    messages = body.get("errorMessages")
+    if isinstance(messages, list):
+        texts = [m for m in messages[:cap] if isinstance(m, str) and m.strip()]
+        lines.extend(f"- {m}" for m in texts)
+    errors = body.get("errors")
+    if isinstance(errors, dict) and errors:
+        items = list(errors.items())[:cap]
+        lines.extend(f"- {k}: {v}" for k, v in items)
+        if len(errors) > cap:
+            lines.append(f"... and {len(errors) - cap} more (truncated at {cap}).")
+    if not lines:
+        return None
+    return "\n".join(_redact_body(line[:200]) for line in lines)
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    """A Jira JSON object member or ``{}`` — shape-tolerant unwrap.
+
+    Instance payloads ship optional nested objects (``to``, ``category``,
+    ``status`` …) that may be absent, ``null`` or of the wrong type; every
+    echo surface needs the same defensive read. Guard form rather than an
+    inline ternary so type narrowing survives (the ternary on a ``.get()``
+    result re-widens to ``None`` for mypy).
+    """
+    return value if isinstance(value, dict) else {}
+
+
+def _render_transition_line(t: dict[str, Any]) -> str:
+    """One transition as ``id=N — <name> → <to status> [<category>]``.
+
+    Shape-tolerant: a missing ``to`` block or category renders ``?`` rather
+    than raising on malformed instance data. SANITIZED HERE (P1-1): every
+    field fragment goes through :func:`_echo_text` (redact + flatten + cap)
+    in this single renderer — callers must not pre-redact and must use this
+    function (or :func:`_echo_text` directly) for ANY echo of transition
+    instance data, so no surface can forget the mask.
+    """
+    to_obj = _as_dict(t.get("to"))
+    category = _as_dict(to_obj.get("category"))
+    cat_name = str(category.get("name") or category.get("key") or "?")
+    return (
+        f"id={_echo_text(str(t.get('id', '?')))} — {_echo_text(str(t.get('name', '?')))}"
+        f" → {_echo_text(str(to_obj.get('name', '?')))} [{_echo_text(cat_name)}]"
+    )
+
+
+async def _handle_list_issue_transitions(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #63: which workflow transitions the issue currently offers."""
+    key = _validate_issue_key(arguments["issue_key"])
+    transitions = await client.list_issue_transitions(key)
+    if not transitions:
+        return (
+            f"No transitions are available for {key} from its current status — "
+            "the issue is already in a final status, or the workflow has no "
+            "exit visible to this user."
+        )
+    cap = 200
+    lines = [f"Transitions for {key} ({len(transitions)}):"]
+    for t in transitions[:cap]:
+        lines.append(f"- {_render_transition_line(t)}")
+    if len(transitions) > cap:
+        lines.append(f"... and {len(transitions) - cap} more (truncated at {cap}).")
+    lines.append(
+        "Execute one with transition_issue(issue_key, transition_id=<id> or "
+        "status_name=<target>); add 'fields' when the transition carries a "
+        "screen (e.g. resolution for a dated close)."
+    )
+    return "\n".join(lines)
+
+
+async def _handle_transition_issue(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #63: execute a workflow transition (owner-confirmed write).
+
+    Resolution contract: ``transition_id`` is the exact path and wins when
+    both selectors are given. ``status_name`` resolves against the issue's
+    DISCOVERED transitions (a GET first — the same list the caller sees via
+    list_issue_transitions): case-insensitive match on the transition name
+    OR the target status name; zero matches fail loudly with the available
+    list, more than one fail loudly with the candidate ids. Both failure
+    texts are client-side ``ValueError``s ("Invalid input:"), never API
+    errors — a failed resolution performs no write.
+    """
+    key = _validate_issue_key(arguments["issue_key"])
+    transition_id = arguments.get("transition_id")
+    status_name = arguments.get("status_name")
+    comment = arguments.get("comment")
+    fields = arguments.get("fields")
+    if transition_id is not None and not isinstance(transition_id, str):
+        raise ValueError(
+            "'transition_id' must be a string (discover ids with list_issue_transitions)."
+        )
+    if status_name is not None and (not isinstance(status_name, str) or not status_name.strip()):
+        raise ValueError("'status_name' must be a non-empty string when provided.")
+    if comment is not None and not isinstance(comment, str):
+        raise ValueError("'comment' must be a string.")
+    if fields is not None and (not isinstance(fields, dict) or not fields):
+        raise ValueError("'fields' must be a non-empty object (transition screen fields).")
+    if isinstance(fields, dict):
+        # Pre-HTTP shape validation as "Invalid input" — same contract as
+        # create_issue extra_fields; the client re-validates (defense in depth).
+        validate_extra_fields(fields)
+
+    tid = ""
+    resolved = ""
+    if transition_id is not None and transition_id.strip():
+        tid = transition_id.strip()
+    else:
+        if transition_id is not None:
+            raise ValueError("'transition_id' must be a non-empty string.")
+        if not isinstance(status_name, str) or not status_name.strip():
+            raise ValueError(
+                "Provide 'transition_id' or 'status_name' — discover the issue's "
+                "options with list_issue_transitions first."
+            )
+        transitions = await client.list_issue_transitions(key)
+        needle = status_name.strip().casefold()
+
+        def _matchable_names(t: dict[str, Any]) -> tuple[str, str, str]:
+            to_obj = _as_dict(t.get("to"))
+            return (
+                str(t.get("name", "")),
+                str(to_obj.get("name", "")),
+                str(t.get("id", "")).strip(),
+            )
+
+        matches = []
+        for t in transitions:
+            name, to_name, _ = _matchable_names(t)
+            if needle in (name.casefold(), to_name.casefold()):
+                matches.append(t)
+        if not matches:
+            available = _capped_join(sorted(_render_transition_line(t) for t in transitions), ", ")
+            raise ValueError(
+                f"No transition for {key} matches status_name '{_echo_text(status_name)}'. "
+                f"Available: {available or '(none)'} — see list_issue_transitions."
+            )
+        if len(matches) > 1:
+            candidates = _capped_join([_render_transition_line(t) for t in matches], "; ")
+            raise ValueError(
+                f"status_name '{_echo_text(status_name)}' matches {len(matches)} transitions "
+                f"for {key}: {candidates}. Re-run with the chosen transition_id."
+            )
+        chosen = matches[0]
+        name, to_name, chosen_id = _matchable_names(chosen)
+        if not chosen_id:
+            raise ValueError(
+                f"The transition '{_echo_text(name)}' matched for {key} but carries no id — "
+                "cannot execute; re-check list_issue_transitions output."
+            )
+        tid = chosen_id
+        resolved = f": {_echo_text(name)} → {_echo_text(to_name)} (id={tid})"
+
+    try:
+        await client.transition_issue(key, tid, fields=fields)
+    except JiraTempoError as exc:
+        status = getattr(exc, "status_code", None)
+        if status is not None and 400 <= status < 500:
+            rendered = _render_jira_error_body(getattr(exc, "response_body", None))
+            if rendered:
+                return (
+                    f"Transition rejected for {key} (HTTP {status}) — Jira says:\n"
+                    f"{rendered}\n"
+                    "If the transition carries a screen, pass its fields via "
+                    "'fields' (e.g. resolution/resolutiondate for a close)."
+                )
+        raise
+    msg = f"Transitioned {key}{resolved or f' (transition {tid})'}."
+    if fields:
+        msg += f" Screen fields: {', '.join(sorted(fields))}."
+    # Review P2-3: the transition comment is NOT shipped in the POST body —
+    # the unverified Jira DC update.comment shape stays unused, and the
+    # success echo never claims a comment the API did not confirm. The
+    # proven add_issue_comment call is CHAINED after the 204; a comment
+    # failure does not roll back or mask the successful transition — the
+    # response names it honestly instead.
+    if comment and comment.strip():
+        try:
+            await client.add_issue_comment(key, comment)
+            msg += f" Comment attached: {_echo_text(comment.strip())}"
+        except JiraTempoError as cexc:
+            msg += (
+                f"\nComment NOT attached (the transition itself succeeded): {_echo_text(str(cexc))}"
+            )
+    # UX-10 pattern (update_worklog): echo the post-write status for proof.
+    # A failed read-back does not undo the successful write — suppress.
+    with contextlib.suppress(JiraTempoError):
+        issue = await client.get_issue(key)
+        issue_fields = _as_dict(issue.get("fields"))
+        status_obj = _as_dict(issue_fields.get("status"))
+        new_status = str(status_obj.get("name", ""))
+        if new_status:
+            msg += f"\nStatus now: {_echo_text(new_status)}"
+    return msg
+
+
+async def _handle_update_issue(
+    arguments: dict[str, Any], config: Config, client: JiraTempoClient
+) -> str:
+    """Issue #64: edit an existing issue's fields (owner-confirmed write).
+
+    Validation mirrors the create_issue extra_fields contract: shape via
+    :func:`validate_extra_fields`, identity keys rejected, empty mapping
+    rejected — all client-side ``ValueError``s so a rejection reads
+    "Invalid input:" and never looks like a retryable API error.
+    """
+    key = _validate_issue_key(arguments["issue_key"])
+    fields = arguments.get("fields")
+    if not isinstance(fields, dict) or not fields:
+        raise ValueError(
+            "'fields' must be a non-empty object (Jira field id -> new value, "
+            "e.g. {'duedate': '2027-01-15'})."
+        )
+    validate_extra_fields(fields)
+    for identity_key in IDENTITY_FIELD_KEYS:
+        if identity_key in fields:
+            raise ValueError(
+                f"'fields[{identity_key!r}]' overrides an identity field — an "
+                f"issue's {identity_key} cannot be changed by editing."
+            )
+    try:
+        await client.update_issue(key, fields)
+    except JiraTempoError as exc:
+        status = getattr(exc, "status_code", None)
+        if status is not None and 400 <= status < 500:
+            rendered = _render_jira_error_body(getattr(exc, "response_body", None))
+            if rendered:
+                return (
+                    f"Update rejected for {key} (HTTP {status}) — Jira says:\n{rendered}\n"
+                    "Workflow fields (status/resolution) are NOT edited here — "
+                    "use transition_issue."
+                )
+        raise
+    msg = f"Updated {key}: {', '.join(sorted(fields))}."
+    workflow_keys = sorted(k for k in fields if k in ("resolution", "resolutiondate", "status"))
+    if workflow_keys:
+        joined = ", ".join(f"'{k}'" for k in workflow_keys)
+        msg += (
+            f" Note: {joined} {'is' if len(workflow_keys) == 1 else 'are'} workflow "
+            "field(s) — Jira sets them through the transition screen; use transition_issue."
+        )
+    return msg
+
+
 async def _handle_list_issue_templates(
     arguments: dict[str, Any], config: Config, _client: JiraTempoClient
 ) -> str:
@@ -3064,6 +3478,9 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "list_projects": _handle_list_projects,
     "list_issue_types": _handle_list_issue_types,
     "add_issue_comment": _handle_add_issue_comment,
+    "list_issue_transitions": _handle_list_issue_transitions,
+    "transition_issue": _handle_transition_issue,
+    "update_issue": _handle_update_issue,
     "list_issue_templates": _handle_list_issue_templates,
     "create_issue_from_template": _handle_create_issue_from_template,
     "list_favorite_issues": _handle_list_favorites,

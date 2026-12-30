@@ -1,6 +1,6 @@
 # 🌐 API — MCP-инструменты
 
-Сервер открывает 30 инструментов через Model Context Protocol. Каждый
+Сервер открывает 33 инструмента через Model Context Protocol. Каждый
 инструмент определён в `src/jira_tempo_mcp/server.py` и диспетчеризуется
 через таблицу (`_TOOL_HANDLERS`).
 
@@ -25,6 +25,9 @@
 | [`list_projects`](#-list_projects) | Задачи | Список проектов Jira, видимых владельцу токена |
 | [`list_issue_types`](#-list_issue_types) | Задачи | Типы задач, которые предлагает проект |
 | [`add_issue_comment`](#-add_issue_comment) | Задачи | Добавить комментарий к существующей задаче |
+| [`list_issue_transitions`](#-list_issue_transitions) | Задачи | Показать переходы workflow, доступные задаче сейчас (чтение) |
+| [`transition_issue`](#-transition_issue) | Задачи | Перевести задачу в другой статус — по id или имени, с комментарием и полями экрана (с подтверждения владельца) |
+| [`update_issue`](#-update_issue) | Задачи | Редактировать поля существующей задачи: срок, описание, кастомные поля (с подтверждения) |
 | [`list_issue_templates`](#-list_issue_templates) | Задачи | Список доступных шаблонов задач (встроенные + пользовательские) |
 | [`create_issue_from_template`](#-create_issue_from_template) | Задачи | Создать родительскую задачу и дочерние подзадачи из шаблона (или привязать детей к существующему родителю) |
 | [`list_favorite_issues`](#-list_favorite_issues) | Задачи | Список избранных задач текущего пользователя |
@@ -681,6 +684,147 @@ Options for customfield_XXXXX (PROJECT/Task) — 4 value(s):
 ```text
 Added comment 10500 to DEVOPS-100.
 ```
+
+---
+
+## 🔄 `list_issue_transitions`
+
+Показать переходы workflow, которые задача предлагает **сейчас**
+(read-only, issue #63). Соответствует
+`GET /rest/api/2/issue/{key}/transitions`. Это шаг discovery для
+`transition_issue` — id переходов и имена статусов зависят от конкретного
+workflow, их нельзя угадывать.
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `issue_key` | string | да | Ключ задачи Jira (напр. `DEVOPS-100`) |
+
+**Возвращает:** строки `- id=N — <переход> → <статус> [<категория>]` с
+ограничением в 200 строк и пометкой об усечении (итоговое число в шапке —
+истинное), плюс футер со ссылкой на `transition_issue`:
+
+```text
+Transitions for DEVOPS-100 (3):
+- id=11 — Start Progress → In Progress [In Progress]
+- id=21 — Stop Progress → To Do [To Do]
+- id=41 — Close Issue → Done [Done]
+Execute one with transition_issue(issue_key, transition_id=<id> or status_name=<target>); add 'fields' when the transition carries a screen (e.g. resolution for a dated close).
+```
+
+Для задачи без доступных переходов (финальный статус либо выход не виден
+этому пользователю) отдаётся явная строка-пояснение, а не ошибка.
+
+---
+
+## 🔄 `transition_issue`
+
+Перевести задачу Jira в другой статус workflow — так задачи запускаются,
+завершаются и **закрываются** (issue #63). Соответствует
+`POST /rest/api/2/issue/{key}/transitions`.
+
+> ⚠️ **Запись, с подтверждения владельца.** Вызывайте только после того,
+> как владелец подтвердил конкретную задачу и целевой статус в этом диалоге
+> (тот же policy class, что `create_worklog`). Сначала получите варианты
+> через [`list_issue_transitions`](#-list_issue_transitions) — не угадывайте
+> id и имена.
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `issue_key` | string | да | Ключ задачи Jira (напр. `DEVOPS-100`) |
+| `transition_id` | string | нет | Точный id перехода из `list_issue_transitions`; имеет приоритет, заданы оба селектора |
+| `status_name` | string | нет | Целевой статус или имя перехода, регистронезависимо ищется в полученном списке |
+| `comment` | string | нет | Комментарий, публикуемый на задаче **после** успешного перехода (цепочкой через обычный вызов комментирования — не атомарно) |
+| `fields` | object | нет | Поля экрана перехода верхним уровнем payload (напр. `resolution`, `resolutiondate`) — те же формы значений, что `extra_fields` у `create_issue` |
+
+Хотя бы один из `transition_id` / `status_name` обязателен. Резолв по
+`status_name` громкий: неизвестное имя ошибётся со списком доступных,
+неоднозначное — с перечнем кандидатов и их **id** (оба списка ограничены 20
+строками с пометкой об усечении); запись не выполняется, пока переход не
+определён однозначно.
+
+**Пример вызова:**
+
+```json
+{
+  "name": "transition_issue",
+  "arguments": {
+    "issue_key": "DEVOPS-100",
+    "status_name": "Done",
+    "comment": "executed",
+    "fields": { "resolution": { "name": "Done" }, "resolutiondate": "2026-12-30" }
+  }
+}
+```
+
+`comment` намеренно **не** передаётся в теле перехода: форма Jira DC
+`update.comment.body` не проверена на живом инстансе, поэтому сервер цепляет
+проверенный `add_issue_comment` после успешного перехода. Разделение честное
+в эхо: неудачный комментарий не переписывает и не откатывает результат
+перехода — ответ называет оба факта отдельно.
+
+**Возвращает:** эхо выполненного перехода плюс best-effort чтение нового
+статуса; при отказе Jira (обязательное поле экрана не задан) в ответ
+попадают замещённые по секретам строки `errorMessages`/`errors` — вместо
+непрозрачной ошибки, провоцирующей повтор вызова:
+
+```text
+Transitioned DEVOPS-100: Close Issue → Done (id=41). Comment attached: executed. Screen fields: resolution, resolutiondate.
+Status now: Done
+```
+
+---
+
+## ✏️ `update_issue`
+
+Редактировать поля существующей задачи Jira (issue #64): `duedate`,
+`description`, кастомные поля — всё, что принимает edit-форма как raw
+mapping. Соответствует `PUT /rest/api/2/issue/{key}` с телом
+`{"fields": {...}}`.
+
+> ⚠️ **Запись, с подтверждения владельца.** Вызывайте только после того,
+> как владелец подтвердил конкретную задачу и набор изменений в этом
+> диалоге (тот же policy class, что `create_worklog`).
+
+**Параметры:**
+
+| Имя | Тип | Обяз. | Описание |
+| --- | --- | --- | --- |
+| `issue_key` | string | да | Ключ задачи Jira (напр. `DEVOPS-100`) |
+| `fields` | object | да | Непустой mapping id поля Jira → новое значение. Ключи соответствуют `^[a-zA-Z][a-zA-Z0-9_.]*$`; значения — скаляры или плоские словари скаляров (`{"value": ...}` для selects). Ключи полей ищите через `list_jira_fields`. |
+
+Валидация повторяет `extra_fields` из `create_issue`: identity-ключи
+`project` / `issuetype` / `parent` отклоняются (проект, тип и родителя
+задачи не редактируются), пустой mapping отклоняется до сетевого вызова.
+**Workflow-поля правятся не здесь** — `status` / `resolution` меняются
+через [`transition_issue`](#-transition_issue) (статус ставится на экране
+перехода); если такие ключи попали в payload, ответ дополняется
+соответствующей подсказкой.
+
+**Пример вызова:**
+
+```json
+{
+  "name": "update_issue",
+  "arguments": {
+    "issue_key": "DEVOPS-100",
+    "fields": { "duedate": "2027-01-15", "customfield_XXXXX": { "value": "M" } }
+  }
+}
+```
+
+**Возвращает:**
+
+```text
+Updated DEVOPS-100: customfield_XXXXX, duedate.
+```
+
+При отказе Jira (`400`/`422`) ответ содержит строки `errorMessages`/`errors`
+инстанса (замещённые по секретам, не более 20 строк на секцию), чтобы
+вызывающий исправил payload, а не повторял вызов вслепую.
 
 ---
 

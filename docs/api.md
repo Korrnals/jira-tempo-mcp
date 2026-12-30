@@ -1,6 +1,6 @@
 # 🌐 API — MCP tools
 
-The server exposes 30 tools over the Model Context Protocol. Each tool is
+The server exposes 33 tools over the Model Context Protocol. Each tool is
 defined in `src/jira_tempo_mcp/server.py` and dispatched through a table
 (`_TOOL_HANDLERS`).
 
@@ -25,6 +25,9 @@ defined in `src/jira_tempo_mcp/server.py` and dispatched through a table
 | [`list_projects`](#-list_projects) | Issues | List Jira projects visible to the token owner |
 | [`list_issue_types`](#-list_issue_types) | Issues | List the issue types a project offers |
 | [`add_issue_comment`](#-add_issue_comment) | Issues | Add a comment to an existing issue |
+| [`list_issue_transitions`](#-list_issue_transitions) | Issues | List the workflow transitions an issue currently offers (read-only) |
+| [`transition_issue`](#-transition_issue) | Issues | Move an issue to another status — id or status-name, comment + screen fields (owner-confirmed) |
+| [`update_issue`](#-update_issue) | Issues | Edit an existing issue's fields: duedate, description, custom fields (owner-confirmed) |
 | [`list_issue_templates`](#-list_issue_templates) | Issues | List available task templates (builtin + user overrides) |
 | [`create_issue_from_template`](#-create_issue_from_template) | Issues | Create a parent issue plus child subtasks from a task template (or attach children to an existing parent) |
 | [`list_favorite_issues`](#-list_favorite_issues) | Issues | List favorite issues for the current user |
@@ -676,6 +679,147 @@ Add a comment to an existing Jira issue. Maps to
 ```text
 Added comment 10500 to DEVOPS-100.
 ```
+
+---
+
+## 🔄 `list_issue_transitions`
+
+List the workflow transitions an issue **currently** offers (read-only,
+issue #63). Maps to `GET /rest/api/2/issue/{key}/transitions`. This is the
+discovery step for `transition_issue` — transition ids and status names are
+per-workflow, never guess them.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `issue_key` | string | yes | Jira issue key (e.g. `DEVOPS-100`) |
+
+**Returns:** `- id=N — <transition> → <status> [<category>]` lines, capped
+at 200 entries with a truncation notice (the header keeps the true total),
+plus a footer pointing at `transition_issue`:
+
+```text
+Transitions for DEVOPS-100 (3):
+- id=11 — Start Progress → In Progress [In Progress]
+- id=21 — Stop Progress → To Do [To Do]
+- id=41 — Close Issue → Done [Done]
+Execute one with transition_issue(issue_key, transition_id=<id> or status_name=<target>); add 'fields' when the transition carries a screen (e.g. resolution for a dated close).
+```
+
+An issue with no offered transitions (final status, or no exit visible to
+this user) renders an explicit empty-state line, not an error.
+
+---
+
+## 🔄 `transition_issue`
+
+Move a Jira issue to another workflow status — this is how issues get
+started, resolved and **closed** (issue #63). Maps to
+`POST /rest/api/2/issue/{key}/transitions`.
+
+> ⚠️ **Write operation, owner-confirmed.** Only call after the owner has
+> confirmed the exact issue and target status in this conversation (same
+> policy class as `create_worklog`). Discover the options with
+> [`list_issue_transitions`](#-list_issue_transitions) first — do not guess
+> ids or names.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `issue_key` | string | yes | Jira issue key (e.g. `DEVOPS-100`) |
+| `transition_id` | string | no | Exact transition id from `list_issue_transitions`; wins when both selectors are given |
+| `status_name` | string | no | Target status or transition name, matched case-insensitively against the discovered list |
+| `comment` | string | no | Comment posted on the issue **after** the transition succeeds (chained through the regular comment call — not atomic) |
+| `fields` | object | no | Transition screen fields at the top level of the payload (e.g. `resolution`, `resolutiondate`) — same value shapes as `create_issue` `extra_fields` |
+
+At least one of `transition_id` / `status_name` is required. Resolution by
+`status_name` is fail-loud: an unknown name errors with the available list,
+an ambiguous name errors with the matching candidates **and their ids**
+(both lists capped at 20 entries with a truncation tail) — nothing is
+written until exactly one transition is identified.
+
+**Example call:**
+
+```json
+{
+  "name": "transition_issue",
+  "arguments": {
+    "issue_key": "DEVOPS-100",
+    "status_name": "Done",
+    "comment": "executed",
+    "fields": { "resolution": { "name": "Done" }, "resolutiondate": "2026-12-30" }
+  }
+}
+```
+
+The `comment` is intentionally **not** shipped in the transition body: the
+Jira DC `update.comment.body` shape is unverified on the live instance, so
+the server chains the proven `add_issue_comment` call after the successful
+transition instead. The split is honest in the echo — a failed comment
+never rewrites or rolls back the transition outcome, the response names both
+facts separately.
+
+**Returns:** the executed transition echoed with a best-effort status
+read-back; when Jira rejects the write (a required screen field missing),
+the response carries Jira's `errorMessages`/`errors` lines (secret-masked)
+instead of an opaque retry-loop error:
+
+```text
+Transitioned DEVOPS-100: Close Issue → Done (id=41). Comment attached: executed. Screen fields: resolution, resolutiondate.
+Status now: Done
+```
+
+---
+
+## ✏️ `update_issue`
+
+Edit fields of an existing Jira issue (issue #64): `duedate`,
+`description`, custom fields — everything the issue edit accepts as a raw
+mapping. Maps to `PUT /rest/api/2/issue/{key}` with
+`{"fields": {...}}`.
+
+> ⚠️ **Write operation, owner-confirmed.** Only call after the owner has
+> confirmed the exact issue and field changes in this conversation (same
+> policy class as `create_worklog`).
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `issue_key` | string | yes | Jira issue key (e.g. `DEVOPS-100`) |
+| `fields` | object | yes | Non-empty mapping of Jira field id → new value. Keys match `^[a-zA-Z][a-zA-Z0-9_.]*$`; values are scalars or flat dicts of scalars (`{"value": ...}` for selects). Discover ids with `list_jira_fields`. |
+
+Validation mirrors `create_issue` `extra_fields`: the identity keys
+`project` / `issuetype` / `parent` are rejected (an issue's project, type
+and parent are not editable), an empty mapping is rejected before any
+network call. **Workflow fields are not edited here** — `status` /
+`resolution` changes go through [`transition_issue`](#-transition_issue)
+(the transition screen is where Jira sets them); if the payload carries
+such keys, the response appends that guidance note.
+
+**Example call:**
+
+```json
+{
+  "name": "update_issue",
+  "arguments": {
+    "issue_key": "DEVOPS-100",
+    "fields": { "duedate": "2027-01-15", "customfield_XXXXX": { "value": "M" } }
+  }
+}
+```
+
+**Returns:**
+
+```text
+Updated DEVOPS-100: customfield_XXXXX, duedate.
+```
+
+A Jira rejection (`400`/`422`) renders the instance's
+`errorMessages`/`errors` lines (secret-masked, capped at 20 per section)
+so the caller can fix the payload instead of retrying blindly.
 
 ---
 

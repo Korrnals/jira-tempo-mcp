@@ -1,6 +1,6 @@
 # ✨ Возможности — что умеет jira-tempo-mcp
 
-`jira-tempo-mcp` — один пакет с тремя лицами: **MCP-сервер** с 30
+`jira-tempo-mcp` — один пакет с тремя лицами: **MCP-сервер** с 33
 инструментами поверх самохостинг-инстанса Jira (Server / Data Center) +
 Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обновления и
 управления специалистом, и **standalone AI-агент-специалист**, который
@@ -65,6 +65,9 @@ Tempo Timesheets 4, **CLI** (`jira-tempo-mcp`) для установки, обн
 | [`list_projects`](api.ru.md#-list_projects) | Список видимых проектов Jira — проверить ключ перед созданием |
 | [`list_issue_types`](api.ru.md#-list_issue_types) | Типы задач, которые предлагает проект |
 | [`add_issue_comment`](api.ru.md#-add_issue_comment) | Добавить комментарий к существующей задаче |
+| [`list_issue_transitions`](api.ru.md#-list_issue_transitions) | Показать переходы workflow, доступные задаче сейчас — discovery для `transition_issue` |
+| [`transition_issue`](api.ru.md#-transition_issue) | Перевести задачу в другой статус по `transition_id` или `status_name`, с полями экрана и опциональным комментарием цепочкой (закрытие с датой выразимо) |
+| [`update_issue`](api.ru.md#-update_issue) | Редактировать поля существующей задачи (`duedate`, `description`, кастомные поля) — валидация как у `extra_fields` в `create_issue` |
 | [`list_issue_templates`](api.ru.md#-list_issue_templates) | Показать доступные шаблоны задач (встроенные + пользовательские) |
 | [`create_issue_from_template`](api.ru.md#-create_issue_from_template) | Создать одну родительскую задачу и упорядоченный список дочерних подзадач из YAML-шаблона — или привязать детей к существующему родителю через `parent_key` |
 
@@ -176,7 +179,7 @@ Scenario 7.
 - **E2E против реального Jira — только чтение, по политике.** Инструменты
   записи (`create_worklog`, `create_worklogs`, `update_worklog`,
   `delete_worklog`, `create_issue`, `create_issue_link`, `add_issue_comment`,
-  `create_issue_from_template`) существуют и покрыты unit-тестами на
+  `transition_issue`, `update_issue`, `create_issue_from_template`) существуют и покрыты unit-тестами на
   mock-транспорте; live-проверку записи на реальном инстансе сознательно не
   выполняем — вне сессии исправления, подтверждённой владельцем.
 - **JQL-поиск ограничен 100 результатами** на один вызов `list_issues_by_jql`.

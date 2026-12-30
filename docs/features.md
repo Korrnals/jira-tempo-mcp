@@ -1,7 +1,7 @@
 # ✨ Features — what jira-tempo-mcp can do
 
 `jira-tempo-mcp` is one package with three faces: an **MCP server** exposing
-30 tools over self-hosted Jira (Server / Data Center) + Tempo Timesheets 4, a
+33 tools over self-hosted Jira (Server / Data Center) + Tempo Timesheets 4, a
 **CLI** (`jira-tempo-mcp`) for install / update / specialist management, and a
 **standalone AI specialist agent** that drives the server's report generators
 from Copilot Chat and other harnesses.
@@ -66,6 +66,9 @@ builds on.
 | [`list_projects`](api.md#-list_projects) | List visible Jira projects — verify a key before creating |
 | [`list_issue_types`](api.md#-list_issue_types) | List the issue types a project offers |
 | [`add_issue_comment`](api.md#-add_issue_comment) | Add a comment to an existing issue |
+| [`list_issue_transitions`](api.md#-list_issue_transitions) | List the workflow transitions an issue currently offers — the `transition_issue` discovery surface |
+| [`transition_issue`](api.md#-transition_issue) | Move an issue to another status by `transition_id` or `status_name`, with screen fields and an optional chained comment (dated closes are expressible) |
+| [`update_issue`](api.md#-update_issue) | Edit an existing issue's fields (`duedate`, `description`, custom fields) — same validation as `create_issue` extra_fields |
 | [`list_issue_templates`](api.md#-list_issue_templates) | List available task templates (built-in + user overrides) |
 | [`create_issue_from_template`](api.md#-create_issue_from_template) | Create one parent issue plus ordered child subtasks from a YAML template — or attach the children to an existing parent via `parent_key` |
 
@@ -173,8 +176,8 @@ harness table in [cli.md](cli.md#-install-specialist).
 
 - **E2E against real Jira is read-only by policy.** The write tools
   (`create_worklog`, `create_worklogs`, `update_worklog`, `delete_worklog`,
-  `create_issue`, `create_issue_link`, `add_issue_comment`,
-  `create_issue_from_template`) exist and are unit-tested on a mock
+  `create_issue`, `create_issue_link`, `add_issue_comment`, `transition_issue`,
+  `update_issue`, `create_issue_from_template`) exist and are unit-tested on a mock
   transport; live write validation against a real instance is deliberately
   not performed outside an owner-confirmed correction session.
 - **JQL search is capped at 100 results** per `list_issues_by_jql` call.
