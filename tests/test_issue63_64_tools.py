@@ -574,6 +574,49 @@ class TestTransitionIssueHandler:
         assert "***REDACTED***" in result
         assert "→ Done (id=41)" in result
 
+    async def test_direct_path_tid_echo_sanitized(self) -> None:
+        """Review P3-N2: the direct-path transition_id is caller-supplied free
+        text — the success echo must mask token-shaped content, flatten
+        newlines (no forged lines) and stay within the length cap. The wire
+        payload itself keeps the raw id (the echo is what is sanitized)."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.get_issue.return_value = {"fields": {}}
+        messy = "ghp_HHHHHHHHHHHH1234\nforged line " + "z" * 200
+        result = await _handle_transition_issue(
+            {"issue_key": "DEVOPS-100", "transition_id": messy},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        assert mock.transition_issue.await_args.args[1] == messy
+        assert "ghp_HHHHHHHHHHHH1234" not in result
+        assert "***REDACTED***" in result
+        # newline flattened: the whole message stays one line (no status echo).
+        assert len(result.splitlines()) == 1
+        # capped at 150 chars: the long tail cannot ride the echo.
+        assert "z" * 130 not in result
+
+    async def test_instance_tid_echo_sanitized(self) -> None:
+        """Review P3-N1: the resolved-path id comes from the transitions
+        response body — an instance field like the names, so it must pass the
+        same sanitizer in the success echo (raw value stays on the wire)."""
+        mock = AsyncMock(spec=JiraTempoClient)
+        mock.list_issue_transitions.return_value = [
+            {
+                "id": "ghp_IIIIIIIIIIII1234",
+                "name": "Close",
+                "to": {"name": "Done", "category": {"name": "Done", "key": "done"}},
+            }
+        ]
+        mock.get_issue.return_value = {"fields": {}}
+        result = await _handle_transition_issue(
+            {"issue_key": "DEVOPS-100", "status_name": "done"},
+            _make_config(),
+            cast(JiraTempoClient, mock),
+        )
+        assert mock.transition_issue.await_args.args[1] == "ghp_IIIIIIIIIIII1234"
+        assert "ghp_IIIIIIIIIIII1234" not in result
+        assert "(id=***REDACTED***)" in result
+
     async def test_400_error_body_rendered_redacted(self) -> None:
         """BUG-pattern gate: JiraTempoError.response_body holds the UN-redacted
         parsed JSON — the transition rejection render must mask token-shaped

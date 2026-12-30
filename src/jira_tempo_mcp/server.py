@@ -2520,7 +2520,9 @@ async def _handle_transition_issue(
                 "cannot execute; re-check list_issue_transitions output."
             )
         tid = chosen_id
-        resolved = f": {_echo_text(name)} → {_echo_text(to_name)} (id={tid})"
+        # P3-N1: the id is an instance field like the names — it echoes
+        # through the same sanitizer (the wire payload above keeps the raw value).
+        resolved = f": {_echo_text(name)} → {_echo_text(to_name)} (id={_echo_text(tid)})"
 
     try:
         await client.transition_issue(key, tid, fields=fields)
@@ -2536,7 +2538,9 @@ async def _handle_transition_issue(
                     "'fields' (e.g. resolution/resolutiondate for a close)."
                 )
         raise
-    msg = f"Transitioned {key}{resolved or f' (transition {tid})'}."
+    # P3-N2: the direct-path tid is caller-provided free text (any shape the
+    # schema's string allows) — the echo is flattened, masked and capped.
+    msg = f"Transitioned {key}{resolved or f' (transition {_echo_text(tid)})'}."
     if fields:
         msg += f" Screen fields: {', '.join(sorted(fields))}."
     # Review P2-3: the transition comment is NOT shipped in the POST body —
