@@ -96,7 +96,62 @@ Run `make ci` before every merge. Run `make ci-sdk-floor` whenever the
 A release = version bump in `pyproject.toml` + a CHANGELOG entry + a git
 tag. Cutting the actual release (publishing the wheel, the npm wrapper and
 the container images) is done by the maintainer's private pipeline — not
-documented here.
+documented here. The repo-side train itself IS documented, distilled from
+the 0.11.0 and 0.11.1 releases (bump commits `c809b44`, `9f589e3`; merge
+commits `8f6e761` / PR #60 and `836ad43` / PR #62).
+
+### The release train
+
+1. **Wave content lands on `main` first.** The release branch starts from a
+   green `main` — `make ci` is the merge signal (§Quality gates).
+2. **Branch** `chore/release-<version>` off `main`.
+3. **One bump commit** — `chore(release): bump jira-tempo-mcp to <version>` —
+   over the fixed version surface (verify completeness by grepping the old
+   version; a leftover is a missed pin):
+
+   ```text
+   pyproject.toml · npm/jira-tempo-mcp/package.json · CHANGELOG.md
+   README.md · README.ru.md · docker-compose.yml
+   docs/cli.md · docs/cli.ru.md
+   docs/deployment.md · docs/deployment.ru.md
+   docs/installation.md · docs/installation.ru.md
+   ```
+
+   CHANGELOG: rename `[Unreleased]` → `[<version>] - YYYY-MM-DD`; a fresh
+   `[Unreleased]` section is left open only when the tree already carries
+   unreleased work (0.11.1 precedent).
+4. **PR + merge commit** into `main` — merge-commit, not squash (PR #60/#62
+   precedent); re-run `make ci` on the merged tree.
+5. **Annotated tag** `v<version>` on the release merge commit (v0.11.1 →
+   `836ad43`; v0.11.0 predates the pattern and sits on the bump commit
+   `c809b44`). A published tag never moves — a mistake after tagging is
+   fixed by a patch release.
+6. **Publish the surfaces** (maintainer pipeline): PyPI wheel, npm wrapper,
+   GitHub release object (sanitized notes + assets), ghcr images — tag shape
+   `X.Y.Z` + `latest` per `docs/deployment.md` §Published image tags. The
+   release notes must describe the release itself (supported surfaces,
+   supply-chain posture), not be a commit dump.
+7. **Launcher lockstep with the plugin hub — BLOCKING, part of the release**
+   (issue #66). A server release is NOT closed while the plugin launcher in
+   `vesmaro/agent-plugins` pins an older server: live agent sessions take
+   the server from the launcher `PIN`, so a stale pin silently serves the
+   old tool surface (the 0.11.1 server behind a pinned 0.10.1 exposed 25
+   tools instead of 30). Same wave, after step 6:
+   1. **Dispatch** the hub `auto-train` workflow with `{jira-tempo-mcp,
+      <version>}` — it is the hub's only merge authority: it bumps the pins,
+      runs validation, and merges its own branch on green.
+   2. **Probe** hub `main` and require equality with the released version —
+      `PIN="<version>"` in all three launcher copies:
+      `plugins/jira-tempo-mcp/vscode/mcp/run.sh`,
+      `plugins/jira-tempo-mcp/zcode/mcp/run.sh`,
+      `vscode/plugins/jira-tempo-mcp/mcp/run.sh`;
+      and `"<version>"` in all three manifests:
+      `plugins/jira-tempo-mcp/vscode/plugin.json`,
+      `plugins/jira-tempo-mcp/zcode/.zcode-plugin/plugin.json`,
+      `vscode/plugins/jira-tempo-mcp/plugin.json`.
+
+   No green train or no equal probes — the release stays open. The mirror is
+   part of the release.
 
 ---
 

@@ -28,9 +28,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tool count **30 → 33**; docs registry, `docs/api` EN/RU sections,
   features/architecture/README counters and the shipped agent docs move
   with it.
+- **Release train checklist** (`NOTES.md`, issue #66) — the repo-side
+  release procedure distilled from 0.11.0/0.11.1, with a blocking
+  cross-repo lockstep step: every server release must bump the
+  `vesmaro/agent-plugins` launcher PIN (auto-train dispatch) and verify
+  all three `mcp/run.sh` pins and `plugin.json` versions match, or the
+  release is not closed (the mirror is part of the release).
 
 ### Changed
 
+- **§Scenario 7** (shipped agent docs, issue #65) — exact «Complexity»
+  option strings are now a MUST-discover-before-write rule via
+  `list_field_options(field_id, project_key, issue_type)`; the hour
+  bucket table is explicitly an illustration of one instance, and the
+  worked example runs the discovery call before pinning the estimate.
 - Shipped agent docs (§Hard rules / §Writes) — the stale "Never update or
   delete issues" prohibition is replaced by the explicit lifecycle write
   flows: status changes only via `transition_issue`, plain field edits

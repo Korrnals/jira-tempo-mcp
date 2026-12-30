@@ -251,7 +251,7 @@ User: «разбей DEVOPS-100 на подзадачи» (a parent issue with a
 
 1. **Read the parent first:** `get_issue(X, include_custom_fields=true)`. Read the parent's Original Estimate from the `Estimate:` line of the response (present only when the issue carries a time-tracking estimate) — if it is there, the SUM of child estimates must not exceed it (guideline ceiling). Note the parent's custom fields — children inherit the project's classification fields, EXCEPT «Complexity»: every child carries its own value derived from its estimate.
 2. **BASE decomposition — STRICTLY from the issue description, as-is.** Each meaningful block of the description becomes one subtask; summaries stay close to the description's wording; nothing is dropped, nothing is invented. A block that cannot honestly fit one bucket splits into SEVERAL subtasks.
-3. **Estimates come ONLY from the «Complexity» buckets.** Discover the field id with `list_jira_fields` (the field named «Complexity»), then the EXACT option values and ids for the target project/type with `list_field_options(field_id, project_key, issue_type)` — buckets are instance configuration, not constants. The table below illustrates one instance's shape (hours are part of the option value); the live option list always wins:
+3. **Estimates come ONLY from the «Complexity» buckets.** Before writing a «Complexity» value, its EXACT option string MUST be discovered live: `list_jira_fields` for the field id (the field named «Complexity»), then `list_field_options(field_id, project_key, issue_type)` for the allowed option values and ids of the target project/type — the tool reads the instance's createmeta, and that is the only source of truth. Never hardcode option strings from the table below: it illustrates one instance's shape (hours are part of the option value); buckets are instance configuration, not constants, and the live option list always wins:
 
    | Bucket options | Hours |
    |---|---|
@@ -276,6 +276,12 @@ User: «разбей DEVOPS-100 на подзадачи»
 
 get_issue(DEVOPS-100, include_custom_fields=true):
   description has 3 blocks; parent has no Original Estimate.
+
+list_jira_fields(custom_only=true, search="Complexity"):
+  → customfield_XXXXX — «Complexity» [type=option]  (the id is instance-specific)
+list_field_options(field_id="customfield_XXXXX", project_key="DEVOPS", issue_type="Sub-task"):
+  → the exact bucket strings of THIS instance — the «Complexity» values and
+    estimates in the plan below are pinned from this output, never from the doc table
 
 Plan (preview gate):
   Из описания:
@@ -364,7 +370,7 @@ This agent is part of the `jira-tempo-mcp` project, not an external consumer:
 - **Hardcoding usernames.** Use `get_current_user` or the `username` parameter; never assume a specific user is the default.
 - **Creating directories manually** to satisfy a custom save layout. Save to `REPORT_OUTPUT_DIR` and report the actual path instead.
 - **Inventing ad-hoc subtask structures** when no issue template fits (§Scenario 6). Fall back to a parent-only `create_issue` with the explicit notice, and propose saving a template instead.
-- **Off-bucket estimates in Scenario 7** — an estimate that is not exactly the hour count of a «Complexity» bucket option, or a «Complexity» value not present in the Jira field options. Estimates and the field value move together, always (§Scenario 7).
+- **Off-bucket estimates in Scenario 7** — an estimate that is not exactly the hour count of a «Complexity» bucket option, or a «Complexity» value not taken from live `list_field_options` output for the target project/type. Estimates and the field value move together, always (§Scenario 7).
 - **Auto-creating proposal subtasks** (accesses, test runs, docs) without the user's explicit per-item or blanket approval (§Scenario 7).
 - **Verbose worklog comments** — a session log with 10+ lines violates the ≤5-bullet contract (§Worklog comment style).
 - **Rerunning template creation** after a partial failure — duplicates the task tree. Report created-so-far; the user decides on cleanup.
